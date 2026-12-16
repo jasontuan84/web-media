@@ -15,6 +15,9 @@
 
 - [x] Audio Converter: MP3, M4A, WAV, FLAC
 - [x] Audio Splitter: cắt tại điểm, theo khoảng, nhận video
+- [x] Vocal Isolator: AI (Demucs) và Fast, nhận diện tone và quãng giọng
+- [ ] Vocal Isolator: thêm stem Drums/Bass/Other, chuyển tone (pitch shift) bản Music
+- [ ] Vocal Isolator: đo tốc độ WebGPU trên máy thật, cân nhắc model nhỏ hơn cho mobile
 - [ ] Audio Splitter: đặt tên từng clip, fade in/out ngắn khi re-encode, kéo thả để đổi thứ tự
 
 ### Video
@@ -27,7 +30,7 @@
 - [x] Thanh tiến độ, nút huỷ, hiển thị lỗi dễ hiểu
 - [x] Tải kết quả: một file, nhiều file (zip)
 - [x] Trình phát audio kèm sóng âm cho file đầu vào
-- [ ] Nghe thử file kết quả trước khi tải
+- [x] Nghe thử file kết quả trước khi tải (Vocal Isolator)
 - [ ] Preview video và lưới ảnh cho các tool video
 - [ ] Giới hạn và cảnh báo kích thước file theo bộ nhớ thiết bị
 - [ ] Đọc metadata file bằng ffprobe (codec, bitrate, sample rate)

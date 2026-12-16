@@ -23,3 +23,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# AI models: fetched by `pnpm models`, too large for git
+public/models/*.onnx
+public/models/*.part

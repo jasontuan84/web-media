@@ -8,6 +8,16 @@ Mọi thay đổi đáng chú ý của dự án được ghi ở đây.
 
 ### Added
 
+- Tool Vocal Isolator (`/tools/vocal-isolator`):
+  - Tách bài hát hoặc video thành hai track Vocals và Music, mỗi track có play, thời lượng, sóng âm tua được và Download
+  - Engine AI (HT-Demucs v4, onnxruntime-web, WebGPU hoặc WASM nhiều luồng) và engine Fast (center extraction, không cần tải)
+  - Model AI 166 MB tải một lần khi người dùng đồng ý: tiến độ, tốc độ, thời gian còn lại, Cancel, Skip; kiểm tra SHA-256, lưu Cache Storage, xoá được
+  - Hai nguồn model: tự host trên site, tự chuyển sang Hugging Face CDN khi site không có
+  - Cài đặt Quality, Music track (Instruments hoặc Mix − vocals), Strength và dải tần cho Fast
+  - Tiến trình theo bước, thời gian còn lại, nút Stop
+  - Export as MP3/M4A/WAV/FLAC, tải từng track hoặc cả hai dạng zip
+  - Nhận diện tone (trưởng/thứ, độ tin cậy, tone thay thế) và quãng giọng hiển thị trên bàn phím piano
+- Lệnh `pnpm models` tải model AI vào `public/models`
 - Tool Audio Splitter (`/tools/audio-split`):
   - Nhận audio hoặc video, tự tách audio từ video (copy stream khi được, nếu không thì FLAC)
   - Timeline kiểu CapCut: mỗi part là một clip chọn được, tay kéo hai đầu để chỉnh điểm cắt, zoom tới 32x

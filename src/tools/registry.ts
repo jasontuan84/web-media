@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Scissors } from 'lucide-react'
+import { ArrowRightLeft, MicVocal, Scissors } from 'lucide-react'
 import { acceptedMimeTypes } from './audio/convert/formats'
 import { categories } from './categories'
 import type { CategoryId, ToolDefinition } from './types'
@@ -39,6 +39,27 @@ export const tools: ToolDefinition[] = [
     keywords: ['split', 'cut', 'trim', 'segment', 'range', 'extract audio', 'video', 'mp4'],
     badge: 'new',
     load: () => import('./audio/split/AudioSplitTool'),
+  },
+  {
+    slug: 'vocal-isolator',
+    name: 'Vocal Isolator',
+    description: 'Split a song into vocals and music with AI, and find its key and vocal range.',
+    category: 'audio',
+    icon: MicVocal,
+    accepts: ['audio/*', 'video/*'],
+    keywords: [
+      'vocal',
+      'remover',
+      'karaoke',
+      'acapella',
+      'instrumental',
+      'stems',
+      'ai',
+      'key',
+      'range',
+    ],
+    badge: 'new',
+    load: () => import('./audio/vocal/VocalIsolatorTool'),
   },
 ]
 

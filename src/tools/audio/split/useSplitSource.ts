@@ -54,7 +54,12 @@ export function isSupportedFile(file: File): boolean {
 }
 
 /** Loads one file: probes it, extracts audio from video, draws the waveform. */
-export function useSplitSource() {
+/**
+ * Opens an audio or video file for editing: reads it, extracts the audio from
+ * videos, measures it and draws its waveform. Shared by the splitter and the
+ * vocal isolator; `playerId` and `bars` tune it per tool.
+ */
+export function useSplitSource({ playerId = PLAYER_ID, bars = BARS } = {}) {
   const [stage, setStage] = useState<Stage>('idle')
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -64,11 +69,11 @@ export function useSplitSource() {
   const sourceRef = useRef<SplitSource | null>(null)
 
   const release = useCallback(() => {
-    player.stop(PLAYER_ID)
+    player.stop(playerId)
     if (sourceRef.current) URL.revokeObjectURL(sourceRef.current.url)
     sourceRef.current = null
     setSource(null)
-  }, [])
+  }, [playerId])
 
   const load = useCallback(
     async (file: File) => {
@@ -130,7 +135,7 @@ export function useSplitSource() {
         if (duration <= 0) throw new UserError('Could not tell how long this audio is.')
 
         setStage('analyzing')
-        const peaks = await computePeaks(audio, formats[format].extension, BARS, { duration })
+        const peaks = await computePeaks(audio, formats[format].extension, bars, { duration })
         signal.throwIfAborted()
 
         const next: SplitSource = {
@@ -159,7 +164,7 @@ export function useSplitSource() {
         console.warn('Audio split: failed to load', file.name, err)
       }
     },
-    [release],
+    [release, bars],
   )
 
   const reset = useCallback(() => {
@@ -173,10 +178,10 @@ export function useSplitSource() {
   useEffect(
     () => () => {
       abortRef.current?.abort()
-      player.stop(PLAYER_ID)
+      player.stop(playerId)
       if (sourceRef.current) URL.revokeObjectURL(sourceRef.current.url)
     },
-    [],
+    [playerId],
   )
 
   return { stage, progress, error, pendingFile, source, load, reset }

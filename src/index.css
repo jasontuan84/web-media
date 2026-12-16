@@ -19,7 +19,16 @@
   --animate-float-b: float-b 22s ease-in-out infinite;
   --animate-gradient-x: gradient-x 6s ease infinite;
   --animate-spin-slow: spin 6s linear infinite;
+  --animate-indeterminate: indeterminate 1.3s ease-in-out infinite;
 
+  @keyframes indeterminate {
+    from {
+      transform: translateX(-110%);
+    }
+    to {
+      transform: translateX(320%);
+    }
+  }
   @keyframes shimmer {
     0% {
       background-position: -200% 0;

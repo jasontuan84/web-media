@@ -14,6 +14,7 @@ Yêu cầu: Node 24+ và pnpm.
 
 ```bash
 pnpm install
+pnpm models       # tải model AI (166 MB) vào public/models, không bắt buộc
 pnpm dev          # http://localhost:5173
 ```
 
@@ -26,6 +27,7 @@ pnpm dev          # http://localhost:5173
 | `pnpm check`     | Biome: lint, format, sắp xếp import và class Tailwind |
 | `pnpm check:fix` | Tự sửa những gì Biome sửa được                        |
 | `pnpm test`      | Chạy unit test (Vitest)                               |
+| `pnpm models`    | Tải và kiểm tra SHA-256 model AI vào `public/models/` |
 
 ## Tools
 
@@ -33,6 +35,7 @@ pnpm dev          # http://localhost:5173
 | ---------------------------------------- | ----- | ------------------------------------------------------------------------------------ |
 | Audio Converter (`/tools/audio-convert`) | Audio | Chuyển qua lại MP3, M4A, WAV, FLAC theo lô                                           |
 | Audio Splitter (`/tools/audio-split`)    | Audio | Cắt audio thành nhiều part tại điểm bất kỳ hoặc theo khoảng thời gian, nhận cả video |
+| Vocal Isolator (`/tools/vocal-isolator`) | Audio | Tách bài hát thành Vocals và Music bằng AI, nhận diện tone và quãng giọng            |
 
 ### Audio Converter
 
@@ -68,6 +71,23 @@ Logic thuần nằm ở `src/tools/audio/convert/formats.ts` và có unit test.
 - Phím tắt: Space phát, S cắt, Del xoá clip, ⌘Z/⌘⇧Z hoàn tác/làm lại, ←/→ nhích 0,1 giây (Shift 1 giây), Esc bỏ chọn, N bật/tắt snap, +/− zoom.
 
 Logic thuần nằm ở `src/tools/audio/split/clips.ts` (timeline, lịch sử undo) và `src/tools/audio/split/split.ts` (thời gian, lệnh ffmpeg), đều có unit test.
+
+### Vocal Isolator
+
+- Nhận một file audio hoặc video giống Splitter (dùng chung hook nguồn `useSplitSource`). File gốc có nút play, thời lượng và sóng âm tua được.
+- Hai engine:
+  - **AI** (mặc định): HT-Demucs v4 dạng ONNX (MIT), chạy bằng onnxruntime-web trong Web Worker. Dùng WebGPU nếu có (thử một đoạn, ra NaN thì bỏ), không thì WASM nhiều luồng. Khoảng 4 giây cho mỗi đoạn 7,8 giây trên CPU 4 luồng.
+  - **Fast**: lấy phần giữa của mix stereo theo tương quan L/R từng tần số (STFT), không cần tải gì, cần file stereo.
+- Model AI tải một lần (166 MB) khi người dùng đồng ý, có thanh tiến độ, tốc độ, thời gian còn lại, nút Cancel và nút "Skip, use Fast". Tải xong được kiểm tra SHA-256, lưu trong Cache Storage và dùng lại offline. Có nút xoá model.
+- Hai nguồn model, thử lần lượt: `/models/htdemucs_fp16weights.onnx` trên chính site, nếu không có (hoặc trả về HTML) thì tải từ Hugging Face CDN.
+- Cài đặt: Quality (Standard: 1 lượt, overlap 25%; High: 2 lượt dịch pha, overlap 50%), Music track (Instruments hoặc Mix − vocals), với Fast thì Strength và dải tần giọng. Bật/tắt nhận diện tone.
+- Kết quả: hai track Vocals và Music, mỗi track có play, thời lượng, sóng âm tua được và nút Download. Khung **Export as** bên phải chọn MP3 320 kbps, M4A, WAV, FLAC và tải cả hai dạng zip.
+- **Key & vocal range**: tone đoán từ cao độ giọng hát (YIN) kết hợp chroma của phần nhạc, so với profile Krumhansl-Kessler; hiển thị tone, tone thay thế, độ tin cậy, quãng giọng (thấp nhất đến cao nhất, nốt hát nhiều nhất) trên bàn phím piano.
+- Giới hạn 30 phút mỗi file vì cần nhiều bản float đầy đủ trong bộ nhớ.
+
+Logic thuần ở `src/tools/audio/vocal/settings.ts` và `src/lib/dsp/` (FFT, WAV, chia đoạn, center extraction, nhận diện tone), đều có unit test.
+
+**Triển khai:** `pnpm build` chép `public/models/*.onnx` vào `dist/models/` nếu đã chạy `pnpm models`. Một số hosting giới hạn dung lượng mỗi file (ví dụ Cloudflare Pages 25 MB); khi đó bỏ file model, site sẽ tự tải từ CDN. File model không được commit (đã có trong `.gitignore`).
 
 ## Stack
 
@@ -108,6 +128,7 @@ src/
     capabilities.ts       Phát hiện WASM, SharedArrayBuffer, WebCodecs, số core
     ffmpeg/engine.ts      Singleton ffmpeg.wasm: lazy load, hàng đợi, progress, dọn FS
     ffmpeg/useFFmpeg.ts   Hook React: status, progress, run()
+    separator/            Worker onnxruntime-web (Demucs, Fast), tải/cache model
   tools/
     types.ts              ToolDefinition, ToolCategory
     categories.ts         Audio, Video
@@ -118,12 +139,15 @@ src/
     NotFoundPage.tsx
     audio/convert/        Audio Converter: formats (logic thuần), queue, UI
     audio/split/          Audio Splitter: split (logic thuần), nguồn, export, editor, UI
+    audio/vocal/          Vocal Isolator: settings (logic thuần), xử lý, model card, key card, UI
   components/layout/      Header, Footer, Logo, ThemeToggle, Aurora, RootLayout
   components/ui/          Button, Segmented, accent
   components/tool/        FileDropArea, thả file toàn trang
   components/media/       Waveform
   hooks/useTheme.ts
   lib/                    format, download, zip, media, probe, waveform, player, pendingFile
+  lib/dsp/                FFT, WAV, chia đoạn overlap, center extraction, nhận diện tone
+scripts/fetch-models.mjs  Tải model AI vào public/models
 public/_headers           Header COOP/COEP cho Netlify, Cloudflare Pages
 ```
 
@@ -168,7 +192,11 @@ Khi cần logic mà ffmpeg không có (ví dụ phát hiện khoảng lặng), v
 
 - WASM 32-bit dùng tối đa 4 GB bộ nhớ, thực tế mỗi tab chỉ ổn định ở mức 1 đến 2 GB. File quá lớn có thể làm tab bị crash.
 - Bản single thread chậm hơn ffmpeg native khoảng 2 đến 5 lần.
+- Vocal Isolator chạy AI trên CPU khá chậm (khoảng 2 phút cho bài 3 phút). onnxruntime-web phải tắt graph optimization để không hết bộ nhớ WASM.
+- Nhận diện tone là ước lượng: dễ nhầm giữa tone trưởng và tone thứ song song (C major và A minor).
 
 ## License
+
+Model HT-Demucs ONNX (StemSplitio/htdemucs-onnx) theo MIT, onnxruntime-web theo MIT.
 
 `@ffmpeg/core` theo GPL-2.0-or-later. Cần xem xét trước khi phát hành nếu sản phẩm là thương mại hoặc không công khai mã nguồn.
