@@ -1,0 +1,30 @@
+import type { LucideIcon } from 'lucide-react'
+import type { ComponentType } from 'react'
+
+export type CategoryId = 'audio' | 'video'
+
+export interface ToolCategory {
+  id: CategoryId
+  name: string
+  tagline: string
+  icon: LucideIcon
+  /** MIME patterns a file must match to be suggested this category. */
+  accepts: string[]
+}
+
+export interface ToolDefinition {
+  /** URL segment: /tools/:slug */
+  slug: string
+  name: string
+  /** One line, shown on the card. */
+  description: string
+  category: CategoryId
+  icon: LucideIcon
+  /** MIME patterns the tool takes, e.g. ['audio/*'] or ['video/mp4']. */
+  accepts: string[]
+  /** Extra words that should match in search. */
+  keywords?: string[]
+  badge?: 'new' | 'beta'
+  /** Lazy-loaded so each tool (and its WASM) ships in its own chunk. */
+  load: () => Promise<{ default: ComponentType }>
+}

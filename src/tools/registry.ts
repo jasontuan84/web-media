@@ -1,0 +1,46 @@
+import { categories } from './categories'
+import type { CategoryId, ToolDefinition } from './types'
+
+/**
+ * Every tool on the site. Add an entry here and it appears on the homepage,
+ * in search and at /tools/:slug. Example:
+ *
+ * {
+ *   slug: 'extract-audio',
+ *   name: 'Extract audio',
+ *   description: 'Save the soundtrack of a video as MP3, WAV or AAC.',
+ *   category: 'video',
+ *   icon: FileAudio,
+ *   accepts: ['video/*'],
+ *   load: () => import('./video/extract-audio/ExtractAudioTool'),
+ * }
+ */
+export const tools: ToolDefinition[] = []
+
+export function getTool(slug: string): ToolDefinition | undefined {
+  return tools.find((tool) => tool.slug === slug)
+}
+
+export function toolsIn(category: CategoryId): ToolDefinition[] {
+  return tools.filter((tool) => tool.category === category)
+}
+
+export function matchesMime(mime: string, patterns: string[]): boolean {
+  return patterns.some((pattern) =>
+    pattern.endsWith('/*') ? mime.startsWith(pattern.slice(0, -1)) : mime === pattern,
+  )
+}
+
+export function categoryForFile(file: File): CategoryId | undefined {
+  return Object.values(categories).find((c) => matchesMime(file.type, c.accepts))?.id
+}
+
+export function searchTools(query: string, list = tools): ToolDefinition[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return list
+  return list.filter((tool) =>
+    [tool.name, tool.description, ...(tool.keywords ?? [])].some((text) =>
+      text.toLowerCase().includes(q),
+    ),
+  )
+}
