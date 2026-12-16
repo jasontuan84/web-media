@@ -12,7 +12,7 @@ export function ThemeToggle() {
   const { theme, setTheme } = useTheme()
 
   return (
-    <fieldset className="flex items-center gap-0.5 rounded-full border border-zinc-200 bg-zinc-100/60 p-0.5 dark:border-zinc-800 dark:bg-zinc-900/60">
+    <fieldset className="glass flex items-center gap-0.5 rounded-full p-0.5">
       <legend className="sr-only">Color theme</legend>
       {options.map(({ value, label, icon: Icon }) => (
         <button
@@ -22,9 +22,9 @@ export function ThemeToggle() {
           aria-pressed={theme === value}
           title={label}
           className={cn(
-            'grid size-7 place-items-center rounded-full text-zinc-500 transition-colors hover:text-zinc-900 dark:hover:text-zinc-100',
+            'grid size-7 place-items-center rounded-full text-zinc-500 transition-colors hover:text-purple-600 dark:hover:text-purple-200',
             theme === value &&
-              'bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-100',
+              'bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-md shadow-purple-500/40',
           )}
         >
           <Icon className="size-3.5" aria-hidden="true" />

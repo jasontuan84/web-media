@@ -11,6 +11,7 @@ export interface RunOptions {
   onProgress?: (ratio: number) => void
   /** Called for every line ffmpeg writes to its log. */
   onLog?: (message: string) => void
+  /** Aborting stops the job at once: the worker is terminated and recreated. */
   signal?: AbortSignal
 }
 
@@ -23,11 +24,26 @@ export interface RunResult {
   files: { name: string; data: Uint8Array }[]
 }
 
+/** ffmpeg ran but failed. `log` holds its last lines, for diagnostics. */
+export class FFmpegError extends Error {
+  readonly exitCode: number
+  readonly log: string[]
+
+  constructor(exitCode: number, log: string[]) {
+    super(`ffmpeg exited with code ${exitCode}`)
+    this.name = 'FFmpegError'
+    this.exitCode = exitCode
+    this.log = log
+  }
+}
+
+const LOG_TAIL = 20
+
 /**
  * Single shared ffmpeg.wasm instance. ffmpeg.wasm already runs inside its own
  * Web Worker, so calls here never block the UI thread.
  *
- * The core (~30 MB) is only downloaded on the first `load()`, i.e. when a user
+ * The core (~32 MB) is only downloaded on the first `load()`, i.e. when a user
  * opens a tool that needs it, never on the homepage.
  */
 class FFmpegEngine {
@@ -35,6 +51,7 @@ class FFmpegEngine {
   private loading: Promise<void> | undefined
   private queue: Promise<unknown> = Promise.resolve()
   private listeners = new Set<(status: EngineStatus) => void>()
+  private nextId = 0
   status: EngineStatus = 'idle'
 
   subscribe(listener: (status: EngineStatus) => void): () => void {
@@ -62,6 +79,11 @@ class FFmpegEngine {
     return this.loading
   }
 
+  /** A file name no other job uses, so jobs never clash in the shared FS. */
+  uniqueName(extension: string): string {
+    return `job${++this.nextId}.${extension}`
+  }
+
   /**
    * Writes inputs to the in-memory FS, runs one ffmpeg command, reads outputs
    * back and cleans up. Jobs are serialized: ffmpeg.wasm runs one at a time.
@@ -77,42 +99,73 @@ class FFmpegEngine {
     return job
   }
 
+  /**
+   * ffmpeg.wasm's own abort only rejects the promise and lets the worker keep
+   * encoding, so cancelling means terminating the worker. The next job loads a
+   * fresh one; the core is in the HTTP cache by then.
+   */
+  private reset() {
+    this.ffmpeg.terminate()
+    this.ffmpeg = new FFmpeg()
+    this.loading = undefined
+    this.setStatus('idle')
+  }
+
   private async execute(
     inputs: InputFile[],
     args: string[],
     outputs: string[],
     { onProgress, onLog, signal }: RunOptions,
   ): Promise<RunResult> {
+    signal?.throwIfAborted()
     await this.load()
     signal?.throwIfAborted()
 
+    const ffmpeg = this.ffmpeg
+    const tail: string[] = []
     const onProgressEvent = ({ progress }: { progress: number }) =>
       onProgress?.(Math.min(Math.max(progress, 0), 1))
-    const onLogEvent = ({ message }: { message: string }) => onLog?.(message)
-    this.ffmpeg.on('progress', onProgressEvent)
-    this.ffmpeg.on('log', onLogEvent)
+    const onLogEvent = ({ message }: { message: string }) => {
+      tail.push(message)
+      if (tail.length > LOG_TAIL) tail.shift()
+      onLog?.(message)
+    }
+    const onAbort = () => this.reset()
+    ffmpeg.on('progress', onProgressEvent)
+    ffmpeg.on('log', onLogEvent)
+    signal?.addEventListener('abort', onAbort, { once: true })
 
     try {
       for (const input of inputs) {
-        const data = input.data instanceof Uint8Array ? input.data : await fetchFile(input.data)
-        await this.ffmpeg.writeFile(input.name, data)
+        // writeFile transfers (detaches) the buffer it gets, so pass a copy:
+        // the caller's bytes stay usable for another run.
+        const data =
+          input.data instanceof Uint8Array ? input.data.slice() : await fetchFile(input.data)
+        await ffmpeg.writeFile(input.name, data)
       }
 
-      const exitCode = await this.ffmpeg.exec(args, undefined, { signal })
-      if (exitCode !== 0) throw new Error(`ffmpeg exited with code ${exitCode}`)
+      const exitCode = await ffmpeg.exec(args)
+      if (exitCode !== 0) throw new FFmpegError(exitCode, tail)
 
       const files = []
       for (const name of outputs) {
-        const data = await this.ffmpeg.readFile(name)
+        const data = await ffmpeg.readFile(name)
         if (typeof data === 'string') throw new Error(`Unexpected text output for ${name}`)
         files.push({ name, data })
       }
       return { files }
+    } catch (error) {
+      // A terminated worker rejects with its own error; report the abort instead.
+      signal?.throwIfAborted()
+      throw error
     } finally {
-      this.ffmpeg.off('progress', onProgressEvent)
-      this.ffmpeg.off('log', onLogEvent)
-      for (const name of [...inputs.map((i) => i.name), ...outputs]) {
-        await this.ffmpeg.deleteFile(name).catch(() => undefined)
+      signal?.removeEventListener('abort', onAbort)
+      if (!signal?.aborted) {
+        ffmpeg.off('progress', onProgressEvent)
+        ffmpeg.off('log', onLogEvent)
+        for (const name of [...inputs.map((i) => i.name), ...outputs]) {
+          await ffmpeg.deleteFile(name).catch(() => undefined)
+        }
       }
     }
   }

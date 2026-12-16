@@ -29,7 +29,7 @@ export function HomePage() {
             <label className="relative block sm:w-72">
               <span className="sr-only">Search tools</span>
               <Search
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400"
+                className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-zinc-400"
                 aria-hidden="true"
               />
               <input
@@ -37,7 +37,7 @@ export function HomePage() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search tools"
-                className="h-10 w-full rounded-xl border border-zinc-200 bg-white pr-3 pl-9 text-sm transition outline-none placeholder:text-zinc-400 focus:border-zinc-400 focus:ring-4 focus:ring-zinc-900/5 dark:border-zinc-800 dark:bg-zinc-900 dark:focus:border-zinc-600 dark:focus:ring-white/5"
+                className="glass h-10 w-full rounded-xl pr-3 pl-9 text-sm transition outline-none placeholder:text-zinc-400 focus:border-zinc-400 focus:ring-4 focus:ring-zinc-900/5 dark:border-zinc-800 dark:bg-zinc-900 dark:focus:border-zinc-600 dark:focus:ring-white/5"
               />
             </label>
           )}

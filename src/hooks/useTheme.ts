@@ -13,7 +13,7 @@ function apply(theme: Theme) {
 
 export function useTheme() {
   const [theme, setThemeState] = useState<Theme>(
-    () => (localStorage.getItem(STORAGE_KEY) as Theme | null) ?? 'system',
+    () => (localStorage.getItem(STORAGE_KEY) as Theme | null) ?? 'dark',
   )
 
   useEffect(() => {

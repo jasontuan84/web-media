@@ -14,7 +14,7 @@
     <script>
       // Apply the saved theme before first paint to avoid a flash.
       ;(() => {
-        const t = localStorage.getItem('theme') ?? 'system'
+        const t = localStorage.getItem('theme') ?? 'dark'
         const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
         document.documentElement.classList.toggle('dark', dark)
         document.documentElement.style.colorScheme = dark ? 'dark' : 'light'

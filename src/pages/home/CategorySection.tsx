@@ -26,16 +26,14 @@ export function CategorySection({ category, tools, fileType, highlighted, search
       id={category.id}
       aria-labelledby={headingId}
       className={cn(
-        'relative overflow-hidden rounded-3xl border bg-zinc-50/60 p-6 transition-shadow sm:p-8 dark:bg-zinc-900/30',
-        highlighted
-          ? ['border-transparent ring-2', colors.ring]
-          : 'border-zinc-200 dark:border-zinc-800',
+        'glass relative overflow-hidden rounded-[2rem] p-6 transition-shadow sm:p-8',
+        highlighted && ['ring-2', colors.ring, 'shadow-2xl shadow-purple-500/30'],
       )}
     >
       <div
         aria-hidden="true"
         className={cn(
-          'pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b to-transparent',
+          'pointer-events-none absolute inset-x-0 top-0 h-48 bg-gradient-to-b to-transparent',
           colors.glow,
         )}
       />
@@ -43,7 +41,7 @@ export function CategorySection({ category, tools, fileType, highlighted, search
       <header className="relative mb-6 flex items-center gap-4">
         <span
           className={cn(
-            'grid size-12 shrink-0 place-items-center rounded-2xl ring-1',
+            'grid size-13 shrink-0 place-items-center rounded-2xl ring-1',
             colors.iconTile,
           )}
         >
@@ -51,14 +49,19 @@ export function CategorySection({ category, tools, fileType, highlighted, search
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
-            <h2 id={headingId} className="text-2xl font-semibold tracking-tight">
+            <h2 id={headingId} className="text-2xl font-bold tracking-tight">
               {category.name}
             </h2>
-            <span className="rounded-full border border-zinc-200 bg-white px-2.5 py-0.5 text-xs text-zinc-600 tabular-nums dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+            <span
+              className={cn(
+                'rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums',
+                colors.badge,
+              )}
+            >
               {tools.length} {tools.length === 1 ? 'tool' : 'tools'}
             </span>
           </div>
-          <p className="text-zinc-500">{category.tagline}</p>
+          <p className="text-zinc-500 dark:text-zinc-400">{category.tagline}</p>
         </div>
       </header>
 
@@ -85,7 +88,7 @@ export function CategorySection({ category, tools, fileType, highlighted, search
             ))}
           </div>
           <div className="absolute inset-0 grid place-items-center">
-            <p className="flex items-center gap-2 rounded-full border border-zinc-200 bg-white/90 px-4 py-2 text-sm text-zinc-600 shadow-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-300">
+            <p className="glass flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium">
               <Sparkles className={cn('size-4', colors.text)} aria-hidden="true" />
               {category.name} tools are on the way
             </p>

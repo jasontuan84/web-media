@@ -1,23 +1,24 @@
 import type { CategoryId } from '@/tools/types'
 
-/** Per-category colors. Full class names so Tailwind can see them. */
+/** Per-category colors, all in the purple family. Full class names so Tailwind sees them. */
 export const accent: Record<
   CategoryId,
   { iconTile: string; ring: string; glow: string; text: string; badge: string }
 > = {
   audio: {
     iconTile:
-      'bg-violet-500/10 text-violet-600 ring-violet-500/20 dark:bg-violet-400/10 dark:text-violet-300',
-    ring: 'ring-violet-500/60',
-    glow: 'from-violet-500/15',
-    text: 'text-violet-600 dark:text-violet-300',
-    badge: 'bg-violet-500/10 text-violet-700 dark:text-violet-300',
+      'bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-lg shadow-purple-500/30 ring-white/20',
+    ring: 'ring-purple-500/70',
+    glow: 'from-purple-500/20',
+    text: 'text-purple-600 dark:text-purple-300',
+    badge: 'bg-purple-500/15 text-purple-700 dark:text-purple-200',
   },
   video: {
-    iconTile: 'bg-sky-500/10 text-sky-600 ring-sky-500/20 dark:bg-sky-400/10 dark:text-sky-300',
-    ring: 'ring-sky-500/60',
-    glow: 'from-sky-500/15',
-    text: 'text-sky-600 dark:text-sky-300',
-    badge: 'bg-sky-500/10 text-sky-700 dark:text-sky-300',
+    iconTile:
+      'bg-gradient-to-br from-fuchsia-500 to-pink-500 text-white shadow-lg shadow-fuchsia-500/30 ring-white/20',
+    ring: 'ring-fuchsia-500/70',
+    glow: 'from-fuchsia-500/20',
+    text: 'text-fuchsia-600 dark:text-fuchsia-300',
+    badge: 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-200',
   },
 }

@@ -18,36 +18,39 @@ export function ToolPage() {
   const Icon = tool.icon
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
-      <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-1 text-sm text-zinc-500">
-        <Link to="/" className="hover:text-zinc-900 dark:hover:text-zinc-100">
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+      <nav
+        aria-label="Breadcrumb"
+        className="mb-8 flex items-center gap-1 text-sm text-zinc-500 dark:text-zinc-400"
+      >
+        <Link to="/" className="hover:text-purple-600 dark:hover:text-purple-300">
           Tools
         </Link>
         <ChevronRight className="size-3.5" aria-hidden="true" />
         <Link
           to={{ pathname: '/', hash: `#${category.id}` }}
-          className="hover:text-zinc-900 dark:hover:text-zinc-100"
+          className="hover:text-purple-600 dark:hover:text-purple-300"
         >
           {category.name}
         </Link>
       </nav>
-      <header className="mb-8 flex items-center gap-4">
+      <header className="mb-10 flex items-center gap-5">
         <span
           className={cn(
-            'grid size-12 place-items-center rounded-2xl ring-1',
+            'grid size-16 shrink-0 place-items-center rounded-2xl ring-1',
             accent[tool.category].iconTile,
           )}
         >
-          <Icon className="size-6" aria-hidden="true" />
+          <Icon className="size-8" aria-hidden="true" />
         </span>
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">{tool.name}</h1>
-          <p className="text-zinc-500">{tool.description}</p>
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            <span className="text-gradient">{tool.name}</span>
+          </h1>
+          <p className="mt-1 text-zinc-600 dark:text-zinc-300">{tool.description}</p>
         </div>
       </header>
-      <Suspense
-        fallback={<div className="h-64 animate-pulse rounded-2xl bg-zinc-100 dark:bg-zinc-900" />}
-      >
+      <Suspense fallback={<div className="glass h-72 animate-pulse rounded-3xl" />}>
         <ToolComponent />
       </Suspense>
     </div>

@@ -1,6 +1,7 @@
 export { canUseThreads, detectCapabilities, type WasmCapabilities } from './capabilities'
 export {
   type EngineStatus,
+  FFmpegError,
   ffmpegEngine,
   type InputFile,
   type RunOptions,

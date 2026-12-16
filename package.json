@@ -1,7 +1,13 @@
 {
   "name": "webmedia",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "Audio and video tools that run in the browser with WebAssembly.",
+  "author": {
+    "name": "Jason Tuan",
+    "email": "jasontuan.dev@gmail.com",
+    "url": "https://tuanquynh.com"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,13 +17,16 @@
     "lint": "biome lint .",
     "format": "biome format --write .",
     "check": "biome check .",
-    "check:fix": "biome check --write ."
+    "check:fix": "biome check --write .",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@ffmpeg/core": "^0.12.10",
     "@ffmpeg/ffmpeg": "^0.12.15",
     "@ffmpeg/util": "^0.12.2",
     "clsx": "^2.1.1",
+    "fflate": "^0.8.4",
     "lucide-react": "^1.92.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -32,6 +41,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
-    "vite": "^8.4.3"
+    "vite": "^8.4.3",
+    "vitest": "^5.1.2"
   }
 }

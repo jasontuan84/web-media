@@ -1,5 +1,5 @@
 import { FileAudio, FileVideo, Upload, X } from 'lucide-react'
-import { type DragEvent, useId, useRef, useState } from 'react'
+import { type DragEvent, useId, useState } from 'react'
 import { cn } from '@/lib/cn'
 import { formatBytes } from '@/lib/format'
 import { setPendingFile, usePendingFile } from '@/lib/pendingFile'
@@ -12,7 +12,6 @@ import { categoryForFile } from '@/tools/registry'
  */
 export function DropZone() {
   const inputId = useId()
-  const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [rejected, setRejected] = useState(false)
   const file = usePendingFile()
@@ -38,21 +37,20 @@ export function DropZone() {
   if (file && category) {
     const Icon = category === 'audio' ? FileAudio : FileVideo
     return (
-      <div className="animate-fade-up flex items-center gap-4 rounded-2xl border border-zinc-200 bg-white/80 p-4 text-left shadow-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/80">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-zinc-100 dark:bg-zinc-800">
-          <Icon className="size-5 text-zinc-600 dark:text-zinc-300" aria-hidden="true" />
+      <div className="animate-fade-up border-glow flex items-center gap-4 rounded-3xl border-2 p-4 text-left shadow-xl shadow-purple-500/20">
+        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-lg shadow-purple-500/30">
+          <Icon className="size-6" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{file.name}</p>
-          <p className="text-sm text-zinc-500">
-            {formatBytes(file.size)} · Choose an {categories[category].name.toLowerCase()} tool
-            below
+          <p className="truncate font-semibold">{file.name}</p>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+            {formatBytes(file.size)} · Pick an {categories[category].name.toLowerCase()} tool below
           </p>
         </div>
         <button
           type="button"
           onClick={() => setPendingFile(null)}
-          className="grid size-8 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+          className="grid size-9 place-items-center rounded-full text-zinc-500 hover:bg-purple-500/10 hover:text-purple-700 dark:hover:text-purple-200"
         >
           <X className="size-4" aria-hidden="true" />
           <span className="sr-only">Remove file</span>
@@ -71,26 +69,22 @@ export function DropZone() {
       onDragLeave={() => setDragging(false)}
       onDrop={onDrop}
       className={cn(
-        'group relative flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed px-6 py-10 transition-all',
-        'border-zinc-300 bg-white/60 hover:border-zinc-400 hover:bg-white dark:border-zinc-700 dark:bg-zinc-900/40 dark:hover:border-zinc-600 dark:hover:bg-zinc-900/70',
-        dragging &&
-          'scale-[1.01] border-violet-500 bg-violet-50/80 dark:border-violet-400 dark:bg-violet-500/10',
+        'group border-glow relative flex cursor-pointer flex-col items-center gap-4 rounded-3xl border-2 px-6 py-12 shadow-2xl shadow-purple-500/20 transition-transform has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-purple-500/40',
+        dragging && 'scale-[1.02]',
       )}
     >
-      <span
-        className={cn(
-          'grid size-12 place-items-center rounded-full bg-zinc-900 text-white shadow-lg transition-transform group-hover:-translate-y-0.5 dark:bg-white dark:text-zinc-900',
-          dragging && '-translate-y-1',
-        )}
-      >
-        <Upload className="size-5" aria-hidden="true" />
+      <span className="relative grid size-16 place-items-center">
+        <span className="absolute inset-0 animate-pulse rounded-full bg-gradient-to-br from-purple-500 to-fuchsia-500 opacity-50 blur-xl" />
+        <span className="relative grid size-16 place-items-center rounded-full bg-gradient-to-br from-violet-500 via-purple-500 to-fuchsia-500 text-white shadow-lg shadow-purple-500/40 transition-transform group-hover:-translate-y-1">
+          <Upload className="size-7" aria-hidden="true" />
+        </span>
       </span>
-      <span className="font-medium">
+      <span className="text-lg font-semibold">
         {dragging ? 'Release to add your file' : 'Drop an audio or video file'}
       </span>
-      <span className="text-sm text-zinc-500">
+      <span className="text-sm text-zinc-500 dark:text-zinc-400">
         or{' '}
-        <span className="font-medium text-zinc-900 underline-offset-4 group-hover:underline dark:text-zinc-100">
+        <span className="font-semibold text-purple-600 underline-offset-4 group-hover:underline dark:text-purple-300">
           browse
         </span>
         . We will show the tools that fit.
@@ -101,7 +95,6 @@ export function DropZone() {
         </span>
       )}
       <input
-        ref={inputRef}
         id={inputId}
         type="file"
         accept="audio/*,video/*"

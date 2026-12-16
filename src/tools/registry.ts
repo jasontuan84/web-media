@@ -1,3 +1,5 @@
+import { ArrowRightLeft } from 'lucide-react'
+import { acceptedMimeTypes } from './audio/convert/formats'
 import { categories } from './categories'
 import type { CategoryId, ToolDefinition } from './types'
 
@@ -15,7 +17,19 @@ import type { CategoryId, ToolDefinition } from './types'
  *   load: () => import('./video/extract-audio/ExtractAudioTool'),
  * }
  */
-export const tools: ToolDefinition[] = []
+export const tools: ToolDefinition[] = [
+  {
+    slug: 'audio-convert',
+    name: 'Audio Converter',
+    description: 'Convert between MP3, M4A, WAV and FLAC. Batch files, pick the quality.',
+    category: 'audio',
+    icon: ArrowRightLeft,
+    accepts: acceptedMimeTypes,
+    keywords: ['mp3', 'm4a', 'aac', 'alac', 'wav', 'flac', 'format', 'bitrate', 'transcode'],
+    badge: 'new',
+    load: () => import('./audio/convert/AudioConvertTool'),
+  },
+]
 
 export function getTool(slug: string): ToolDefinition | undefined {
   return tools.find((tool) => tool.slug === slug)

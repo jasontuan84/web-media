@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
+import { Aurora } from './Aurora'
 import { Footer } from './Footer'
 import { Header } from './Header'
 
@@ -21,6 +22,7 @@ export function RootLayout() {
       >
         Skip to content
       </a>
+      <Aurora />
       <Header />
       <main id="main" className="flex-1">
         <Outlet />

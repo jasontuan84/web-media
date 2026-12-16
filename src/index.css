@@ -8,8 +8,17 @@
     sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
+  /* Deep purple night used behind dark mode. */
+  --color-night-950: #0b0716;
+  --color-night-900: #120b24;
+  --color-night-800: #1c1236;
+
   --animate-shimmer: shimmer 2.4s ease-in-out infinite;
   --animate-fade-up: fade-up 0.5s ease-out both;
+  --animate-float-a: float-a 18s ease-in-out infinite;
+  --animate-float-b: float-b 22s ease-in-out infinite;
+  --animate-gradient-x: gradient-x 6s ease infinite;
+  --animate-spin-slow: spin 6s linear infinite;
 
   @keyframes shimmer {
     0% {
@@ -29,18 +38,146 @@
       transform: translateY(0);
     }
   }
+  @keyframes float-a {
+    0%,
+    100% {
+      transform: translate(0, 0) scale(1);
+    }
+    50% {
+      transform: translate(8%, 6%) scale(1.12);
+    }
+  }
+  @keyframes float-b {
+    0%,
+    100% {
+      transform: translate(0, 0) scale(1.05);
+    }
+    50% {
+      transform: translate(-10%, -4%) scale(0.95);
+    }
+  }
+  @keyframes gradient-x {
+    0%,
+    100% {
+      background-position: 0% 50%;
+    }
+    50% {
+      background-position: 100% 50%;
+    }
+  }
+  @keyframes border-spin {
+    to {
+      --border-angle: 360deg;
+    }
+  }
+  @keyframes sheen {
+    from {
+      transform: translateX(-120%) skewX(-20deg);
+    }
+    to {
+      transform: translateX(220%) skewX(-20deg);
+    }
+  }
+}
+
+/* Animatable angle for the rotating gradient border. */
+@property --border-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+/* Frosted glass surface. */
+@utility glass {
+  background-color: rgb(255 255 255 / 0.65);
+  border: 1px solid rgb(255 255 255 / 0.8);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.6) inset,
+    0 10px 40px -20px rgb(88 28 135 / 0.25);
+  backdrop-filter: blur(18px) saturate(160%);
+  @variant dark {
+    background-color: rgb(28 18 54 / 0.55);
+    border-color: rgb(255 255 255 / 0.08);
+    box-shadow:
+      0 1px 0 rgb(255 255 255 / 0.06) inset,
+      0 20px 50px -25px rgb(0 0 0 / 0.6);
+  }
+}
+
+/* Purple to pink gradient text, slowly drifting. */
+@utility text-gradient {
+  background-image: linear-gradient(90deg, #a855f7, #d946ef, #8b5cf6, #c084fc, #a855f7);
+  background-size: 300% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: var(--animate-gradient-x);
+}
+
+/*
+ * Rotating conic gradient border. Set the inner fill with --fill (defaults to
+ * the page background) and use with a transparent border width.
+ */
+@utility border-glow {
+  --fill: var(--color-white);
+  border-color: transparent;
+  background:
+    linear-gradient(var(--fill), var(--fill)) padding-box,
+    conic-gradient(from var(--border-angle), #a855f7, #ec4899, #8b5cf6, #d946ef, #6366f1, #a855f7)
+    border-box;
+  animation: border-spin 6s linear infinite;
+  @variant dark {
+    --fill: var(--color-night-900);
+  }
+}
+
+/* Primary call to action: glowing gradient with a passing light sheen. */
+@utility btn-glow {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  color: white;
+  background-image: linear-gradient(110deg, #7c3aed, #a855f7 45%, #d946ef);
+  background-size: 200% 100%;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.15) inset,
+    0 10px 30px -8px rgb(168 85 247 / 0.65);
+  transition:
+    background-position 0.5s ease,
+    box-shadow 0.3s ease,
+    transform 0.15s ease;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 40%;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.35), transparent);
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  &:hover:not(:disabled) {
+    background-position: 100% 0;
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.25) inset,
+      0 14px 40px -8px rgb(217 70 239 / 0.75);
+  }
+  &:hover:not(:disabled)::after {
+    animation: sheen 0.9s ease;
+  }
+  &:active:not(:disabled) {
+    transform: scale(0.98);
+  }
 }
 
 @layer base {
   html {
-    @apply scroll-smooth bg-white text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
+    @apply scroll-smooth bg-[#faf7ff] text-zinc-900 antialiased dark:bg-night-950 dark:text-zinc-100;
     scroll-padding-top: 5rem;
   }
   ::selection {
-    @apply bg-violet-500/25;
+    @apply bg-purple-500/30;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-violet-500;
+    @apply outline-2 outline-offset-2 outline-purple-500;
   }
 }
 
@@ -50,6 +187,7 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
