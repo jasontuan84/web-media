@@ -1,4 +1,4 @@
-import { ArrowRightLeft } from 'lucide-react'
+import { ArrowRightLeft, Scissors } from 'lucide-react'
 import { acceptedMimeTypes } from './audio/convert/formats'
 import { categories } from './categories'
 import type { CategoryId, ToolDefinition } from './types'
@@ -28,6 +28,17 @@ export const tools: ToolDefinition[] = [
     keywords: ['mp3', 'm4a', 'aac', 'alac', 'wav', 'flac', 'format', 'bitrate', 'transcode'],
     badge: 'new',
     load: () => import('./audio/convert/AudioConvertTool'),
+  },
+  {
+    slug: 'audio-split',
+    name: 'Audio Splitter',
+    description: 'Cut audio into parts at any point or by time range. Works on videos too.',
+    category: 'audio',
+    icon: Scissors,
+    accepts: ['audio/*', 'video/*'],
+    keywords: ['split', 'cut', 'trim', 'segment', 'range', 'extract audio', 'video', 'mp4'],
+    badge: 'new',
+    load: () => import('./audio/split/AudioSplitTool'),
   },
 ]
 

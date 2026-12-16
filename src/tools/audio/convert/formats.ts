@@ -105,7 +105,8 @@ const wavCodecs: Record<WavDepth, string> = {
   f32: 'pcm_f32le',
 }
 
-function codecArgs(o: ConvertOptions): string[] {
+/** Encoder and container arguments for a target format (no input or output). */
+export function codecArgs(o: ConvertOptions): string[] {
   switch (o.format) {
     case 'mp3':
       // ID3v2.3 is the version most players and OSes read tags from.

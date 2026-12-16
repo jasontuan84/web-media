@@ -29,9 +29,10 @@ pnpm dev          # http://localhost:5173
 
 ## Tools
 
-| Tool                                     | Nhóm  | Mô tả                                      |
-| ---------------------------------------- | ----- | ------------------------------------------ |
-| Audio Converter (`/tools/audio-convert`) | Audio | Chuyển qua lại MP3, M4A, WAV, FLAC theo lô |
+| Tool                                     | Nhóm  | Mô tả                                                                                |
+| ---------------------------------------- | ----- | ------------------------------------------------------------------------------------ |
+| Audio Converter (`/tools/audio-convert`) | Audio | Chuyển qua lại MP3, M4A, WAV, FLAC theo lô                                           |
+| Audio Splitter (`/tools/audio-split`)    | Audio | Cắt audio thành nhiều part tại điểm bất kỳ hoặc theo khoảng thời gian, nhận cả video |
 
 ### Audio Converter
 
@@ -52,6 +53,21 @@ pnpm dev          # http://localhost:5173
 Nâng cao (mọi định dạng): sample rate (giữ nguyên, 44.1 kHz, 48 kHz) và kênh (giữ nguyên, stereo, mono). Luồng audio đầu tiên được giữ, tag văn bản được chép sang, ảnh bìa bị bỏ.
 
 Logic thuần nằm ở `src/tools/audio/convert/formats.ts` và có unit test.
+
+### Audio Splitter
+
+- Nhận một file audio hoặc video (chọn, kéo thả, hoặc thả ở bất kỳ đâu trên trang). Với video, audio được tách tự động: AAC, MP3, FLAC, ALAC, PCM được copy nguyên stream; codec khác (Opus, Vorbis…) được chuyển sang FLAC.
+- Timeline kiểu CapCut: mỗi part là một clip có sóng âm riêng, bấm để chọn. Clip đang chọn có tay kéo trắng ở hai đầu để chỉnh điểm cắt. Thước thời gian, playhead kéo được, zoom 1x đến 32x, tự cuộn theo khi phát.
+- Thanh công cụ: Undo/Redo, **Split** tại playhead (phím S), **Delete**/Restore clip đang chọn (phím Del), **Split evenly** thành N clip bằng nhau, **Reset** xoá hết điểm cắt và khôi phục mọi clip (vẫn undo được).
+- **Snap** (nút nam châm, phím N, bật sẵn): khi kéo hoặc bấm trong vòng 10px quanh một điểm cắt hay đầu/cuối file, playhead hút đúng vào vị trí đó; tay kéo của clip hút vào playhead. Vạch vàng báo đang snap. Giữ Alt khi kéo để tạm bỏ snap.
+- Khung **Selected clip**: nghe thử, nối với clip sau, xoá hoặc khôi phục.
+- Khung **Cut a range**: nhập Start/End (`75`, `1:15.5`, `1m15s`) hoặc lấy từ playhead, bấm **Apply**: cắt tại hai mốc và chọn luôn clip ở giữa. Range tiếp theo tự nối ngay sau. Hàng **Length** (15s, 20s, 30s, 40s, 50s, 60s, Custom) đặt End = Start + độ dài; độ dài được giữ khi đổi Start (phím I/O lấy Start/End từ playhead) và khi Apply liên tục, sửa End bằng tay thì bỏ giữ.
+- Clip bị xoá vẫn giữ chỗ trên timeline (gạch chéo) và không được export.
+- Danh sách Clips đồng bộ với timeline. Export từng clip, nút Download chỉ bật khi đã export, tải tất cả dạng zip.
+- Export "Original": MP3 và AAC được cắt bằng stream copy (không giảm chất lượng, chính xác tới frame ~25 ms); WAV, FLAC, ALAC được encode lại cùng codec (lossless, chính xác tới sample). Có thể chọn MP3, M4A, WAV, FLAC để re-encode.
+- Phím tắt: Space phát, S cắt, Del xoá clip, ⌘Z/⌘⇧Z hoàn tác/làm lại, ←/→ nhích 0,1 giây (Shift 1 giây), Esc bỏ chọn, N bật/tắt snap, +/− zoom.
+
+Logic thuần nằm ở `src/tools/audio/split/clips.ts` (timeline, lịch sử undo) và `src/tools/audio/split/split.ts` (thời gian, lệnh ffmpeg), đều có unit test.
 
 ## Stack
 
@@ -74,6 +90,9 @@ React UI  ──►  src/wasm (engine)  ──►  ffmpeg.wasm (chạy trong Web
 - Huỷ job sẽ dừng hẳn worker rồi tạo worker mới, vì `AbortSignal` của ffmpeg.wasm chỉ từ chối promise mà không dừng việc encode.
 - `writeFile` của ffmpeg.wasm chuyển quyền sở hữu buffer sang worker, nên engine luôn gửi bản sao.
 - Lỗi của ffmpeg được trả về dưới dạng `FFmpegError`, kèm 20 dòng log cuối.
+- Nếu ffmpeg.wasm bị crash (ví dụ `memory access out of bounds` sau nhiều job), engine tạo worker mới và chạy lại job đó một lần.
+- File lớn được mount (WORKERFS) thay vì copy vào bộ nhớ của WASM. `ffmpegEngine.inspect()` đọc thời lượng và stream của file.
+- Sóng âm: file ngắn được decode bằng trình duyệt; file trên 20 phút hoặc 150 MB được ffmpeg giảm về mono tần số thấp để không tốn bộ nhớ.
 
 ## Giao diện
 
@@ -98,12 +117,13 @@ src/
     tool/ToolPage.tsx     Route /tools/:slug, lazy load component của tool
     NotFoundPage.tsx
     audio/convert/        Audio Converter: formats (logic thuần), queue, UI
+    audio/split/          Audio Splitter: split (logic thuần), nguồn, export, editor, UI
   components/layout/      Header, Footer, Logo, ThemeToggle, Aurora, RootLayout
   components/ui/          Button, Segmented, accent
   components/tool/        FileDropArea, thả file toàn trang
   components/media/       Waveform
   hooks/useTheme.ts
-  lib/                    format, download, zip, media, waveform, player, pendingFile
+  lib/                    format, download, zip, media, probe, waveform, player, pendingFile
 public/_headers           Header COOP/COEP cho Netlify, Cloudflare Pages
 ```
 

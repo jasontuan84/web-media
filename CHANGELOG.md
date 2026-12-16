@@ -4,6 +4,26 @@ Mọi thay đổi đáng chú ý của dự án được ghi ở đây.
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), đánh số phiên bản theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Tool Audio Splitter (`/tools/audio-split`):
+  - Nhận audio hoặc video, tự tách audio từ video (copy stream khi được, nếu không thì FLAC)
+  - Timeline kiểu CapCut: mỗi part là một clip chọn được, tay kéo hai đầu để chỉnh điểm cắt, zoom tới 32x
+  - Split tại playhead (S), xoá/khôi phục clip (Del), chia đều N clip, Reset về một clip, undo/redo (⌘Z, ⌘⇧Z)
+  - Snap: playhead hút vào điểm cắt và đầu/cuối file, tay kéo clip hút vào playhead; bật/tắt bằng nút nam châm (N), giữ Alt để tạm bỏ
+  - Cut a range: nhập Start/End hoặc lấy từ playhead, bấm Apply để cắt và chọn clip ở giữa
+  - Chọn nhanh độ dài range (15s đến 60s hoặc Custom): End = Start + độ dài, giữ nguyên khi đổi Start và khi Apply liên tục
+  - Nghe thử từng clip, export từng clip, tải riêng hoặc zip
+  - Export "Original" không re-encode cho MP3/AAC, lossless và chính xác tới sample cho WAV/FLAC/ALAC
+- Engine: mount file (WORKERFS) thay vì copy, `inspect()` đọc thông tin stream, tự phục hồi khi ffmpeg.wasm crash
+- Sóng âm trong Audio Converter: rê chuột xem thời gian, bấm để phát từ vị trí đó, kéo để tua
+
+### Fixed
+
+- Sóng âm của file dài không còn decode toàn bộ trong trình duyệt (tránh tốn hàng GB bộ nhớ)
+
 ## 1.0.0 - 2026-12-16
 
 ### Added

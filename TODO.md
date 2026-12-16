@@ -14,6 +14,8 @@
 ### Audio
 
 - [x] Audio Converter: MP3, M4A, WAV, FLAC
+- [x] Audio Splitter: cắt tại điểm, theo khoảng, nhận video
+- [ ] Audio Splitter: đặt tên từng clip, fade in/out ngắn khi re-encode, kéo thả để đổi thứ tự
 
 ### Video
 

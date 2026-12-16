@@ -1,7 +1,7 @@
 import wasmURL from '@ffmpeg/core/wasm?url'
 // Served from our own origin: no CDN, works offline and under COEP.
 import coreURL from '@ffmpeg/core?url'
-import { FFmpeg } from '@ffmpeg/ffmpeg'
+import { type FFFSType, FFmpeg } from '@ffmpeg/ffmpeg'
 import { fetchFile } from '@ffmpeg/util'
 
 export type EngineStatus = 'idle' | 'loading' | 'ready' | 'error'
@@ -13,15 +13,24 @@ export interface RunOptions {
   onLog?: (message: string) => void
   /** Aborting stops the job at once: the worker is terminated and recreated. */
   signal?: AbortSignal
+  /** Resolve instead of throwing when ffmpeg exits non-zero (e.g. probing). */
+  allowFailure?: boolean
 }
 
 export interface InputFile {
   name: string
   data: File | Blob | Uint8Array | string
+  /**
+   * Mount the File or Blob read-only (WORKERFS) instead of copying it into
+   * memory: large videos are read on demand, so they do not cost their size
+   * twice. Arguments equal to `name` are rewritten to the mounted path.
+   */
+  mount?: boolean
 }
 
 export interface RunResult {
   files: { name: string; data: Uint8Array }[]
+  exitCode: number
 }
 
 /** ffmpeg ran but failed. `log` holds its last lines, for diagnostics. */
@@ -34,6 +43,17 @@ export class FFmpegError extends Error {
     this.name = 'FFmpegError'
     this.exitCode = exitCode
     this.log = log
+  }
+}
+
+/**
+ * The ffmpeg.wasm instance itself died (e.g. "memory access out of bounds"
+ * after many jobs fragment its heap). The engine recreates the worker.
+ */
+class FFmpegCrash extends Error {
+  constructor(cause: unknown) {
+    super(`ffmpeg.wasm crashed: ${String(cause)}`)
+    this.name = 'FFmpegCrash'
   }
 }
 
@@ -94,7 +114,14 @@ class FFmpegEngine {
     outputs: string[],
     options: RunOptions = {},
   ): Promise<RunResult> {
-    const job = this.queue.then(() => this.execute(inputs, args, outputs, options))
+    const attempt = () => this.execute(inputs, args, outputs, options)
+    // A crash leaves a fresh worker behind; one retry on it is enough.
+    const job = this.queue.then(() =>
+      attempt().catch((error: unknown) => {
+        if (error instanceof FFmpegCrash && !options.signal?.aborted) return attempt()
+        throw error
+      }),
+    )
     this.queue = job.catch(() => undefined)
     return job
   }
@@ -115,7 +142,7 @@ class FFmpegEngine {
     inputs: InputFile[],
     args: string[],
     outputs: string[],
-    { onProgress, onLog, signal }: RunOptions,
+    { onProgress, onLog, signal, allowFailure }: RunOptions,
   ): Promise<RunResult> {
     signal?.throwIfAborted()
     await this.load()
@@ -135,8 +162,23 @@ class FFmpegEngine {
     ffmpeg.on('log', onLogEvent)
     signal?.addEventListener('abort', onAbort, { once: true })
 
+    let crashed = false
+    const mounts: string[] = []
+    const paths = new Map<string, string>()
     try {
       for (const input of inputs) {
+        if (input.mount && input.data instanceof Blob) {
+          const dir = `/mnt${++this.nextId}`
+          await ffmpeg.createDir(dir)
+          await ffmpeg.mount(
+            'WORKERFS' as FFFSType,
+            { blobs: [{ name: input.name, data: input.data }] },
+            dir,
+          )
+          mounts.push(dir)
+          paths.set(input.name, `${dir}/${input.name}`)
+          continue
+        }
         // writeFile transfers (detaches) the buffer it gets, so pass a copy:
         // the caller's bytes stay usable for another run.
         const data =
@@ -144,8 +186,8 @@ class FFmpegEngine {
         await ffmpeg.writeFile(input.name, data)
       }
 
-      const exitCode = await ffmpeg.exec(args)
-      if (exitCode !== 0) throw new FFmpegError(exitCode, tail)
+      const exitCode = await ffmpeg.exec(args.map((arg) => paths.get(arg) ?? arg))
+      if (exitCode !== 0 && !allowFailure) throw new FFmpegError(exitCode, tail)
 
       const files = []
       for (const name of outputs) {
@@ -153,21 +195,43 @@ class FFmpegEngine {
         if (typeof data === 'string') throw new Error(`Unexpected text output for ${name}`)
         files.push({ name, data })
       }
-      return { files }
+      return { files, exitCode }
     } catch (error) {
       // A terminated worker rejects with its own error; report the abort instead.
       signal?.throwIfAborted()
-      throw error
+      if (error instanceof FFmpegError) throw error
+      crashed = true
+      if (this.ffmpeg === ffmpeg) this.reset()
+      throw new FFmpegCrash(error)
     } finally {
       signal?.removeEventListener('abort', onAbort)
-      if (!signal?.aborted) {
+      if (!signal?.aborted && !crashed) {
         ffmpeg.off('progress', onProgressEvent)
         ffmpeg.off('log', onLogEvent)
         for (const name of [...inputs.map((i) => i.name), ...outputs]) {
-          await ffmpeg.deleteFile(name).catch(() => undefined)
+          if (!paths.has(name)) await ffmpeg.deleteFile(name).catch(() => undefined)
+        }
+        for (const dir of mounts) {
+          await ffmpeg.unmount(dir).catch(() => undefined)
+          await ffmpeg.deleteDir(dir).catch(() => undefined)
         }
       }
     }
+  }
+
+  /**
+   * Runs `ffmpeg -i` on a file and returns everything it logs: the input's
+   * duration and streams. The file is mounted, never copied.
+   */
+  async inspect(file: Blob, extension: string, signal?: AbortSignal): Promise<string[]> {
+    const lines: string[] = []
+    const name = this.uniqueName(extension)
+    await this.run([{ name, data: file, mount: true }], ['-hide_banner', '-i', name], [], {
+      allowFailure: true,
+      onLog: (line) => lines.push(line),
+      signal,
+    })
+    return lines
   }
 
   /** Lists files in an FS directory, for tools with a variable number of outputs. */

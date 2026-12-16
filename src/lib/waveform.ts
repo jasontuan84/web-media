@@ -1,7 +1,11 @@
 import { ffmpegEngine } from '@/wasm'
 
-/** Above this size, decoding the whole file for a picture costs too much memory. */
-const MAX_BYTES = 150 * 1024 * 1024
+/**
+ * The browser decodes to 32-bit float at full rate: an hour of stereo is
+ * about 1.3 GB. Past these limits ffmpeg makes a small mono copy instead.
+ */
+const BROWSER_MAX_BYTES = 150 * 1024 * 1024
+const BROWSER_MAX_SECONDS = 20 * 60
 
 /** Reduces samples to `bars` peak values in 0..1, normalized to the loudest bar. */
 export function peaksFromSamples(channels: Float32Array[], bars: number): Float32Array {
@@ -37,12 +41,16 @@ async function decodeInBrowser(file: Blob): Promise<Float32Array[]> {
   )
 }
 
-/** For formats the browser cannot decode (e.g. FLAC in some Safari versions). */
-async function decodeWithFFmpeg(file: Blob, extension: string): Promise<Float32Array[]> {
+/** Low-rate mono decode through ffmpeg; the file is mounted, not copied. */
+async function decodeWithFFmpeg(
+  file: Blob,
+  extension: string,
+  rate: number,
+): Promise<Float32Array[]> {
   const input = ffmpegEngine.uniqueName(extension)
   const output = ffmpegEngine.uniqueName('raw')
   const { files } = await ffmpegEngine.run(
-    [{ name: input, data: file }],
+    [{ name: input, data: file, mount: true }],
     [
       '-hide_banner',
       '-i',
@@ -52,7 +60,7 @@ async function decodeWithFFmpeg(file: Blob, extension: string): Promise<Float32A
       '-ac',
       '1',
       '-ar',
-      '8000',
+      String(rate),
       '-f',
       'f32le',
       output,
@@ -68,15 +76,20 @@ export async function computePeaks(
   file: Blob,
   extension: string,
   bars = 160,
+  { duration }: { duration?: number } = {},
 ): Promise<Float32Array | undefined> {
-  if (file.size > MAX_BYTES) return undefined
-  try {
-    return peaksFromSamples(await decodeInBrowser(file), bars)
-  } catch {
+  const long = (duration ?? 0) > BROWSER_MAX_SECONDS || file.size > BROWSER_MAX_BYTES
+  if (!long) {
     try {
-      return peaksFromSamples(await decodeWithFFmpeg(file, extension), bars)
+      return peaksFromSamples(await decodeInBrowser(file), bars)
     } catch {
-      return undefined
+      // Fall through to ffmpeg (e.g. FLAC in some Safari versions).
     }
+  }
+  try {
+    // 2 kHz is plenty for the shape of a long file and keeps an hour near 29 MB.
+    return peaksFromSamples(await decodeWithFFmpeg(file, extension, long ? 2000 : 8000), bars)
+  } catch {
+    return undefined
   }
 }
