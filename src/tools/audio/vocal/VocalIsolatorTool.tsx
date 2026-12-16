@@ -12,7 +12,7 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { DropOverlay, FileDropArea, useWindowFileDrop } from '@/components/tool/FileDropArea'
+import { FileDropArea } from '@/components/tool/FileDropArea'
 import { Button } from '@/components/ui/Button'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
@@ -88,7 +88,6 @@ export default function VocalIsolatorTool() {
 
   const running = ['preparing', 'model', 'separating', 'analyzing'].includes(isolator.stage)
   const pick = useCallback((files: File[]) => files[0] && load(files[0]), [load])
-  const dragging = useWindowFileDrop(pick, !running)
 
   const mono =
     source?.probe.audio?.channels === 'mono' || source?.probe.audio?.channels === '1 channels'
@@ -127,7 +126,6 @@ export default function VocalIsolatorTool() {
   if (!pendingFile) {
     return (
       <div className="space-y-4">
-        <DropOverlay visible={dragging} label="Drop to open" />
         <FileDropArea
           onFiles={pick}
           accept={acceptAttribute}
@@ -157,8 +155,6 @@ export default function VocalIsolatorTool() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <DropOverlay visible={dragging} label="Drop to open another file" />
-
       <div className="space-y-6">
         <SourceCard
           stage={sourceStage}
@@ -172,6 +168,8 @@ export default function VocalIsolatorTool() {
             input.onchange = () => pick([...(input.files ?? [])])
             input.click()
           }}
+          onDropFiles={pick}
+          dropDisabled={running}
         />
 
         {sourceStage === 'error' && (
@@ -261,6 +259,7 @@ export default function VocalIsolatorTool() {
                 onDownload={() => download(stem)}
                 downloading={isolator.isExporting(stem, format)}
                 downloadLabel={`Download ${stemFileName(source.file.name, stem, format)}`}
+                editorName={stemFileName(source.file.name, stem, 'wav')}
               />
             ))}
           </section>

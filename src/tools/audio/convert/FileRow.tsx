@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react'
 import { Waveform } from '@/components/media/Waveform'
+import { AddToEditorButton } from '@/components/tool/AddToEditorButton'
 import { cn } from '@/lib/cn'
 import { formatBytes } from '@/lib/format'
 import { player, usePlayerState } from '@/lib/player'
@@ -20,6 +21,8 @@ interface Props {
   options: ConvertOptions
   busy: boolean
   onDownload: () => void
+  /** The converted file, to open in the editor. */
+  result?: { blob: Blob; name: string }
   onRemove: () => void
 }
 
@@ -30,7 +33,7 @@ const badgeColors: Record<string, string> = {
   flac: 'from-purple-500 to-fuchsia-600',
 }
 
-export function FileRow({ job, options, busy, onDownload, onRemove }: Props) {
+export function FileRow({ job, options, busy, onDownload, result, onRemove }: Props) {
   const playerState = usePlayerState()
   const active = playerState.id === job.id
   const playing = active && playerState.playing
@@ -105,6 +108,7 @@ export function FileRow({ job, options, busy, onDownload, onRemove }: Props) {
               {Math.round(job.progress * 100)}%
             </span>
           )}
+          <AddToEditorButton disabled={!result} items={() => (result ? [result] : [])} />
           <button
             type="button"
             onClick={onDownload}

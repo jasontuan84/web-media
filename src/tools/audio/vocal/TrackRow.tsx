@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react'
 import { Download, LoaderCircle, Pause, Play } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Waveform } from '@/components/media/Waveform'
+import { AddToEditorButton } from '@/components/tool/AddToEditorButton'
 import { cn } from '@/lib/cn'
 import { player, usePlayerState } from '@/lib/player'
 
@@ -18,6 +19,8 @@ interface Props {
   onDownload?: () => void
   downloading?: boolean
   downloadLabel?: string
+  /** Name of the track when opened in the editor; shows the button. */
+  editorName?: string
 }
 
 /** A playable track: play button, title, waveform you can click to seek, optional download. */
@@ -33,6 +36,7 @@ export function TrackRow({
   onDownload,
   downloading,
   downloadLabel,
+  editorName,
 }: Props) {
   const state = usePlayerState()
   const active = state.id === playerId
@@ -77,6 +81,12 @@ export function TrackRow({
             {subtitle}
           </div>
         </div>
+        {editorName && (
+          <AddToEditorButton
+            className="size-11"
+            items={async () => [{ blob: await (await fetch(url)).blob(), name: editorName }]}
+          />
+        )}
         {onDownload && (
           <button
             type="button"

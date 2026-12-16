@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { DropOverlay, FileDropArea, useWindowFileDrop } from '@/components/tool/FileDropArea'
+import { FileDropArea, useDropZone } from '@/components/tool/FileDropArea'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
 import { downloadBlob } from '@/lib/download'
@@ -73,7 +73,7 @@ export default function AudioConvertTool() {
     if (file) add([file])
   }, [add])
 
-  const dragging = useWindowFileDrop(add, !running)
+  const listDrop = useDropZone(add, { disabled: running })
 
   // Leaving the page stops any preview.
   useEffect(() => () => player.stop(), [])
@@ -112,8 +112,6 @@ export default function AudioConvertTool() {
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <DropOverlay visible={dragging} label="Drop to add files" />
-
       <section aria-label="Files" className="min-w-0 space-y-4">
         {rejected.length > 0 && (
           <div
@@ -185,25 +183,48 @@ export default function AudioConvertTool() {
               </div>
             </div>
 
-            <ul className="space-y-2.5">
-              {jobs.map((job) => (
-                <FileRow
-                  key={job.id}
-                  job={job}
-                  options={options}
-                  busy={running}
-                  onDownload={() => {
-                    const item = finished.find((f) => f.id === job.id)
-                    if (item) downloadBlob(item.blob, item.name)
-                  }}
-                  onRemove={() => remove(job.id)}
-                />
-              ))}
-            </ul>
+            <div
+              {...listDrop.props}
+              className={cn(
+                'space-y-2.5 rounded-3xl transition-all',
+                listDrop.over
+                  ? 'bg-purple-500/10 outline-2 outline-offset-4 outline-purple-500'
+                  : listDrop.armed &&
+                      'outline-2 outline-offset-4 outline-purple-400/80 outline-dashed',
+              )}
+            >
+              <ul className="space-y-2.5">
+                {jobs.map((job) => (
+                  <FileRow
+                    key={job.id}
+                    job={job}
+                    options={options}
+                    busy={running}
+                    onDownload={() => {
+                      const item = finished.find((f) => f.id === job.id)
+                      if (item) downloadBlob(item.blob, item.name)
+                    }}
+                    result={finished.find((f) => f.id === job.id)}
+                    onRemove={() => remove(job.id)}
+                  />
+                ))}
+              </ul>
 
-            <p className="pt-1 text-center text-xs text-zinc-500 dark:text-zinc-400">
-              Tip: drop more files anywhere on this page.
-            </p>
+              <p
+                className={cn(
+                  'rounded-2xl border-2 border-dashed py-3 text-center text-sm transition',
+                  listDrop.over
+                    ? 'border-purple-500 font-semibold text-purple-700 dark:text-purple-200'
+                    : listDrop.armed
+                      ? 'border-purple-400/80 text-purple-700 dark:text-purple-200'
+                      : 'border-zinc-300/70 text-zinc-500 dark:border-white/10 dark:text-zinc-400',
+                )}
+              >
+                {listDrop.over
+                  ? 'Release to add to the list'
+                  : 'Drop more files on this list to add them'}
+              </p>
+            </div>
           </>
         )}
       </section>

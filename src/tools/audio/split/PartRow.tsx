@@ -1,4 +1,5 @@
 import { CircleAlert, Download, LoaderCircle, Pause, Play, RotateCcw, Trash2 } from 'lucide-react'
+import { AddToEditorButton } from '@/components/tool/AddToEditorButton'
 import { cn } from '@/lib/cn'
 import { formatBytes } from '@/lib/format'
 import { formatTime, type Part } from './split'
@@ -127,6 +128,10 @@ export function PartRow({
         </span>
       </button>
 
+      <AddToEditorButton
+        disabled={!exported || !fileName}
+        items={() => (exported && fileName ? [{ blob: exported, name: fileName }] : [])}
+      />
       <button
         type="button"
         onClick={onDownload}

@@ -1,4 +1,5 @@
 import { Check, FileAudio, FileVideo, LoaderCircle, RefreshCw } from 'lucide-react'
+import { useDropZone } from '@/components/tool/FileDropArea'
 import { cn } from '@/lib/cn'
 import { formatBytes } from '@/lib/format'
 import { formats } from '../convert/formats'
@@ -11,6 +12,10 @@ interface Props {
   file: File
   source: SplitSource | null
   onReplace: () => void
+  /** Files dropped on the card replace the source. */
+  onDropFiles: (files: File[]) => void
+  /** No drop while a job runs on the current file. */
+  dropDisabled?: boolean
 }
 
 const steps: { stage: Stage; label: string; videoOnly?: boolean }[] = [
@@ -20,13 +25,30 @@ const steps: { stage: Stage; label: string; videoOnly?: boolean }[] = [
 ]
 const order: Stage[] = ['reading', 'extracting', 'analyzing', 'ready']
 
-export function SourceCard({ stage, progress, file, source, onReplace }: Props) {
+export function SourceCard({
+  stage,
+  progress,
+  file,
+  source,
+  onReplace,
+  onDropFiles,
+  dropDisabled,
+}: Props) {
+  const drop = useDropZone(onDropFiles, { disabled: dropDisabled })
   const isVideo = source ? source.kind === 'video' : file.type.startsWith('video/')
   const Icon = isVideo ? FileVideo : FileAudio
   const current = order.indexOf(stage)
 
   return (
-    <div className="glass flex flex-wrap items-center gap-4 rounded-3xl p-4 sm:p-5">
+    <div
+      {...drop.props}
+      className={cn(
+        'glass relative flex flex-wrap items-center gap-4 rounded-3xl p-4 transition-all sm:p-5',
+        drop.over
+          ? 'scale-[1.01] shadow-xl shadow-purple-500/30 outline-2 outline-offset-2 outline-purple-500'
+          : drop.armed && 'outline-2 outline-offset-2 outline-purple-400/80 outline-dashed',
+      )}
+    >
       <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 via-purple-500 to-fuchsia-500 text-white shadow-lg shadow-purple-500/30">
         <Icon className="size-7" aria-hidden="true" />
       </span>
@@ -95,7 +117,7 @@ export function SourceCard({ stage, progress, file, source, onReplace }: Props) 
         className="glass inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-sm font-medium transition hover:bg-white/90 dark:hover:bg-white/10"
       >
         <RefreshCw className="size-4" aria-hidden="true" />
-        Replace
+        {drop.over ? 'Release to replace' : drop.armed ? 'Drop here to replace' : 'Replace'}
       </button>
     </div>
   )

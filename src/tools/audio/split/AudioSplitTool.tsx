@@ -23,7 +23,7 @@ import {
   Undo2,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { DropOverlay, FileDropArea, useWindowFileDrop } from '@/components/tool/FileDropArea'
+import { FileDropArea } from '@/components/tool/FileDropArea'
 import { Button } from '@/components/ui/Button'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
@@ -134,7 +134,6 @@ export default function AudioSplitTool() {
   }, [notice])
 
   const pick = useCallback((files: File[]) => files[0] && load(files[0]), [load])
-  const dragging = useWindowFileDrop(pick, !exporter.running)
 
   /* Playback. */
 
@@ -339,7 +338,6 @@ export default function AudioSplitTool() {
   if (!pendingFile) {
     return (
       <div className="space-y-4">
-        <DropOverlay visible={dragging} label="Drop to open" />
         <FileDropArea
           onFiles={pick}
           accept={acceptAttribute}
@@ -375,7 +373,6 @@ export default function AudioSplitTool() {
 
   return (
     <div className="space-y-6">
-      <DropOverlay visible={dragging} label="Drop to open another file" />
       {hiddenInput}
 
       <SourceCard
@@ -384,6 +381,8 @@ export default function AudioSplitTool() {
         file={pendingFile}
         source={source}
         onReplace={() => replaceInput.current?.click()}
+        onDropFiles={pick}
+        dropDisabled={exporter.running}
       />
 
       {stage === 'error' && (

@@ -1,4 +1,4 @@
-import { ArrowRightLeft, MicVocal, Scissors } from 'lucide-react'
+import { ArrowRightLeft, AudioWaveform, MicVocal, Scissors } from 'lucide-react'
 import { acceptedMimeTypes } from './audio/convert/formats'
 import { categories } from './categories'
 import type { CategoryId, ToolDefinition } from './types'
@@ -60,6 +60,30 @@ export const tools: ToolDefinition[] = [
     ],
     badge: 'new',
     load: () => import('./audio/vocal/VocalIsolatorTool'),
+  },
+  {
+    slug: 'audio-edit',
+    name: 'Audio Editor',
+    description: 'Multitrack editor: arrange, split, trim, fade and mix audio, then export.',
+    category: 'audio',
+    icon: AudioWaveform,
+    accepts: ['audio/*', 'video/*'],
+    keywords: [
+      'editor',
+      'multitrack',
+      'mix',
+      'mixer',
+      'timeline',
+      'tracks',
+      'fade',
+      'merge',
+      'join',
+      'combine',
+      'daw',
+      'podcast',
+    ],
+    badge: 'new',
+    load: () => import('./audio/edit/AudioEditorTool'),
   },
 ]
 
