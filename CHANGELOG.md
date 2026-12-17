@@ -1,76 +1,76 @@
 # Changelog
 
-Mọi thay đổi đáng chú ý của dự án được ghi ở đây.
+All notable changes to this project are documented here.
 
-Định dạng theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), đánh số phiên bản theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
 ### Added
 
-- Tool Vocal Isolator (`/tools/vocal-isolator`):
-  - Tách bài hát hoặc video thành hai track Vocals và Music, mỗi track có play, thời lượng, sóng âm tua được và Download
-  - Engine AI (HT-Demucs v4, onnxruntime-web, WebGPU hoặc WASM nhiều luồng) và engine Fast (center extraction, không cần tải)
-  - Model AI 166 MB tải một lần khi người dùng đồng ý: tiến độ, tốc độ, thời gian còn lại, Cancel, Skip; kiểm tra SHA-256, lưu Cache Storage, xoá được
-  - Hai nguồn model: tự host trên site, tự chuyển sang Hugging Face CDN khi site không có
-  - Cài đặt Quality, Music track (Instruments hoặc Mix − vocals), Strength và dải tần cho Fast
-  - Tiến trình theo bước, thời gian còn lại, nút Stop
-  - Export as MP3/M4A/WAV/FLAC, tải từng track hoặc cả hai dạng zip
-  - Nhận diện tone (trưởng/thứ, độ tin cậy, tone thay thế) và quãng giọng hiển thị trên bàn phím piano
-- Lệnh `pnpm models` tải model AI vào `public/models`
-- Tool Audio Splitter (`/tools/audio-split`):
-  - Nhận audio hoặc video, tự tách audio từ video (copy stream khi được, nếu không thì FLAC)
-  - Timeline kiểu CapCut: mỗi part là một clip chọn được, tay kéo hai đầu để chỉnh điểm cắt, zoom tới 32x
-  - Split tại playhead (S), xoá/khôi phục clip (Del), chia đều N clip, Reset về một clip, undo/redo (⌘Z, ⌘⇧Z)
-  - Snap: playhead hút vào điểm cắt và đầu/cuối file, tay kéo clip hút vào playhead; bật/tắt bằng nút nam châm (N), giữ Alt để tạm bỏ
-  - Cut a range: nhập Start/End hoặc lấy từ playhead, bấm Apply để cắt và chọn clip ở giữa
-  - Chọn nhanh độ dài range (15s đến 60s hoặc Custom): End = Start + độ dài, giữ nguyên khi đổi Start và khi Apply liên tục
-  - Nghe thử từng clip, export từng clip, tải riêng hoặc zip
-  - Export "Original" không re-encode cho MP3/AAC, lossless và chính xác tới sample cho WAV/FLAC/ALAC
-- Engine: mount file (WORKERFS) thay vì copy, `inspect()` đọc thông tin stream, tự phục hồi khi ffmpeg.wasm crash
-- Sóng âm trong Audio Converter: rê chuột xem thời gian, bấm để phát từ vị trí đó, kéo để tua
+- Vocal Isolator tool (`/tools/vocal-isolator`):
+  - Splits a song or video into Vocals and Music tracks, each with play, duration, a seekable waveform and Download
+  - AI engine (HT-Demucs v4, onnxruntime-web, WebGPU or multi-threaded WASM) and Fast engine (center extraction, no download needed)
+  - 166 MB AI model downloaded once with the user's consent: progress, speed, time remaining, Cancel, Skip; SHA-256 verified, stored in Cache Storage, deletable
+  - Two model sources: self-hosted on the site, with automatic fallback to the Hugging Face CDN when the site does not have it
+  - Settings for Quality, Music track (Instruments or Mix − vocals), and Strength and frequency band for Fast
+  - Step-by-step progress, time remaining, Stop button
+  - Export as MP3/M4A/WAV/FLAC, download each track or both as a zip
+  - Key detection (major/minor, confidence, alternative key) and vocal range shown on a piano keyboard
+- `pnpm models` command downloads the AI model into `public/models`
+- Audio Splitter tool (`/tools/audio-split`):
+  - Accepts audio or video, extracts audio from video automatically (stream copy when possible, otherwise FLAC)
+  - CapCut-style timeline: each part is a selectable clip, handles on both ends adjust the cut points, zoom up to 32x
+  - Split at the playhead (S), delete/restore clip (Del), split evenly into N clips, Reset to a single clip, undo/redo (⌘Z, ⌘⇧Z)
+  - Snap: the playhead snaps to cut points and the start/end of the file, clip handles snap to the playhead; toggle with the magnet button (N), hold Alt to bypass
+  - Cut a range: enter Start/End or take them from the playhead, press Apply to cut and select the clip in between
+  - Quick range length (15s to 60s or Custom): End = Start + length, kept when Start changes and across repeated Applies
+  - Preview each clip, export clip by clip, download individually or as a zip
+  - "Original" export with no re-encode for MP3/AAC, lossless and sample accurate for WAV/FLAC/ALAC
+- Engine: mounts files (WORKERFS) instead of copying them, `inspect()` reads stream info, recovers automatically when ffmpeg.wasm crashes
+- Audio Converter waveform: hover to see the time, click to play from that point, drag to seek
 
 ### Fixed
 
-- Sóng âm của file dài không còn decode toàn bộ trong trình duyệt (tránh tốn hàng GB bộ nhớ)
+- Waveforms of long files are no longer fully decoded in the browser (avoids using gigabytes of memory)
 
 ## 1.0.0 - 2026-12-16
 
 ### Added
 
-- Tool Audio Converter (`/tools/audio-convert`):
-  - Chuyển qua lại MP3, M4A (AAC hoặc ALAC), WAV (16, 24, 32-bit float) và FLAC (16, 24-bit)
-  - Nhiều file một lúc: chọn file, kéo thả, hoặc thả ở bất kỳ đâu trên trang
-  - Mỗi file có nút play, thời lượng và sóng âm bấm để tua
-  - Convert toàn bộ danh sách, tiến độ từng file, nút dừng
-  - Nút Download của từng file chỉ bật sau khi convert xong, tải tất cả dạng zip
-  - Mức chất lượng có tên dễ hiểu, ước lượng dung lượng đầu ra, cảnh báo khi chuyển từ nén sang lossless
-  - Tuỳ chọn nâng cao: sample rate, số kênh; cài đặt được nhớ cho lần sau
-- Giao diện tím kiểu creator: theme tối mặc định, nền aurora, kính mờ, viền gradient xoay, nút phát sáng
-- Footer có thông tin tác giả và số phiên bản (lấy từ `package.json`)
-- Vitest với test cho logic convert, zip và sóng âm
-- README, TODO và CHANGELOG
+- Audio Converter tool (`/tools/audio-convert`):
+  - Converts between MP3, M4A (AAC or ALAC), WAV (16, 24, 32-bit float) and FLAC (16, 24-bit)
+  - Many files at once: pick files, drag and drop, or drop anywhere on the page
+  - Each file has a play button, its duration and a click-to-seek waveform
+  - Converts the whole list with per-file progress and a stop button
+  - Each file's Download button is enabled only after it is converted, download everything as a zip
+  - Quality levels with plain names, estimated output size, a warning when converting from lossy to lossless
+  - Advanced options: sample rate, channels; settings are remembered for next time
+- Purple creator UI: dark theme by default, aurora background, frosted glass, rotating gradient borders, glowing buttons
+- Footer with author info and version number (read from `package.json`)
+- Vitest with tests for the convert, zip and waveform logic
+- README, TODO and CHANGELOG
 
 ### Fixed
 
-- Huỷ job giờ dừng hẳn ffmpeg: trước đây worker vẫn tiếp tục encode
-- Dùng lại cùng một dữ liệu đầu vào cho nhiều job không còn lỗi buffer bị detach
+- Cancelling a job now fully stops ffmpeg: previously the worker kept encoding
+- Reusing the same input data for several jobs no longer fails with a detached buffer error
 
 ## 0.1.0 - 2026-12-16
 
 ### Added
 
-- Khung dự án: Vite 8, React 19, TypeScript, React Router, alias `@/`
-- Tailwind CSS v4, theme sáng, tối, theo hệ thống, không nháy khi tải trang
-- Biome cho lint, format, sắp xếp import và class Tailwind, cấu hình VS Code
-- Lớp WebAssembly (`src/wasm`):
-  - Engine ffmpeg.wasm dùng chung: lazy load, hàng đợi job, tiến độ, huỷ, dọn file tạm
-  - Hook `useFFmpeg()`
-  - Phát hiện khả năng trình duyệt (WASM, SharedArrayBuffer, WebCodecs, số core)
-- Header COOP/COEP cho dev, preview và hosting tĩnh (`public/_headers`)
-- Registry tool: kiểu dữ liệu, nhóm Audio và Video, tìm kiếm, lọc theo MIME
-- Trang chủ:
-  - Hero với ô kéo thả file, tự nhận biết audio hay video và làm nổi bật nhóm phù hợp
-  - Block Audio và Video với placeholder khi chưa có tool
-  - Ô tìm kiếm tool, hiện khi đã có tool
-- Trang tool `/tools/:slug` (lazy load) và trang 404
+- Project scaffold: Vite 8, React 19, TypeScript, React Router, `@/` alias
+- Tailwind CSS v4, light, dark and system themes, no flash on page load
+- Biome for lint, format, import and Tailwind class sorting, VS Code settings
+- WebAssembly layer (`src/wasm`):
+  - Shared ffmpeg.wasm engine: lazy load, job queue, progress, cancellation, temp file cleanup
+  - `useFFmpeg()` hook
+  - Browser capability detection (WASM, SharedArrayBuffer, WebCodecs, core count)
+- COOP/COEP headers for dev, preview and static hosting (`public/_headers`)
+- Tool registry: types, Audio and Video categories, search, MIME filtering
+- Home page:
+  - Hero with a file drop zone that detects audio or video and highlights the matching category
+  - Audio and Video blocks with a placeholder when no tools exist yet
+  - Tool search box, shown once tools exist
+- Tool page `/tools/:slug` (lazy loaded) and 404 page

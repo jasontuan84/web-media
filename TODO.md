@@ -1,60 +1,60 @@
 # TODO
 
-Đánh dấu `[x]` khi xong và ghi lại vào [CHANGELOG.md](CHANGELOG.md).
+Mark items `[x]` when done and record them in [CHANGELOG.md](CHANGELOG.md).
 
-## Đang chờ quyết định
+## Pending decisions
 
-- [ ] Chốt danh sách tool còn lại cho Audio và Video
-- [ ] Ngôn ngữ giao diện: tiếng Anh, tiếng Việt hay song ngữ (i18n)
-- [ ] Tên miền và tên sản phẩm chính thức (hiện tạm là "WebMedia")
-- [ ] Xem xét license GPL của `@ffmpeg/core` với mô hình sản phẩm
+- [ ] Finalize the remaining tool list for Audio and Video
+- [ ] UI language: English, Vietnamese or bilingual (i18n)
+- [ ] Official domain and product name (currently "WebMedia" as a placeholder)
+- [ ] Review the GPL license of `@ffmpeg/core` against the product model
 
-## Tool
+## Tools
 
 ### Audio
 
 - [x] Audio Converter: MP3, M4A, WAV, FLAC
-- [x] Audio Splitter: cắt tại điểm, theo khoảng, nhận video
-- [x] Vocal Isolator: AI (Demucs) và Fast, nhận diện tone và quãng giọng
-- [ ] Vocal Isolator: thêm stem Drums/Bass/Other, chuyển tone (pitch shift) bản Music
-- [ ] Vocal Isolator: đo tốc độ WebGPU trên máy thật, cân nhắc model nhỏ hơn cho mobile
-- [ ] Audio Splitter: đặt tên từng clip, fade in/out ngắn khi re-encode, kéo thả để đổi thứ tự
+- [x] Audio Splitter: cut at points, by range, accepts video
+- [x] Vocal Isolator: AI (Demucs) and Fast, key and vocal range detection
+- [ ] Vocal Isolator: add Drums/Bass/Other stems, pitch shift the Music track
+- [ ] Vocal Isolator: benchmark WebGPU on real devices, consider a smaller model for mobile
+- [ ] Audio Splitter: name each clip, short fade in/out when re-encoding, drag and drop to reorder
 
 ### Video
 
-- [ ] (chờ danh sách)
+- [ ] (waiting for the list)
 
-## Hạ tầng tool dùng chung
+## Shared tool infrastructure
 
-- [x] Component nhận file trong trang tool (kéo thả, chọn file, nhận file từ trang chủ)
-- [x] Thanh tiến độ, nút huỷ, hiển thị lỗi dễ hiểu
-- [x] Tải kết quả: một file, nhiều file (zip)
-- [x] Trình phát audio kèm sóng âm cho file đầu vào
-- [x] Nghe thử file kết quả trước khi tải (Vocal Isolator)
-- [ ] Preview video và lưới ảnh cho các tool video
-- [ ] Giới hạn và cảnh báo kích thước file theo bộ nhớ thiết bị
-- [ ] Đọc metadata file bằng ffprobe (codec, bitrate, sample rate)
-- [x] Hiển thị trạng thái tải core ffmpeg lần đầu (khoảng 32 MB)
-- [ ] Thanh Convert cố định ở cuối màn hình trên mobile
+- [x] File input component on tool pages (drag and drop, file picker, file handed over from the home page)
+- [x] Progress bar, cancel button, readable error messages
+- [x] Download results: single file, multiple files (zip)
+- [x] Audio player with waveform for input files
+- [x] Preview results before downloading (Vocal Isolator)
+- [ ] Video preview and image grid for video tools
+- [ ] File size limits and warnings based on device memory
+- [ ] Read file metadata with ffprobe (codec, bitrate, sample rate)
+- [x] Show loading status of the ffmpeg core on first use (about 32 MB)
+- [ ] Sticky Convert bar at the bottom of the screen on mobile
 
 ## WebAssembly
 
-- [ ] Chuyển sang `@ffmpeg/core-mt` khi trình duyệt có cross-origin isolation, giữ bản single thread làm dự phòng
-- [ ] Build ffmpeg rút gọn, chỉ gồm codec cần dùng, để giảm dung lượng tải
-- [ ] Thử WebCodecs cho các tác vụ decode nhanh (ví dụ trích keyframe)
-- [ ] Cài Rust và `wasm-pack`, dựng thư mục `wasm/` cho module tự viết
+- [ ] Switch to `@ffmpeg/core-mt` when the browser has cross-origin isolation, keeping the single-thread build as a fallback
+- [ ] Build a slimmed-down ffmpeg with only the codecs in use, to reduce download size
+- [ ] Try WebCodecs for fast decode tasks (for example keyframe extraction)
+- [ ] Install Rust and `wasm-pack`, set up the `wasm/` folder for custom modules
 
-## Chất lượng
+## Quality
 
-- [x] Vitest cho logic thuần của Audio Converter, zip, sóng âm
-- [ ] Vitest cho `registry`, `format`, `capabilities`
-- [ ] Playwright cho luồng chính (thả file, chạy tool, tải kết quả)
-- [ ] CI: Biome, typecheck, build, test trên mỗi PR (Azure DevOps Pipelines)
-- [ ] Kiểm tra accessibility (axe) và Lighthouse
+- [x] Vitest for the pure logic of Audio Converter, zip and waveform
+- [ ] Vitest for `registry`, `format`, `capabilities`
+- [ ] Playwright for the main flows (drop a file, run a tool, download the result)
+- [ ] CI: Biome, typecheck, build and test on every PR (Azure DevOps Pipelines)
+- [ ] Accessibility (axe) and Lighthouse audits
 
-## Phát hành
+## Release
 
-- [ ] Chọn hosting tĩnh hỗ trợ header COOP/COEP
-- [ ] Service Worker cache core ffmpeg, chạy được offline (PWA)
-- [ ] SEO: mỗi tool có title, description, Open Graph riêng
-- [ ] Trang giới thiệu quyền riêng tư
+- [ ] Choose a static host that supports COOP/COEP headers
+- [ ] Service Worker caching the ffmpeg core for offline use (PWA)
+- [ ] SEO: per-tool title, description and Open Graph tags
+- [ ] Privacy page
