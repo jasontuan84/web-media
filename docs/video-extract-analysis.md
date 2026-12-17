@@ -2,8 +2,6 @@
 
 Date: 2026-12-17. Status: done, code in `src/tools/video/extract/`.
 
-Interactive mockup: https://claude.ai/artifact/FhcRxZiXwAyNiXCt7MD5jQ
-
 ## Idea
 
 The user picks or drops a video. The tool automatically:
