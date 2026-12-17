@@ -1,4 +1,4 @@
-import { Music, Plus, Video } from 'lucide-react'
+import { Music, Plus, Video, WandSparkles } from 'lucide-react'
 import {
   type DragEvent,
   Fragment,
@@ -18,12 +18,14 @@ import { formatTime, tickStep } from '../../audio/split/split'
 import { ChannelLabel } from './ChannelLabel'
 import { type ClipGrip, ClipView } from './ClipView'
 import { type DragPayload, dragged } from './dnd'
+import { DEFAULT_EFFECT_DURATION, effectById } from './effects'
 import type { MediaItem } from './media'
 import {
   addChannel,
   CHANNEL_COLORS,
   type Channel,
   type ChannelKind,
+  channelKindOf,
   channelLabel,
   clipEnd,
   DEFAULT_IMAGE_DURATION,
@@ -44,7 +46,7 @@ import { transitionById } from './transitions'
 export const LABEL_W = 256
 const RULER_H = 30
 const FOOTER_H = 52
-const ROW_H: Record<ChannelKind, number> = { visual: 64, audio: 52 }
+const ROW_H: Record<ChannelKind, number> = { visual: 64, audio: 52, effect: 48 }
 const SNAP_PX = 10
 const DRAG_PX = 4
 export const MIN_PPS = 4
@@ -62,6 +64,8 @@ export interface DropTarget {
   at: number
   /** With channelId 'new': where the new channel goes in the list. */
   index?: number
+  /** An effect dropped on this picture clip, for it alone. */
+  clipId?: string
 }
 
 /** Where a dragged clip or media item would land. */
@@ -172,6 +176,7 @@ function capture(
 function kindOf(item: DragPayload | 'files' | null): ChannelKind | null {
   if (!item || item === 'files' || item.type === 'transition') return null
   if (item.type === 'frames') return 'visual'
+  if (item.type === 'effect') return 'effect'
   return item.kind === 'audio' ? 'audio' : 'visual'
 }
 
@@ -216,6 +221,8 @@ export function Timeline({
   } | null>(null)
   const [reorder, setReorder] = useState<{ id: string; index: number } | null>(null)
   const [cutHover, setCutHover] = useState<string | null>(null)
+  /** The picture clip an effect would go on if dropped now. */
+  const [fxClip, setFxClip] = useState<string | null>(null)
   const anchor = useRef<{ time: number; x: number } | null>(null)
   const navHeadRef = useRef<HTMLSpanElement>(null)
   const [insertHint, setInsertHint] = useState<InsertHint | null>(null)
@@ -482,7 +489,7 @@ export function Timeline({
     let dragging = false
     let last = base
     const sourceRow = tracks.findIndex((t) => t.id === clip.trackId)
-    const kind: ChannelKind = clip.kind === 'audio' ? 'audio' : 'visual'
+    const kind: ChannelKind = channelKindOf(clip.kind)
     let insert: { index: number; start: number } | null = null
     capture(
       event,
@@ -639,6 +646,18 @@ export function Timeline({
 
   /* Dropping media, frames and files. */
 
+  /**
+   * The picture clip under the pointer when an effect is dragged over the
+   * middle of a visual row (its top and bottom edges still make a channel).
+   */
+  const effectClipAt = (e: DragEvent, channel: Channel, item: DragPayload): string | null => {
+    if (item.type !== 'effect' || channel.kind !== 'visual') return null
+    const zone = zoneAt(e.clientY, 'visual')
+    if (zone.type !== 'into' || zone.channel.id !== channel.id) return null
+    const t = timeAt(e.clientX)
+    return clips.find((c) => c.trackId === channel.id && t >= c.start && t < clipEnd(c))?.id ?? null
+  }
+
   const dropTime = (clientX: number, channelId: string) => {
     const t = timeAt(clientX)
     const under = clips.find((c) => c.trackId === channelId && t >= c.start && t < clipEnd(c))
@@ -652,9 +671,22 @@ export function Timeline({
       e.stopPropagation()
       e.dataTransfer.dropEffect = 'copy'
       const kind = kindOf(item)
+      const onClip = channel && item !== 'files' ? effectClipAt(e, channel, item) : null
+      setFxClip(onClip)
+      if (onClip) {
+        setDropTarget(null)
+        setInsertHint(null)
+        return
+      }
       const zone = channel ? zoneAt(e.clientY, kind) : null
-      if (zone?.type === 'new' && kind && item !== 'files' && item.type === 'media') {
-        const m = media.get(item.mediaId)
+      if (
+        zone?.type === 'new' &&
+        kind &&
+        item !== 'files' &&
+        (item.type === 'media' || item.type === 'effect')
+      ) {
+        const m = item.type === 'media' ? media.get(item.mediaId) : undefined
+        const fx = item.type === 'effect' ? effectById(item.id) : undefined
         const at = timeAt(e.clientX)
         setDropTarget(null)
         setInsertHint((h) =>
@@ -664,8 +696,14 @@ export function Timeline({
                 index: zone.index,
                 kind,
                 start: at,
-                duration: m ? (m.kind === 'image' ? DEFAULT_IMAGE_DURATION : m.duration) : 3,
-                name: m?.name ?? '',
+                duration: fx
+                  ? DEFAULT_EFFECT_DURATION
+                  : m
+                    ? m.kind === 'image'
+                      ? DEFAULT_IMAGE_DURATION
+                      : m.duration
+                    : 3,
+                name: fx?.name ?? m?.name ?? '',
               },
         )
         return
@@ -682,6 +720,7 @@ export function Timeline({
     onDragLeave: (e: DragEvent) => {
       if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
       setDropTarget((d) => (d?.channelId === (channel?.id ?? null) ? null : d))
+      setFxClip(null)
     },
     onDrop: (e: DragEvent) => {
       const item = dragged(e)
@@ -690,6 +729,12 @@ export function Timeline({
       e.stopPropagation()
       setDropTarget(null)
       setInsertHint(null)
+      setFxClip(null)
+      const onClip = channel && item !== 'files' ? effectClipAt(e, channel, item) : null
+      if (onClip && channel && item !== 'files') {
+        onDrop(item, { channelId: channel.id, at: timeAt(e.clientX), clipId: onClip })
+        return
+      }
       const payload: DropItem =
         item === 'files' ? { type: 'files', files: [...e.dataTransfer.files] } : item
       const zone = channel ? zoneAt(e.clientY, kindOf(item)) : null
@@ -707,6 +752,7 @@ export function Timeline({
     const clear = () => {
       setDropTarget(null)
       setInsertHint(null)
+      setFxClip(null)
     }
     window.addEventListener('dragend', clear)
     window.addEventListener('drop', clear)
@@ -732,7 +778,7 @@ export function Timeline({
   const cuts = useMemo(
     () =>
       clips
-        .filter((c) => c.kind !== 'audio')
+        .filter((c) => c.kind !== 'audio' && c.kind !== 'effect')
         .flatMap((c) => {
           const next = nextClip(shown, c)
           return next ? [{ clip: c, at: clipEnd(c) }] : []
@@ -770,8 +816,9 @@ export function Timeline({
     if (!insertHint) return null
     const used = new Set(tracks.map((t) => t.color))
     const color = CHANNEL_COLORS.find((c) => !used.has(c)) ?? '#a855f7'
-    const KindIcon = insertHint.kind === 'audio' ? Music : Video
-    const label = `New ${insertHint.kind === 'audio' ? 'audio' : 'video'} channel`
+    const KindIcon =
+      insertHint.kind === 'audio' ? Music : insertHint.kind === 'effect' ? WandSparkles : Video
+    const label = `New ${{ audio: 'audio', visual: 'video', effect: 'effect' }[insertHint.kind]} channel`
     const index = insertHint.index
     return (
       // biome-ignore lint/a11y/noStaticElementInteractions: a drop target shown only during a drag; the footer buttons add channels for everyone
@@ -928,7 +975,7 @@ export function Timeline({
             const own = clips.filter((c) => c.trackId === channel.id)
             const rowH = ROW_H[channel.kind]
             const dropping = dropTarget?.channelId === channel.id
-            const dimmed = channel.kind === 'visual' ? !channel.visible : channel.muted
+            const dimmed = channel.kind === 'audio' ? channel.muted : !channel.visible
             return (
               <Fragment key={channel.id}>
                 <div className="flex" style={{ height: rowH }}>
@@ -974,6 +1021,7 @@ export function Timeline({
                         color={channel.color}
                         selected={selection.includes(clip.id)}
                         dimmed={dimmed || clip.id === ghostId}
+                        effectDrop={fxClip === clip.id}
                         pps={pps}
                         viewLeft={view.left}
                         viewWidth={view.width}
@@ -1131,6 +1179,14 @@ export function Timeline({
               >
                 <Music className="size-4" aria-hidden="true" />
                 Audio channel
+              </button>
+              <button
+                type="button"
+                onClick={() => onAddChannel('effect')}
+                className="flex shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-purple-700 hover:bg-purple-500/10 dark:text-purple-300"
+              >
+                <WandSparkles className="size-4" aria-hidden="true" />
+                Effect channel
               </button>
               <div
                 {...laneDrop(null)}

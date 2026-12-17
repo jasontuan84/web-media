@@ -1,3 +1,4 @@
+import { WandSparkles } from 'lucide-react'
 import { memo, type PointerEvent, useLayoutEffect, useRef } from 'react'
 import { cn } from '@/lib/cn'
 import { drawWave } from '../../audio/edit/drawWave'
@@ -13,6 +14,8 @@ interface Props {
   color: string
   selected: boolean
   dimmed: boolean
+  /** An effect being dragged would land on this clip. */
+  effectDrop?: boolean
   pps: number
   /** On-screen part of the lane, in lane pixels. */
   viewLeft: number
@@ -34,6 +37,7 @@ export const ClipView = memo(function ClipView({
   color,
   selected,
   dimmed,
+  effectDrop = false,
   pps,
   viewLeft,
   viewWidth,
@@ -79,15 +83,30 @@ export const ClipView = memo(function ClipView({
         'group absolute top-1 overflow-hidden rounded-lg border text-white select-none',
         selected ? 'z-10 ring-2 ring-white' : 'hover:brightness-110',
         dimmed && 'opacity-40',
+        effectDrop && 'z-10 ring-2 ring-fuchsia-400 brightness-125',
       )}
       style={{
         left,
         width,
         height: height - 8,
         borderColor: color,
-        background: clip.kind === 'audio' ? `${color}66` : `${color}cc`,
+        background:
+          clip.kind === 'audio'
+            ? `${color}66`
+            : clip.kind === 'effect'
+              ? `repeating-linear-gradient(135deg, ${color}55 0 6px, ${color}2e 6px 12px), linear-gradient(90deg, ${color}cc, #d946efaa)`
+              : `${color}cc`,
       }}
     >
+      {clip.kind === 'effect' && <EffectFades clip={clip} pps={pps} />}
+      {effectDrop && (
+        <span className="pointer-events-none absolute inset-0 z-20 grid place-items-center bg-fuchsia-500/35 text-[10px] font-bold">
+          <span className="flex items-center gap-1 rounded-full bg-black/50 px-2 py-0.5">
+            <WandSparkles className="size-3" aria-hidden="true" />
+            This clip only
+          </span>
+        </span>
+      )}
       {clip.kind === 'image' && item?.thumb && (
         <span
           aria-hidden="true"
@@ -124,7 +143,18 @@ export const ClipView = memo(function ClipView({
         aria-pressed={selected}
       >
         <span className="absolute top-0.5 left-1.5 flex max-w-[calc(100%-12px)] items-center gap-1 truncate text-[10px] font-semibold [text-shadow:0_1px_2px_rgb(0_0_0/0.7)]">
+          {clip.kind === 'effect' && (
+            <WandSparkles className="size-3 shrink-0" aria-hidden="true" />
+          )}
           {clip.name}
+          {clip.kind !== 'effect' && clip.effects?.some((fx) => fx.enabled) && (
+            <span
+              className="rounded bg-gradient-to-r from-violet-500/80 to-fuchsia-500/80 px-1 font-medium"
+              title="Clip effects"
+            >
+              FX {clip.effects.filter((fx) => fx.enabled).length}
+            </span>
+          )}
           {clip.filter.preset !== 'original' && (
             <span className="rounded bg-black/40 px-1 font-medium">{filter.name}</span>
           )}
@@ -168,3 +198,27 @@ export const ClipView = memo(function ClipView({
     </div>
   )
 })
+
+/** Ramps at the ends of an effect segment that fades in or out. */
+function EffectFades({ clip, pps }: { clip: VClip; pps: number }) {
+  const fx = clip.effects[0]
+  if (!fx) return null
+  return (
+    <>
+      {fx.fadeIn > 0 && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 bg-white/35 [clip-path:polygon(0_0,0_100%,100%_0)]"
+          style={{ width: fx.fadeIn * pps }}
+        />
+      )}
+      {fx.fadeOut > 0 && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 bg-white/35 [clip-path:polygon(0_0,100%_100%,100%_0)]"
+          style={{ width: fx.fadeOut * pps }}
+        />
+      )}
+    </>
+  )
+}

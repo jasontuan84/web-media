@@ -6,12 +6,21 @@
  */
 import * as A from '../../audio/edit/project'
 import { type BackgroundRemoval, noRemoval } from './background'
+import {
+  clampEffect,
+  DEFAULT_EFFECT_DURATION,
+  type EffectInstance,
+  effectById,
+  MAX_CLIP_EFFECTS,
+  newEffect,
+} from './effects'
 import { defaultFilter, type FilterSettings } from './filters'
 import { identityTransform, type Transform } from './transform'
 import { MAX_TRANSITION, MIN_TRANSITION, type TransitionSettings } from './transitions'
 
-export type ChannelKind = 'visual' | 'audio'
-export type ClipKind = 'video' | 'image' | 'audio'
+/** Effect channels hold effect segments that change every picture below them. */
+export type ChannelKind = 'visual' | 'audio' | 'effect'
+export type ClipKind = 'video' | 'image' | 'audio' | 'effect'
 
 export interface Channel extends A.Track {
   kind: ChannelKind
@@ -29,6 +38,11 @@ export interface VClip extends A.Clip {
   transition: TransitionSettings | null
   /** A video clip whose sound moved to its own audio clip. */
   detachAudio: boolean
+  /**
+   * Effects: the one of an effect segment, or up to MAX_CLIP_EFFECTS stacked
+   * on a picture clip, applied top to bottom of the list.
+   */
+  effects: EffectInstance[]
 }
 
 export interface VProject {
@@ -63,7 +77,9 @@ export const historyReducer = A.historyReducer as unknown as (
 const v = (project: A.Project) => project as VProject
 
 export const { clipEnd, round, snapPoints, snapTo, uid, MIN_CLIP } = A
-export const projectDuration = (p: VProject) => A.projectDuration(p)
+/** Length of the video: effect segments past the last picture or sound do not make it longer. */
+export const projectDuration = (p: VProject) =>
+  A.projectDuration({ ...p, clips: p.clips.filter((c) => c.kind !== 'effect') })
 
 /**
  * Images have no length of their own. Their clips start this far into an
@@ -95,14 +111,19 @@ export const emptyProject = (): VProject => ({
 export const channelClips = (p: VProject, channelId: string) =>
   p.clips.filter((c) => c.trackId === channelId).sort((a, b) => a.start - b.start)
 
-/** Which clips a channel takes: pictures on visual channels, sound on audio ones. */
+/** Which channel kind holds a kind of clip. */
+export const channelKindOf = (kind: ClipKind): ChannelKind =>
+  kind === 'audio' ? 'audio' : kind === 'effect' ? 'effect' : 'visual'
+
+/** Which clips a channel takes: pictures on visual channels, sound on audio ones, effects on effect ones. */
 export function accepts(channel: Pick<Channel, 'kind'>, kind: ClipKind): boolean {
-  return channel.kind === 'audio' ? kind === 'audio' : kind !== 'audio'
+  return channel.kind === channelKindOf(kind)
 }
 
 /** What a channel holds, for its label. */
 export function channelLabel(p: VProject, channel: Channel): string {
   if (channel.kind === 'audio') return 'Audio'
+  if (channel.kind === 'effect') return 'Effects'
   const kinds = new Set(p.clips.filter((c) => c.trackId === channel.id).map((c) => c.kind))
   if (kinds.has('video') && kinds.has('image')) return 'Video & image'
   if (kinds.has('image')) return 'Image'
@@ -125,9 +146,10 @@ export function addChannel(
     CHANNEL_COLORS.find((c) => !used.has(c)) ??
     CHANNEL_COLORS[p.tracks.length % CHANNEL_COLORS.length]
   const count = p.tracks.filter((t) => t.kind === kind).length + 1
+  const names = { audio: 'Audio', visual: 'Video', effect: 'Effects' }
   const channel: Channel = {
     id: uid('ch'),
-    name: name ?? (kind === 'audio' ? `Audio ${count}` : `Video ${count}`),
+    name: name ?? `${names[kind]} ${count}`,
     color,
     kind,
     visible: true,
@@ -201,8 +223,77 @@ export function addMediaClip(p: VProject, input: NewMediaClip): VProject {
     background: noRemoval,
     transition: null,
     detachAudio: false,
+    effects: [],
   }
   return { ...p, clips: [...p.clips, clip], selection: [clip.id], activeTrack: input.channelId }
+}
+
+export interface NewEffectClip {
+  channelId: string
+  effectId: string
+  at: number
+  duration?: number
+}
+
+/** Puts an effect segment on an effect channel, at the next free spot from `at`. */
+export function addEffectClip(p: VProject, input: NewEffectClip): VProject {
+  const channel = p.tracks.find((t) => t.id === input.channelId)
+  const def = effectById(input.effectId)
+  if (channel?.kind !== 'effect' || !def) return p
+  const duration = round(Math.max(MIN_CLIP, input.duration ?? DEFAULT_EFFECT_DURATION))
+  const start = A.nextFreeStart(p.clips, input.channelId, duration, input.at)
+  const clip: VClip = {
+    id: uid('c'),
+    trackId: input.channelId,
+    sourceId: `fx:${def.id}`,
+    name: def.name,
+    kind: 'effect',
+    start,
+    // Like images: no length of its own, so the start edge can be dragged left.
+    offset: IMAGE_HANDLE,
+    duration,
+    gain: 1,
+    fadeIn: 0,
+    fadeOut: 0,
+    transform: identityTransform,
+    filter: defaultFilter,
+    background: noRemoval,
+    transition: null,
+    detachAudio: false,
+    effects: [newEffect(def.id, Math.floor(start * 997) % 1000)],
+  }
+  return { ...p, clips: [...p.clips, clip], selection: [clip.id], activeTrack: input.channelId }
+}
+
+/** Replaces the effect of a segment, or of one clip effect (by key), keeping its timing. */
+export function setClipEffects(p: VProject, clipId: string, list: EffectInstance[]): VProject {
+  const clip = p.clips.find((c) => c.id === clipId)
+  if (!clip || clip.kind === 'audio') return p
+  const limit = clip.kind === 'effect' ? 1 : MAX_CLIP_EFFECTS
+  const effects = list.slice(0, limit).map((fx) => clampEffect(fx, clip.duration))
+  const first = effects[0] && effectById(effects[0].id)
+  return {
+    ...p,
+    clips: p.clips.map((c) =>
+      c.id === clipId
+        ? {
+            ...c,
+            effects,
+            ...(c.kind === 'effect' && first
+              ? { name: first.name, sourceId: `fx:${first.id}` }
+              : {}),
+          }
+        : c,
+    ),
+  }
+}
+
+/** Adds an effect to a picture clip; refused at MAX_CLIP_EFFECTS. */
+export function addClipEffect(p: VProject, clipId: string, effectId: string): VProject {
+  const clip = p.clips.find((c) => c.id === clipId)
+  if (!clip || clip.kind === 'audio' || clip.kind === 'effect' || !effectById(effectId)) return p
+  if (clip.effects.length >= MAX_CLIP_EFFECTS) return p
+  return setClipEffects(p, clipId, [...clip.effects, newEffect(effectId, clip.effects.length + 1)])
 }
 
 /** Moves a clip to `channelId` at the free start nearest `desired`; a channel that cannot take it keeps it where it was. */
@@ -224,7 +315,8 @@ export function trimClip(
 ): VProject {
   const clip = p.clips.find((c) => c.id === id)
   if (!clip) return p
-  const length = clip.kind === 'image' ? Number.POSITIVE_INFINITY : mediaDuration
+  const length =
+    clip.kind === 'image' || clip.kind === 'effect' ? Number.POSITIVE_INFINITY : mediaDuration
   return v(A.trimClip(p, id, edge, time, length))
 }
 
@@ -254,7 +346,15 @@ export const duplicateClips = (p: VProject, ids: string[]) => v(A.duplicateClips
 export type ClipPatch = Partial<
   Pick<
     VClip,
-    'name' | 'gain' | 'fadeIn' | 'fadeOut' | 'transform' | 'filter' | 'background' | 'detachAudio'
+    | 'name'
+    | 'gain'
+    | 'fadeIn'
+    | 'fadeOut'
+    | 'transform'
+    | 'filter'
+    | 'background'
+    | 'detachAudio'
+    | 'effects'
   >
 >
 
@@ -315,7 +415,7 @@ export function setTransition(
   settings: TransitionSettings | null,
 ): VProject {
   const clip = p.clips.find((c) => c.id === clipId)
-  if (!clip || clip.kind === 'audio') return p
+  if (!clip || clip.kind === 'audio' || clip.kind === 'effect') return p
   if (settings === null) {
     return { ...p, clips: p.clips.map((c) => (c.id === clipId ? { ...c, transition: null } : c)) }
   }
@@ -398,6 +498,7 @@ export function detachAudio(
     background: noRemoval,
     transition: null,
     detachAudio: false,
+    effects: [],
   }
   return {
     project: {

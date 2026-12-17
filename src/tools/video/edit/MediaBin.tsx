@@ -50,7 +50,7 @@ export function MediaBin({
     k === 'all' ? items.length : items.filter((i) => i.kind === k).length
 
   return (
-    <aside aria-label="Media" className="glass flex min-h-0 flex-col rounded-3xl">
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="space-y-3 border-b border-zinc-200/70 p-3 dark:border-white/10">
         <button
           type="button"
@@ -187,6 +187,6 @@ export function MediaBin({
           })}
         </ul>
       </div>
-    </aside>
+    </div>
   )
 }

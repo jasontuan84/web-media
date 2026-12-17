@@ -8,12 +8,15 @@ import {
   ScanFace,
   Sparkles,
   Unlink,
+  WandSparkles,
 } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { cn } from '@/lib/cn'
 import { formatTime } from '../../audio/split/split'
 import { NumberField, Section, Slider } from './controls'
 import { endDrag, startDrag } from './dnd'
+import { EffectPanel } from './EffectPanel'
+import type { EffectInstance } from './effects'
 import {
   type Adjustments,
   defaultFilter,
@@ -45,7 +48,7 @@ import {
   transitions,
 } from './transitions'
 
-export type InspectorTab = 'transform' | 'filter' | 'background' | 'audio' | 'transition'
+export type InspectorTab = 'transform' | 'filter' | 'background' | 'effect' | 'audio' | 'transition'
 
 interface Props {
   tab: InspectorTab
@@ -69,6 +72,8 @@ interface Props {
   onTransitionAll: (settings: TransitionSettings) => void
   /** Missing when no clip is selected. */
   removeBg?: RemoveBgControls
+  onEffects: (effects: EffectInstance[], live: boolean) => void
+  onEffectsToChannel: () => void
 }
 
 /** "left:45%;opacity:0.5" → a React style object, for the transition tiles. */
@@ -112,13 +117,26 @@ export function Inspector({
   transitionDefaults,
   onTransitionDefaults,
   removeBg,
+  onEffects,
+  onEffectsToChannel,
 }: Props) {
-  const picture = clip && clip.kind !== 'audio'
+  const picture = clip && clip.kind !== 'audio' && clip.kind !== 'effect'
   const tabs: { id: InspectorTab; label: string; icon: typeof Move; enabled: boolean }[] = [
     { id: 'transform', label: 'Transform', icon: Move, enabled: !!picture },
     { id: 'filter', label: 'Filter', icon: Palette, enabled: !!picture },
     { id: 'background', label: 'Remove BG', icon: ScanFace, enabled: !!picture },
-    { id: 'audio', label: 'Audio', icon: AudioLines, enabled: !!clip || !!channel },
+    {
+      id: 'effect',
+      label: 'Effects',
+      icon: WandSparkles,
+      enabled: !!clip && clip.kind !== 'audio',
+    },
+    {
+      id: 'audio',
+      label: 'Audio',
+      icon: AudioLines,
+      enabled: clip ? clip.kind !== 'effect' : !!channel && channel.kind !== 'effect',
+    },
     { id: 'transition', label: 'Transition', icon: Sparkles, enabled: !!cut || !!picture },
   ]
   const current = tabs.find((t) => t.id === tab)?.enabled
@@ -130,7 +148,7 @@ export function Inspector({
       <div
         role="tablist"
         aria-label="Inspector"
-        className="grid grid-cols-5 gap-1 border-b border-zinc-200/70 p-2 dark:border-white/10"
+        className="grid grid-cols-6 gap-0.5 border-b border-zinc-200/70 p-2 dark:border-white/10"
       >
         {tabs.map((t) => (
           <button
@@ -195,6 +213,14 @@ export function Inspector({
             clip={clip}
             onChange={(background, live) => onClip({ background }, live)}
             {...removeBg}
+          />
+        )}
+        {current === 'effect' && clip && clip.kind !== 'audio' && (
+          <EffectPanel
+            key={clip.id}
+            clip={clip}
+            onChange={onEffects}
+            onApplyToChannel={onEffectsToChannel}
           />
         )}
         {current === 'audio' && (

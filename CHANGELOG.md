@@ -8,6 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Video Editor effects (31 effects in 6 groups: Camera, Retro, Glitch, Light, Stylize, Particles):
+  - Effects library tab next to Media, with search, group chips and tiles that play the effect on hover; hovering also tries the effect live on the preview
+  - Effect channels work as adjustment layers: an effect segment changes every channel below it, and does not lengthen the project
+  - Drag an effect onto an effect channel, onto a row edge for a new effect channel, or press + to add it at the playhead
+  - Clip effects: drop an effect on a clip ("This clip only") to change that clip alone, up to 3 stacked per clip, with on/off and reorder, and "Use these effects on every clip of the channel"
+  - Effects tab in the Inspector: intensity, speed, each effect's own settings, fade in/out, shuffle variation and reset
+  - Effects render on the GPU (WebGL2) in the preview and in the export
 - Video Extract tool (`/tools/video-extract`):
   - Pulls the soundtrack and the frames out of a video, with a video preview kept in sync with the frame grid
   - Three frame modes: keyframes (default, fast), scene changes, or every N seconds

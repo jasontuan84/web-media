@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { cn } from '@/lib/cn'
 import { type Rgb, rgbToHex } from './background'
+import { effectUniforms, newEffect } from './effects'
 import type { FilterSettings } from './filters'
 import type { MediaItem } from './media'
 import { sampleColor } from './pixels'
@@ -62,7 +63,12 @@ interface Props {
   onPickEnd: () => void
   /** A short status shown over the picture (e.g. AI progress). */
   status: string | null
+  /** An effect from the library tried on the whole frame while it is hovered. */
+  effectPreview: string | null
 }
+
+/** Length of the looping try-out of a hovered effect, in seconds. */
+const TRY_LENGTH = 4
 
 /** Loupe: this many source pixels across, drawn this big. */
 const LOUPE_PIXELS = 11
@@ -117,6 +123,7 @@ export function Preview({
   onPicked,
   onPickEnd,
   status,
+  effectPreview,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -139,6 +146,7 @@ export function Preview({
     maskOf,
     inspect,
     checker,
+    effectPreview,
   })
   live.current = {
     project,
@@ -152,6 +160,7 @@ export function Preview({
     maskOf,
     inspect,
     checker,
+    effectPreview,
   }
   /** The picture each clip on screen shows now, for the eyedropper. */
   const pictures = useRef(new Map<string, PictureSource>())
@@ -196,6 +205,11 @@ export function Preview({
       let layers = layersAt(s.project, t, durationOf)
       const override = s.filterOverride
       if (override) layers = layers.map((l) => withFilter(l, override.clipId, override.filter))
+      if (s.effectPreview) {
+        const local = (performance.now() / 1000) % TRY_LENGTH
+        const u = effectUniforms(newEffect(s.effectPreview), local, TRY_LENGTH)
+        if (u) layers = [...layers, { kind: 'effect', effect: u }]
+      }
       const active = new Set<string>()
       const elements = new Map<string, HTMLVideoElement>()
       for (const { clip, sourceTime } of layerClips(layers)) {
@@ -287,9 +301,9 @@ export function Preview({
     draw.current()
   }, [display, frame])
 
-  // While playing, draw every animation frame; otherwise whenever something changes.
+  // While playing or trying an effect, draw every animation frame; otherwise whenever something changes.
   useEffect(() => {
-    if (!playing) {
+    if (!playing && !effectPreview) {
       pool.current?.pauseAll()
       draw.current()
       return
@@ -299,7 +313,7 @@ export function Preview({
       frameId = requestAnimationFrame(tick)
     })
     return () => cancelAnimationFrame(frameId)
-  }, [playing])
+  }, [playing, effectPreview])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: redraw when what is shown changes
   useEffect(() => {
@@ -609,6 +623,7 @@ export function Preview({
 function withFilter(layer: Layer, clipId: string, filter: FilterSettings): Layer {
   const swap = <T extends { clip: VClip }>(side: T): T =>
     side.clip.id === clipId ? { ...side, clip: { ...side.clip, filter } } : side
+  if (layer.kind === 'effect') return layer
   return layer.kind === 'clip'
     ? swap(layer)
     : { ...layer, from: swap(layer.from), to: swap(layer.to) }

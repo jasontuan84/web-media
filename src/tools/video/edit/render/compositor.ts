@@ -5,9 +5,10 @@
  * code and show the same frame.
  */
 import { hexToRgb as hexToBytes } from '../background'
+import type { EffectUniforms } from '../effects'
 import { isNeutral, resolveFilter } from '../filters'
 import type { VClip } from '../project'
-import type { ClipLayer, Layer } from '../scene'
+import { type ClipLayer, type Layer, layerClips } from '../scene'
 import type { BackgroundKind } from '../settings'
 import { boxOf, fillScale, identityTransform, quadMatrix, type Size } from '../transform'
 import {
@@ -15,6 +16,8 @@ import {
   checkerFragment,
   clipFragment,
   clipVertex,
+  copyFragment,
+  effectFragment,
   screenVertex,
   transitionFragment,
 } from './shaders'
@@ -66,6 +69,13 @@ interface Target {
   height: number
 }
 
+/**
+ * Offscreen buffers: the two sides of a transition, the small blurred
+ * background, the frame while effects change it (acc), and one clip while
+ * its own effects run (fx).
+ */
+type TargetKey = 'from' | 'to' | 'small' | 'accA' | 'accB' | 'fxA' | 'fxB'
+
 /** The blurred background is drawn this many times smaller, then scaled up. */
 const BLUR_DOWNSCALE = 16
 
@@ -80,12 +90,14 @@ export class Compositor {
   private clip: Program
   private transition: Program
   private blur: Program
+  private effect: Program
+  private copy: Program
   private checker: Program
   private masks = new Map<MaskFrame, WebGLTexture>()
   private blank: WebGLTexture
   private quad: WebGLVertexArrayObject
   private textures = new Map<PictureSource, WebGLTexture>()
-  private targets: { from?: Target; to?: Target; small?: Target } = {}
+  private targets: Partial<Record<TargetKey, Target>> = {}
   readonly canvas: HTMLCanvasElement | OffscreenCanvas
 
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas, { preserve = false } = {}) {
@@ -103,6 +115,8 @@ export class Compositor {
     this.clip = this.link(clipVertex, clipFragment)
     this.transition = this.link(screenVertex, transitionFragment)
     this.blur = this.link(screenVertex, blurFragment)
+    this.effect = this.link(screenVertex, effectFragment)
+    this.copy = this.link(screenVertex, copyFragment)
     this.checker = this.link(screenVertex, checkerFragment)
 
     const vao = gl.createVertexArray()
@@ -211,7 +225,7 @@ export class Compositor {
     if (this.canvas.height !== h) this.canvas.height = h
   }
 
-  private target(key: 'from' | 'to' | 'small', width: number, height: number): Target {
+  private target(key: TargetKey, width: number, height: number): Target {
     const gl = this.gl
     const existing = this.targets[key]
     if (existing && existing.width === width && existing.height === height) return existing
@@ -360,6 +374,75 @@ export class Compositor {
   }
 
   /** Draws the whole frame. */
+  /** Runs one effect from `src` into `dst` (replacing it). */
+  private applyEffect(
+    scene: FrameScene,
+    src: Target,
+    dst: Target,
+    u: EffectUniforms,
+    clipOnly: boolean,
+  ) {
+    const gl = this.gl
+    this.bindOutput(dst)
+    gl.disable(gl.BLEND)
+    const p = this.effect
+    this.activate(p)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, src.tex)
+    gl.uniform1i(this.u(p, 'u_tex'), 0)
+    gl.uniform1i(this.u(p, 'u_type'), u.type)
+    gl.uniform1f(this.u(p, 'u_time'), u.time)
+    gl.uniform1f(this.u(p, 'u_progress'), u.progress)
+    gl.uniform1f(this.u(p, 'u_strength'), u.strength)
+    gl.uniform4f(this.u(p, 'u_params'), ...u.params)
+    gl.uniform1f(this.u(p, 'u_seed'), u.seed)
+    gl.uniform1f(this.u(p, 'u_ratio'), scene.frame.width / scene.frame.height)
+    gl.uniform2f(this.u(p, 'u_texel'), 1 / dst.width, 1 / dst.height)
+    gl.uniform1i(this.u(p, 'u_clipOnly'), clipOnly ? 1 : 0)
+    gl.bindVertexArray(this.quad)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    gl.enable(gl.BLEND)
+  }
+
+  /** Draws a framebuffer over the bound output. */
+  private composite(src: Target, blend = true) {
+    const gl = this.gl
+    if (!blend) gl.disable(gl.BLEND)
+    const p = this.copy
+    this.activate(p)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, src.tex)
+    gl.uniform1i(this.u(p, 'u_tex'), 0)
+    gl.bindVertexArray(this.quad)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    gl.enable(gl.BLEND)
+  }
+
+  /** Draws a clip into `out`, through its own effects when it has any. */
+  private drawLayer(scene: FrameScene, layer: ClipLayer, out: Target | null) {
+    const gl = this.gl
+    if (!layer.effects.length) {
+      this.bindOutput(out)
+      this.drawClip(scene, layer)
+      return
+    }
+    const W = this.canvas.width
+    const H = this.canvas.height
+    let src = this.target('fxA', W, H)
+    let dst = this.target('fxB', W, H)
+    this.bindOutput(src)
+    gl.clearColor(0, 0, 0, 0)
+    gl.clear(gl.COLOR_BUFFER_BIT)
+    if (!this.drawClip(scene, layer)) return
+    for (const u of layer.effects) {
+      this.applyEffect(scene, src, dst, u, true)
+      ;[src, dst] = [dst, src]
+    }
+    this.bindOutput(out)
+    this.composite(src)
+  }
+
+  /** Draws the whole frame. */
   render(scene: FrameScene) {
     const gl = this.gl
     const W = this.canvas.width
@@ -367,9 +450,13 @@ export class Compositor {
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
 
+    // Effect segments read the frame drawn so far: draw it offscreen, then copy it out.
+    const effectLayers = scene.layers.some((l) => l.kind === 'effect')
+    let out: Target | null = effectLayers ? this.target('accA', W, H) : null
+
     const bg = scene.background
     const [r, g, b] = bg.kind === 'color' ? hexToRgb(bg.color) : [0, 0, 0]
-    this.bindOutput(null)
+    this.bindOutput(out)
     gl.clearColor(r, g, b, 1)
     gl.clear(gl.COLOR_BUFFER_BIT)
     if (scene.checker) {
@@ -379,9 +466,8 @@ export class Compositor {
     }
 
     // Blurred background: the bottom picture, covering the frame, small and soft.
-    const bottom = scene.layers[0]
+    const bottom = layerClips(scene.layers)[0]
     if (bg.kind === 'blur' && bottom && !scene.checker) {
-      const under = bottom.kind === 'clip' ? bottom : bottom.from
       const small = this.target(
         'small',
         Math.max(2, Math.round(W / BLUR_DOWNSCALE)),
@@ -390,8 +476,8 @@ export class Compositor {
       this.bindOutput(small)
       gl.clearColor(0, 0, 0, 1)
       gl.clear(gl.COLOR_BUFFER_BIT)
-      if (this.drawClip(scene, under, { cover: true })) {
-        this.bindOutput(null)
+      if (this.drawClip(scene, bottom, { cover: true })) {
+        this.bindOutput(out)
         const p = this.blur
         this.activate(p)
         gl.activeTexture(gl.TEXTURE0)
@@ -402,12 +488,18 @@ export class Compositor {
         gl.bindVertexArray(this.quad)
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
       }
-      this.bindOutput(null)
     }
 
     for (const layer of scene.layers) {
       if (layer.kind === 'clip') {
-        this.drawClip(scene, layer)
+        this.drawLayer(scene, layer, out)
+        continue
+      }
+      if (layer.kind === 'effect') {
+        if (!out) continue
+        const next = this.target(out === this.targets.accA ? 'accB' : 'accA', W, H)
+        this.applyEffect(scene, out, next, layer.effect, false)
+        out = next
         continue
       }
       const from = this.target('from', W, H)
@@ -419,9 +511,9 @@ export class Compositor {
         this.bindOutput(target)
         gl.clearColor(0, 0, 0, 0)
         gl.clear(gl.COLOR_BUFFER_BIT)
-        this.drawClip(scene, side)
+        this.drawLayer(scene, side, target)
       }
-      this.bindOutput(null)
+      this.bindOutput(out)
       const p = this.transition
       this.activate(p)
       gl.activeTexture(gl.TEXTURE0)
@@ -436,6 +528,11 @@ export class Compositor {
       gl.bindVertexArray(this.quad)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
       gl.activeTexture(gl.TEXTURE0)
+    }
+
+    if (out) {
+      this.bindOutput(null)
+      this.composite(out, false)
     }
   }
 

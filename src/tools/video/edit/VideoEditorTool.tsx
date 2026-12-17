@@ -16,6 +16,7 @@ import {
   Trash2,
   Undo2,
   Volume2,
+  WandSparkles,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useDropZone } from '@/components/tool/FileDropArea'
@@ -30,7 +31,9 @@ import type { Project as AudioProject } from '../../audio/edit/project'
 import type { Source } from '../../audio/edit/sources'
 import { LevelMeter, TimeReadout } from '../../audio/edit/Transport'
 import { detectScreenColor } from './background'
+import { EffectLibrary } from './EffectLibrary'
 import { ExtractAudioDialog, ExtractFramesDialog, type Placement } from './ExtractDialogs'
+import { effectById, MAX_CLIP_EFFECTS } from './effects'
 import { canExportVideo, ExportError, type ExportProgress, exportVideo } from './export/exporter'
 import { videoFileName } from './export/h264'
 import type { FilterSettings } from './filters'
@@ -42,12 +45,15 @@ import { Preview } from './Preview'
 import { borderPixels, grabFrame } from './pixels'
 import {
   addChannel,
+  addClipEffect,
+  addEffectClip,
   addMediaClip,
   audioView,
   type Channel,
   type ChannelKind,
   type ClipKind,
   type ClipPatch,
+  channelKindOf,
   clipEnd,
   DEFAULT_IMAGE_DURATION,
   deleteClips,
@@ -63,6 +69,7 @@ import {
   removeChannel,
   reorderChannel,
   setChannelTransitions,
+  setClipEffects,
   setTransition,
   splitClips,
   uid,
@@ -123,7 +130,7 @@ function playbackView(p: VProject): AudioProject {
   return { ...view, clips: [...view.clips, marker] }
 }
 
-const channelKindFor = (kind: ClipKind): ChannelKind => (kind === 'audio' ? 'audio' : 'visual')
+const channelKindFor = (kind: ClipKind): ChannelKind => channelKindOf(kind)
 
 export default function VideoEditorTool() {
   const [history, dispatch] = useReducer(historyReducer, {
@@ -623,8 +630,93 @@ export default function VideoEditorTool() {
       })()
     : null
 
+  /* Effects. */
+
+  const [sideTab, setSideTab] = useState<'media' | 'effects'>('media')
+  const [fxHover, setFxHover] = useState<string | null>(null)
+
+  /** Puts an effect on one picture clip. */
+  const applyClipEffect = useCallback(
+    (clipId: string, effectId: string) => {
+      const p = historyRef.current.present
+      const target = p.clips.find((c) => c.id === clipId)
+      if (!target) return
+      if ((target.effects?.length ?? 0) >= MAX_CLIP_EFFECTS) {
+        setNotice({
+          text: `${target.name} already has ${MAX_CLIP_EFFECTS} effects. Remove one in the Effects tab first.`,
+          tone: 'warn',
+        })
+        return
+      }
+      flush()
+      commit({
+        ...addClipEffect(p, clipId, effectId),
+        selection: [clipId],
+        activeTrack: target.trackId,
+      })
+      setTab('effect')
+      setNotice({
+        text: `${effectById(effectId)?.name} added to ${target.name} only.`,
+        tone: 'info',
+      })
+    },
+    [commit, flush],
+  )
+
+  /**
+   * Adds an effect segment: on `target` (an effect channel, a new channel at
+   * an index, or a clip for a clip effect), or at the playhead on the effect
+   * channel just above the selected clip, made if needed.
+   */
+  const dropEffect = useCallback(
+    (effectId: string, target: DropTarget | null) => {
+      if (target?.clipId) {
+        applyClipEffect(target.clipId, effectId)
+        return
+      }
+      let p = historyRef.current.present
+      let channelId: string | undefined
+      let at = target?.at ?? now()
+      if (target && target.channelId !== 'new') {
+        channelId = p.tracks.find((t) => t.id === target.channelId && t.kind === 'effect')?.id
+      }
+      if (!channelId && !target) {
+        // At the playhead: the effect channel right above the selected clip's channel, if free there.
+        const sel = p.clips.find((c) => c.id === p.selection[0])
+        const index = sel ? p.tracks.findIndex((t) => t.id === sel.trackId) : 0
+        const above = p.tracks[index - 1]
+        const free =
+          above?.kind === 'effect' &&
+          !p.clips.some((c) => c.trackId === above.id && at >= c.start && at < clipEnd(c))
+        if (free) channelId = above.id
+        else {
+          const added = addChannel(p, 'effect')
+          p = reorderChannel(added.project, added.channel.id, Math.max(0, index))
+          channelId = added.channel.id
+        }
+        at = now()
+      }
+      if (!channelId) {
+        const added = addChannel(p, 'effect')
+        p = added.project
+        if (target?.channelId === 'new' && target.index !== undefined) {
+          p = reorderChannel(p, added.channel.id, target.index)
+        }
+        channelId = added.channel.id
+      }
+      flush()
+      commit(addEffectClip(p, { channelId, effectId, at }))
+      setTab('effect')
+    },
+    [applyClipEffect, commit, flush, now],
+  )
+
   const onTimelineDrop = useCallback(
     (item: DropItem, target: DropTarget | null) => {
+      if (item.type === 'effect') {
+        dropEffect(item.id, target)
+        return
+      }
       if (item.type === 'files') {
         void addFiles(item.files, target ?? { channelId: 'new', at: now() })
         return
@@ -641,7 +733,7 @@ export default function VideoEditorTool() {
       }
       commit(place(p, m, to))
     },
-    [addFiles, now, place, commit],
+    [addFiles, now, place, commit, dropEffect],
   )
 
   /* Extract dialogs. */
@@ -881,7 +973,9 @@ export default function VideoEditorTool() {
         g: () => setShowGuides((on) => !on),
         m: () => active && changeChannel(active.id, { muted: !active.muted }),
         h: () =>
-          active?.kind === 'visual' && changeChannel(active.id, { visible: !active.visible }),
+          active &&
+          active.kind !== 'audio' &&
+          changeChannel(active.id, { visible: !active.visible }),
         '+': () => timelineRef.current?.zoomBy(1.5),
         '=': () => timelineRef.current?.zoomBy(1.5),
         '-': () => timelineRef.current?.zoomBy(1 / 1.5),
@@ -1010,15 +1104,61 @@ export default function VideoEditorTool() {
 
       {/* Media · Preview · Inspector. */}
       <div className="grid gap-4 lg:h-[min(62vh,680px)] lg:grid-cols-[260px_minmax(0,1fr)_340px]">
-        <MediaBin
-          items={[...media.values()]}
-          loading={loading}
-          onBrowse={() => fileInput.current?.click()}
-          onPlace={(item) => commit(place(historyRef.current.present, item, null))}
-          onRemove={removeMedia}
-          onExtractAudio={(item) => setDialog({ kind: 'audio', item })}
-          onExtractFrames={(item) => setDialog({ kind: 'frames', item })}
-        />
+        <aside aria-label="Library" className="glass flex min-h-0 flex-col rounded-3xl">
+          <div
+            role="tablist"
+            aria-label="Library"
+            className="m-3 mb-0 grid grid-cols-2 gap-1 rounded-xl bg-zinc-900/5 p-1 dark:bg-white/5"
+          >
+            {(
+              [
+                ['media', 'Media'],
+                ['effects', 'Effects'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={sideTab === id}
+                onClick={() => setSideTab(id)}
+                className={cn(
+                  'flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition',
+                  sideTab === id
+                    ? 'bg-white text-purple-700 shadow dark:bg-white/15 dark:text-purple-200'
+                    : 'text-zinc-500 hover:text-purple-600 dark:text-zinc-400',
+                )}
+              >
+                {id === 'effects' && <WandSparkles className="size-3.5" aria-hidden="true" />}
+                {label}
+                {id === 'media' && media.size > 0 && (
+                  <span className="opacity-60">{media.size}</span>
+                )}
+              </button>
+            ))}
+          </div>
+          {sideTab === 'media' ? (
+            <MediaBin
+              items={[...media.values()]}
+              loading={loading}
+              onBrowse={() => fileInput.current?.click()}
+              onPlace={(item) => commit(place(historyRef.current.present, item, null))}
+              onRemove={removeMedia}
+              onExtractAudio={(item) => setDialog({ kind: 'audio', item })}
+              onExtractFrames={(item) => setDialog({ kind: 'frames', item })}
+            />
+          ) : (
+            <EffectLibrary
+              onAdd={(id) => dropEffect(id, null)}
+              onApplyToClip={
+                clip && clip.kind !== 'audio' && clip.kind !== 'effect'
+                  ? (id) => applyClipEffect(clip.id, id)
+                  : undefined
+              }
+              onHover={setFxHover}
+            />
+          )}
+        </aside>
         <section
           aria-label="Preview"
           className="glass flex min-h-[50vh] flex-col rounded-3xl p-3 lg:min-h-0"
@@ -1062,6 +1202,7 @@ export default function VideoEditorTool() {
               }}
               onPickEnd={stopPicking}
               status={previewStatus}
+              effectPreview={fxHover}
             />
           </div>
           {/* Transport. */}
@@ -1131,7 +1272,7 @@ export default function VideoEditorTool() {
             edit((p) => ({
               ...p,
               clips: p.clips.map((c) =>
-                c.trackId === clip.trackId && c.kind !== 'audio'
+                c.trackId === clip.trackId && c.kind !== 'audio' && c.kind !== 'effect'
                   ? { ...c, filter: clip.filter }
                   : c,
               ),
@@ -1149,6 +1290,18 @@ export default function VideoEditorTool() {
           transitionDefaults={transitionDefaults}
           onTransitionDefaults={setTransitionDefaults}
           removeBg={removeBg ?? undefined}
+          onEffects={(list, live) => clip && edit((p) => setClipEffects(p, clip.id, list), live)}
+          onEffectsToChannel={() => {
+            if (!clip) return
+            edit((p) =>
+              p.clips
+                .filter(
+                  (c) => c.trackId === clip.trackId && c.kind !== 'audio' && c.kind !== 'effect',
+                )
+                .reduce((q, c) => setClipEffects(q, c.id, clip.effects), p),
+            )
+            setNotice({ text: 'Effects applied to every clip on the channel.', tone: 'info' })
+          }}
           onTransitionAll={(s) => {
             if (!cut) return
             commit(setChannelTransitions(historyRef.current.present, cut.clip.trackId, s))

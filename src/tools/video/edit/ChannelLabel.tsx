@@ -10,6 +10,7 @@ import {
   Video,
   Volume2,
   VolumeX,
+  WandSparkles,
 } from 'lucide-react'
 import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/cn'
@@ -49,7 +50,14 @@ export function ChannelLabel({
   const [palette, setPalette] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const paletteRef = useRef<HTMLDivElement>(null)
-  const KindIcon = channel.kind === 'audio' ? Music : label === 'Image' ? ImageIcon : Video
+  const KindIcon =
+    channel.kind === 'audio'
+      ? Music
+      : channel.kind === 'effect'
+        ? WandSparkles
+        : label === 'Image'
+          ? ImageIcon
+          : Video
   const state = [label, !channel.visible && 'hidden', channel.muted && 'muted']
     .filter(Boolean)
     .join(' · ')
@@ -176,7 +184,7 @@ export function ChannelLabel({
           <ChevronDown className="size-3.5" aria-hidden="true" />
         </button>
       </div>
-      {channel.kind === 'visual' && (
+      {channel.kind !== 'audio' && (
         <button
           type="button"
           aria-label={channel.visible ? 'Hide channel' : 'Show channel'}
@@ -194,20 +202,24 @@ export function ChannelLabel({
       )}
       {/* Audio channels have no eye: keep its slot so icons line up across rows. */}
       {channel.kind === 'audio' && <span aria-hidden="true" className="size-[26px] shrink-0" />}
-      <button
-        type="button"
-        aria-label={channel.muted ? 'Unmute channel' : 'Mute channel'}
-        aria-pressed={channel.muted}
-        title={channel.muted ? 'Unmute (M)' : 'Mute (M)'}
-        onClick={() => onChange({ muted: !channel.muted })}
-        className={cn(iconButton, channel.muted && 'bg-pink-500/15 text-pink-500')}
-      >
-        {channel.muted ? (
-          <VolumeX className="size-4" aria-hidden="true" />
-        ) : (
-          <Volume2 className="size-4" aria-hidden="true" />
-        )}
-      </button>
+      {/* Effect channels make no sound: an empty slot keeps the icons in line. */}
+      {channel.kind === 'effect' && <span aria-hidden="true" className="size-[26px] shrink-0" />}
+      {channel.kind !== 'effect' && (
+        <button
+          type="button"
+          aria-label={channel.muted ? 'Unmute channel' : 'Mute channel'}
+          aria-pressed={channel.muted}
+          title={channel.muted ? 'Unmute (M)' : 'Mute (M)'}
+          onClick={() => onChange({ muted: !channel.muted })}
+          className={cn(iconButton, channel.muted && 'bg-pink-500/15 text-pink-500')}
+        >
+          {channel.muted ? (
+            <VolumeX className="size-4" aria-hidden="true" />
+          ) : (
+            <Volume2 className="size-4" aria-hidden="true" />
+          )}
+        </button>
+      )}
       {/* Always shown, set apart from the toggles: nothing moves on hover, and it is hard to hit by mistake. */}
       <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-zinc-200 dark:bg-white/10" />
       <button
