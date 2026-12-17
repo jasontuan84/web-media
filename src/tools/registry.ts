@@ -1,4 +1,4 @@
-import { ArrowRightLeft, AudioWaveform, MicVocal, Scissors } from 'lucide-react'
+import { ArrowRightLeft, AudioWaveform, Images, MicVocal, Scissors } from 'lucide-react'
 import { acceptedMimeTypes } from './audio/convert/formats'
 import { categories } from './categories'
 import type { CategoryId, ToolDefinition } from './types'
@@ -84,6 +84,28 @@ export const tools: ToolDefinition[] = [
     ],
     badge: 'new',
     load: () => import('./audio/edit/AudioEditorTool'),
+  },
+  {
+    slug: 'video-extract',
+    name: 'Video Extract',
+    description: 'Pull the audio and the keyframes out of a video. Pick frames, save them all.',
+    category: 'video',
+    icon: Images,
+    accepts: ['video/*'],
+    keywords: [
+      'extract audio',
+      'keyframe',
+      'frames',
+      'screenshot',
+      'thumbnail',
+      'snapshot',
+      'scene',
+      'images',
+      'mp4',
+      'mov',
+    ],
+    badge: 'new',
+    load: () => import('./video/extract/VideoExtractTool'),
   },
 ]
 
