@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Video Extract tool (`/tools/video-extract`):
+  - Pulls the soundtrack and the frames out of a video, with a video preview kept in sync with the frame grid
+  - Three frame modes: keyframes (default, fast), scene changes, or every N seconds
+  - Frames are extracted chunk by chunk, so the grid fills in while ffmpeg runs; cancel keeps the frames already extracted
+  - Near-duplicate frames are hidden with a dHash, with a count of hidden frames
+  - Multi-select frames (click, Shift+click, ⌘A), lightbox view, thumbnail sizes S/M/L
+  - Save frames as JPG, PNG or WebP, one image directly or several as a zip
+  - Save audio as the original stream (no re-encode) or as MP3, WAV, FLAC; open it in the Audio Editor
+- Audio Editor tool (`/tools/audio-edit`):
+  - Multitrack editor: tracks with volume, pan, mute and solo
+  - Clips move across tracks and can be split, trimmed, faded, gain adjusted and duplicated; delete removes a clip for good (optional ripple)
+  - Undo/redo, snapping, zoom
+  - Web Audio playback with a level meter
+  - Export renders offline to MP3, M4A, WAV or FLAC, with sample rate, channels and normalize options
+  - Accepts videos: their audio track is extracted with ffmpeg first
+- "Add to editor" button on the results of the Audio Converter, Audio Splitter and Vocal Isolator, opening them as new tracks in the Audio Editor
 - Vocal Isolator tool (`/tools/vocal-isolator`):
   - Splits a song or video into Vocals and Music tracks, each with play, duration, a seekable waveform and Download
   - AI engine (HT-Demucs v4, onnxruntime-web, WebGPU or multi-threaded WASM) and Fast engine (center extraction, no download needed)
@@ -29,6 +45,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - "Original" export with no re-encode for MP3/AAC, lossless and sample accurate for WAV/FLAC/ALAC
 - Engine: mounts files (WORKERFS) instead of copying them, `inspect()` reads stream info, recovers automatically when ffmpeg.wasm crashes
 - Audio Converter waveform: hover to see the time, click to play from that point, drag to seek
+
+### Changed
+
+- Drag and drop now lands on the blocks of the page (drop areas, file card, file list, editor tracks and new-track zone) instead of a full-page overlay; drops elsewhere are refused
 
 ### Fixed
 

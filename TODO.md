@@ -22,7 +22,11 @@ Mark items `[x]` when done and record them in [CHANGELOG.md](CHANGELOG.md).
 
 ### Video
 
-- [ ] (waiting for the list)
+- [x] Video Extract: audio (original or MP3/WAV/FLAC) and frames (keyframes, scene changes, every N seconds), near-duplicate filter, save as JPG/PNG/WebP or zip
+- [ ] Video Extract: warn when the estimated WAV output exceeds 1 GB
+- [ ] Video Extract: dedicated error when the browser can play a codec that ffmpeg.wasm cannot decode (some AV1, ProRes)
+- [ ] Video Extract: benchmark Scene mode on long 1080p and 4K videos, consider downscaling before scene detection
+- [ ] (remaining video tools: waiting for the list)
 
 ## Shared tool infrastructure
 
@@ -31,7 +35,7 @@ Mark items `[x]` when done and record them in [CHANGELOG.md](CHANGELOG.md).
 - [x] Download results: single file, multiple files (zip)
 - [x] Audio player with waveform for input files
 - [x] Preview results before downloading (Vocal Isolator)
-- [ ] Video preview and image grid for video tools
+- [x] Video preview and image grid for video tools (Video Extract)
 - [ ] File size limits and warnings based on device memory
 - [ ] Read file metadata with ffprobe (codec, bitrate, sample rate)
 - [x] Show loading status of the ffmpeg core on first use (about 32 MB)
