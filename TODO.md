@@ -34,7 +34,10 @@ Mark items `[x]` when done and record them in [CHANGELOG.md](CHANGELOG.md).
 - [ ] Video Editor captions: benchmark Whisper Small on real devices, word-level timing for Word by word captions
 - [x] Video Editor masks: shape masks edited on the preview, image/video masks, track matte from the channel above
 - [x] Video Editor blend modes: 16 modes with hover preview and apply to channel
-- [ ] Video Editor masks: pen tool for free-form masks, and keyframes for mask position and size
+- [x] Video Editor keyframes: transform and shape mask values, easing, timeline diamonds, motion path
+- [x] Video Editor masks: pen tool for free-form masks, keyframes for the mask and its outline
+- [ ] Video Editor keyframes: confirm mask keyframes, pen point editing and an export with keyframes in a desktop browser
+- [ ] Video Editor keyframes: copy and paste keyframes, keyframes for filters and effects, speed curves
 - [ ] Video Editor masks: confirm image/video masks and an export with masks and blends in a desktop browser
 - [ ] (remaining video tools: waiting for the list)
 

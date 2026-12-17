@@ -7,7 +7,7 @@
 **Audio and video tools for creators, running 100% in the browser with WebAssembly.**
 Your files never leave your device.
 
-[![Version](https://img.shields.io/badge/version-1.0.0-8b5cf6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.0-8b5cf6)](CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%E2%89%A524-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-required-F69220?logo=pnpm&logoColor=white)](https://pnpm.io)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
@@ -39,7 +39,7 @@ Your files never leave your device.
 
 | | |
 | --- | --- |
-| Version | **1.0.0** ([CHANGELOG](CHANGELOG.md)) |
+| Version | **1.1.0** ([CHANGELOG](CHANGELOG.md)) |
 | Demo | [web-media.tuanquynh.com](https://web-media.tuanquynh.com/) |
 | Author | Jason Tuan · [tuanquynh.com](https://tuanquynh.com) · jasontuan.dev@gmail.com |
 | Requirements | Node 24+, pnpm, a browser with WebAssembly support (recent Chrome, Edge, Firefox or Safari) |
@@ -58,6 +58,7 @@ Your files never leave your device.
 | Vocal Isolator | `/tools/vocal-isolator` | Audio | Split a song into vocals and music with AI, detect its key and vocal range |
 | Audio Editor | `/tools/audio-edit` | Audio | Multitrack editor: arrange, split, trim, fade and mix audio, then export |
 | Video Extract | `/tools/video-extract` | Video | Pull the audio and keyframes out of a video, pick frames and save them all |
+| Video Editor | `/tools/video-edit` | Video | Multichannel editor: transform, filters, transitions, effects, text, captions, masks, keyframes, MP4 export |
 
 ## Getting started
 
@@ -65,7 +66,7 @@ Your files never leave your device.
 git clone git@github.com:jasontuan84/web-media.git
 cd web-media
 pnpm install
-pnpm models       # optional: download the AI models (166 MB + 26 MB) into public/models
+pnpm models       # optional: download the AI models (Demucs, MODNet, Whisper) into public/models
 pnpm dev          # http://localhost:5173
 ```
 
@@ -177,6 +178,15 @@ Pure logic lives in `src/tools/audio/edit/project.ts` and `src/tools/audio/edit/
 - Browse frames in a grid or lightbox, flag near-duplicates, pick the ones you want and save them all as images in a zip.
 
 Pure logic lives in `src/tools/video/extract/keyframes.ts` and `src/tools/video/extract/dedupe.ts`, both unit tested.
+
+### Video Editor
+
+- Multichannel timeline for video, image, audio, text and effect channels, with snapping, zoom and drag to reorder.
+- WebGL2 preview and export share one compositor: transform, 30 filters, 30 transitions, 31 effects, background removal (green screen or AI), masks (shapes, pen, image/video, track matte), 16 blend modes and keyframes.
+- Text with 19 style presets and animations, captions from SRT/VTT or AI (Whisper), exported as SRT.
+- MP4 export with WebCodecs H.264, muxed by ffmpeg.wasm.
+
+Pure logic lives in `src/tools/video/edit/` (`project.ts`, `scene.ts`, `keyframes.ts`, `mask.ts`, `text.ts`, `captions.ts`, `effects.ts`, `transitions.ts`), all unit tested.
 
 ## Architecture
 

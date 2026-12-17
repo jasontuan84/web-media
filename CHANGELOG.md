@@ -6,8 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+## 1.1.0 - 2026-12-17
+
 ### Added
 
+- Video Editor keyframes:
+  - Animate position, scale, rotation and opacity, and a shape mask's center, size, rotation, feather, roundness and expand
+  - A diamond by each value adds or removes its keyframe at the playhead; once a value has keyframes, changing it adds one
+  - Keyframes bar in the Transform and Mask tabs: previous/next keyframe, add or remove all at the playhead (Shift+K), easing (Linear, Smooth, Ease in, Ease out, Hold), delete and clear
+  - Diamonds on the selected clip in the timeline: click to go to a keyframe, drag to move it (snaps to the playhead), Alt+click to delete
+  - Dragging the clip or its mask on the preview keyframes the change; a dashed motion path shows where an animated clip goes
+  - Keyframes stay on the same picture when a clip is split or trimmed, and render the same in the preview and the export
+- Video Editor pen mask:
+  - Pen shape in the Mask tab: click on the preview to place points, drag for curves, click the first point or press Enter to close
+  - Drag points, handles (Alt moves one side) or the whole outline; click a line to add a point; double click a point for a curve or a corner; Delete removes a point
+  - Feather, expand and invert as for the other shapes; the outline itself can be keyframed and morphs between keyframes with the same number of points
 - Video Editor masks and blend modes:
   - Mask tab with four kinds: None, Shape, Image/Video and Channel above
   - Shape masks: Rectangle, Rounded, Ellipse, Line, Mirror, Heart, Star and Polygon, with feather, roundness, points, expand, size, rotation and invert
@@ -22,6 +35,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Text tab (font, weight, size, spacing, alignment, case, fill, outline, shadow, background box, eyedropper) and Animate tab (in/out animations with adjustable duration)
   - Captions: import SRT/VTT, export SRT, and an option to save subtitles with the video export
   - AI auto captions with Whisper Base or Small, in a worker; the model is downloaded once with consent, pinned by revision and SHA-256, and cached
+- Video Editor background removal ("Remove BG" tab for video and image clips):
+  - Green screen: chroma key on the GPU with soft edge and spill removal, auto detection of the screen color, Green/Blue presets and an eyedropper with a loupe
+  - AI: MODNet portrait matting in a worker (WebGPU or WASM); the 26 MB model is downloaded once with consent, SHA-256 verified and cached
+  - Preview views (Result, Matte, Original), transparency checkerboard, apply to every clip of the same media, add a background on a new channel
+- Video Editor tool (`/tools/video-edit`):
+  - Media bin for video, image and audio, with audio and frame extraction from a video
+  - Timeline with channels (show, mute, color, reorder), snapping, zoom, overview bar; drag a clip off its channel to make a new one
+  - WebGL2 preview with free transform, 30 color filters and 30 transitions with adjustable duration and easing
+  - Per-clip and per-channel audio through the Audio Editor engine
+  - Project settings (aspect ratio, HD or Full HD, fps, background, audio) and MP4 export (WebCodecs H.264, muxed with ffmpeg.wasm)
+- Themed scrollbars: slim, in the app's purple gradient, light and dark
 - Video Editor effects (31 effects in 6 groups: Camera, Retro, Glitch, Light, Stylize, Particles):
   - Effects library tab next to Media, with search, group chips and tiles that play the effect on hover; hovering also tries the effect live on the preview
   - Effect channels work as adjustment layers: an effect segment changes every channel below it, and does not lengthen the project
