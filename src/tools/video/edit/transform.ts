@@ -59,9 +59,12 @@ export interface Box {
   angle: number
 }
 
-/** The picture's box in the frame. */
-export function boxOf(t: Transform, media: Size, frame: Size): Box {
-  const fit = fitSize(media, frame)
+/**
+ * The picture's box in the frame. `natural` pictures (text) are `media`
+ * frame pixels big at scale 1 instead of fitting the frame.
+ */
+export function boxOf(t: Transform, media: Size, frame: Size, natural = false): Box {
+  const fit = natural ? media : fitSize(media, frame)
   return {
     cx: frame.width / 2 + t.x,
     cy: frame.height / 2 + t.y,

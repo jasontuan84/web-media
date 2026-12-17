@@ -1,4 +1,5 @@
 import {
+  Activity,
   AudioLines,
   FlipHorizontal2,
   FlipVertical2,
@@ -7,12 +8,16 @@ import {
   RotateCcw,
   ScanFace,
   Sparkles,
+  SquareDashed,
+  Type,
   Unlink,
   WandSparkles,
 } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { cn } from '@/lib/cn'
 import { formatTime } from '../../audio/split/split'
+import { AnimatePanel } from './AnimatePanel'
+import { BlendPanel } from './BlendPanel'
 import { NumberField, Section, Slider } from './controls'
 import { endDrag, startDrag } from './dnd'
 import { EffectPanel } from './EffectPanel'
@@ -25,9 +30,13 @@ import {
   filterPresets,
   noAdjustments,
 } from './filters'
+import { MaskPanel } from './MaskPanel'
+import type { BlendMode } from './mask'
 import type { MediaItem } from './media'
 import type { Channel, ClipPatch, VClip } from './project'
 import { type RemoveBgControls, RemoveBgPanel } from './RemoveBgPanel'
+import { TextPanel } from './TextPanel'
+import type { TextData } from './text'
 import {
   fillScale,
   identityTransform,
@@ -48,7 +57,27 @@ import {
   transitions,
 } from './transitions'
 
-export type InspectorTab = 'transform' | 'filter' | 'background' | 'effect' | 'audio' | 'transition'
+export type InspectorTab =
+  | 'text'
+  | 'transform'
+  | 'animate'
+  | 'filter'
+  | 'background'
+  | 'mask'
+  | 'effect'
+  | 'audio'
+  | 'transition'
+
+/** What the Text and Animate tabs need from the editor. */
+export interface TextControls {
+  onChange: (data: TextData, live: boolean) => void
+  onApplyToChannel: () => void
+  onSaveStyle: () => void
+  onTry: (data: TextData | null) => void
+  palette: string[]
+  /** Shows the clips under this text only through its letters. */
+  onFillBelow: () => void
+}
 
 interface Props {
   tab: InspectorTab
@@ -74,6 +103,18 @@ interface Props {
   removeBg?: RemoveBgControls
   onEffects: (effects: EffectInstance[], live: boolean) => void
   onEffectsToChannel: () => void
+  text: TextControls
+  layer: LayerControls
+}
+
+/** What the blend and mask controls need from the editor. */
+export interface LayerControls {
+  /** Images and videos of the bin, to mask with. */
+  media: MediaItem[]
+  /** The visual channel right above the clip's, or null. */
+  channelAbove: string | null
+  onBlendHover: (blend: BlendMode | null) => void
+  onLayerToChannel: () => void
 }
 
 /** "left:45%;opacity:0.5" → a React style object, for the transition tiles. */
@@ -119,12 +160,25 @@ export function Inspector({
   removeBg,
   onEffects,
   onEffectsToChannel,
+  text,
+  layer,
 }: Props) {
+  const isText = clip?.kind === 'text' && !!clip.text
   const picture = clip && clip.kind !== 'audio' && clip.kind !== 'effect'
-  const tabs: { id: InspectorTab; label: string; icon: typeof Move; enabled: boolean }[] = [
-    { id: 'transform', label: 'Transform', icon: Move, enabled: !!picture },
-    { id: 'filter', label: 'Filter', icon: Palette, enabled: !!picture },
-    { id: 'background', label: 'Remove BG', icon: ScanFace, enabled: !!picture },
+  const media = picture && !isText
+  const textTabs: { id: InspectorTab; label: string; icon: typeof Move; enabled: boolean }[] = [
+    { id: 'text', label: 'Text', icon: Type, enabled: true },
+    { id: 'transform', label: 'Transform', icon: Move, enabled: true },
+    { id: 'animate', label: 'Animate', icon: Activity, enabled: true },
+    { id: 'mask', label: 'Mask', icon: SquareDashed, enabled: true },
+    { id: 'effect', label: 'Effects', icon: WandSparkles, enabled: true },
+    { id: 'transition', label: 'Transition', icon: Sparkles, enabled: !!cut || !!picture },
+  ]
+  const mediaTabs: { id: InspectorTab; label: string; icon: typeof Move; enabled: boolean }[] = [
+    { id: 'transform', label: 'Transform', icon: Move, enabled: !!media },
+    { id: 'filter', label: 'Filter', icon: Palette, enabled: !!media },
+    { id: 'background', label: 'Remove BG', icon: ScanFace, enabled: !!media },
+    { id: 'mask', label: 'Mask', icon: SquareDashed, enabled: !!media },
     {
       id: 'effect',
       label: 'Effects',
@@ -139,6 +193,7 @@ export function Inspector({
     },
     { id: 'transition', label: 'Transition', icon: Sparkles, enabled: !!cut || !!picture },
   ]
+  const tabs = isText ? textTabs : mediaTabs
   const current = tabs.find((t) => t.id === tab)?.enabled
     ? tab
     : (tabs.find((t) => t.enabled)?.id ?? tab)
@@ -148,7 +203,8 @@ export function Inspector({
       <div
         role="tablist"
         aria-label="Inspector"
-        className="grid grid-cols-6 gap-0.5 border-b border-zinc-200/70 p-2 dark:border-white/10"
+        className="grid gap-0.5 border-b border-zinc-200/70 p-2 dark:border-white/10"
+        style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
       >
         {tabs.map((t) => (
           <button
@@ -190,15 +246,56 @@ export function Inspector({
             Select a clip on the timeline or in the preview to edit it.
           </p>
         )}
+        {current === 'text' && clip?.text && (
+          <TextPanel
+            data={clip.text}
+            onChange={text.onChange}
+            onApplyToChannel={text.onApplyToChannel}
+            onSaveStyle={text.onSaveStyle}
+            palette={text.palette}
+            onFillBelow={text.onFillBelow}
+          />
+        )}
+        {current === 'animate' && clip?.text && (
+          <AnimatePanel
+            data={clip.text}
+            duration={clip.duration}
+            onChange={text.onChange}
+            onTry={text.onTry}
+          />
+        )}
         {current === 'transform' && clip && picture && (
           <TransformPanel
             clip={clip}
             item={item}
             frame={frame}
+            natural={isText}
             onChange={(t, live) => onClip({ transform: t }, live)}
           />
         )}
-        {current === 'filter' && clip && picture && (
+        {current === 'transform' && clip && picture && (
+          <BlendPanel
+            opacity={clip.transform.opacity}
+            blend={clip.blend ?? 'normal'}
+            onOpacity={(opacity, live) =>
+              onClip({ transform: { ...clip.transform, opacity } }, live)
+            }
+            onBlend={(blend) => onClip({ blend })}
+            onHover={layer.onBlendHover}
+            onApplyToChannel={layer.onLayerToChannel}
+          />
+        )}
+        {current === 'mask' && clip && picture && (
+          <MaskPanel
+            key={clip.id}
+            mask={clip.mask}
+            onChange={(mask, live) => onClip({ mask }, live)}
+            media={layer.media}
+            channelAbove={layer.channelAbove}
+            isText={isText}
+          />
+        )}
+        {current === 'filter' && clip && media && (
           <FilterPanel
             filter={clip.filter}
             thumb={item?.thumb ?? null}
@@ -207,7 +304,7 @@ export function Inspector({
             onApplyAll={onFilterAll}
           />
         )}
-        {current === 'background' && clip && picture && removeBg && (
+        {current === 'background' && clip && media && removeBg && (
           <RemoveBgPanel
             key={clip.id}
             clip={clip}
@@ -253,11 +350,14 @@ function TransformPanel({
   clip,
   item,
   frame,
+  natural,
   onChange,
 }: {
   clip: VClip
   item: MediaItem | undefined
   frame: Size
+  /** Text: drawn at its own size, so Fit and Fill mean nothing. */
+  natural: boolean
   onChange: (t: Transform, live: boolean) => void
 }) {
   const t = clip.transform
@@ -265,14 +365,19 @@ function TransformPanel({
   const fill = item?.width ? fillScale(item, frame) : 1
   return (
     <>
-      <Section title="Fit">
+      <Section title={natural ? 'Place' : 'Fit'}>
         <div className="grid grid-cols-3 gap-2">
-          {(
-            [
-              ['Fit', { ...identityTransform, opacity: t.opacity }],
-              ['Fill', { ...identityTransform, scale: fill, opacity: t.opacity }],
-              ['Reset', identityTransform],
-            ] as const
+          {(natural
+            ? ([
+                ['Center', { ...t, x: 0, y: 0 }],
+                ['Center X', { ...t, x: 0 }],
+                ['Reset', identityTransform],
+              ] as const)
+            : ([
+                ['Fit', { ...identityTransform, opacity: t.opacity }],
+                ['Fill', { ...identityTransform, scale: fill, opacity: t.opacity }],
+                ['Reset', identityTransform],
+              ] as const)
           ).map(([label, value]) => (
             <button
               key={label}
@@ -310,16 +415,6 @@ function TransformPanel({
         unit="°"
         reset={0}
         onChange={(rotation, live) => set({ rotation }, live)}
-      />
-      <Slider
-        label="Opacity"
-        value={t.opacity}
-        min={0}
-        max={1}
-        step={0.01}
-        format={(v) => `${Math.round(v * 100)}%`}
-        reset={1}
-        onChange={(opacity, live) => set({ opacity }, live)}
       />
       <div className="flex gap-2">
         <button

@@ -15,12 +15,14 @@ import {
   newEffect,
 } from './effects'
 import { defaultFilter, type FilterSettings } from './filters'
+import type { BlendMode, ClipMask } from './mask'
+import { clampText, type TextData, textLabel, wordsOf } from './text'
 import { identityTransform, type Transform } from './transform'
 import { MAX_TRANSITION, MIN_TRANSITION, type TransitionSettings } from './transitions'
 
 /** Effect channels hold effect segments that change every picture below them. */
 export type ChannelKind = 'visual' | 'audio' | 'effect'
-export type ClipKind = 'video' | 'image' | 'audio' | 'effect'
+export type ClipKind = 'video' | 'image' | 'audio' | 'effect' | 'text'
 
 export interface Channel extends A.Track {
   kind: ChannelKind
@@ -43,6 +45,12 @@ export interface VClip extends A.Clip {
    * on a picture clip, applied top to bottom of the list.
    */
   effects: EffectInstance[]
+  /** Text clips only: what they say and how it looks. */
+  text?: TextData
+  /** How the clip mixes with the channels under it (normal when absent). */
+  blend?: BlendMode
+  /** What part of the clip shows (all of it when absent). */
+  mask?: ClipMask
 }
 
 export interface VProject {
@@ -125,6 +133,8 @@ export function channelLabel(p: VProject, channel: Channel): string {
   if (channel.kind === 'audio') return 'Audio'
   if (channel.kind === 'effect') return 'Effects'
   const kinds = new Set(p.clips.filter((c) => c.trackId === channel.id).map((c) => c.kind))
+  if (kinds.size === 1 && kinds.has('text')) return 'Text'
+  kinds.delete('text')
   if (kinds.has('video') && kinds.has('image')) return 'Video & image'
   if (kinds.has('image')) return 'Image'
   return 'Video'
@@ -296,6 +306,113 @@ export function addClipEffect(p: VProject, clipId: string, effectId: string): VP
   return setClipEffects(p, clipId, [...clip.effects, newEffect(effectId, clip.effects.length + 1)])
 }
 
+export interface NewTextClip {
+  channelId: string
+  data: TextData
+  at: number
+  duration: number
+  /** Center offset in frame pixels. */
+  x?: number
+  y?: number
+}
+
+/** A text clip with nothing but its own fields set (also used for previews). */
+export function textClip(
+  channelId: string,
+  data: TextData,
+  start: number,
+  duration: number,
+): VClip {
+  return {
+    id: uid('c'),
+    trackId: channelId,
+    sourceId: 'text',
+    name: textLabel(data.content),
+    kind: 'text',
+    start,
+    offset: IMAGE_HANDLE,
+    duration,
+    gain: 1,
+    fadeIn: 0,
+    fadeOut: 0,
+    transform: identityTransform,
+    filter: defaultFilter,
+    background: noRemoval,
+    transition: null,
+    detachAudio: false,
+    effects: [],
+    text: clampText(data),
+  }
+}
+
+/** Puts a text on a picture channel, at the next free spot from `at`. */
+export function addTextClip(p: VProject, input: NewTextClip): VProject {
+  const channel = p.tracks.find((t) => t.id === input.channelId)
+  if (channel?.kind !== 'visual') return p
+  const duration = round(Math.max(MIN_CLIP, input.duration))
+  const start = A.nextFreeStart(p.clips, input.channelId, duration, input.at)
+  const base = textClip(input.channelId, input.data, start, duration)
+  const clip = { ...base, transform: { ...base.transform, x: input.x ?? 0, y: input.y ?? 0 } }
+  return { ...p, clips: [...p.clips, clip], selection: [clip.id], activeTrack: input.channelId }
+}
+
+/**
+ * Lays captions on a channel, one text clip per cue, all linked so a style
+ * change reaches every caption. Cues that would overlap clips already on
+ * the channel are skipped.
+ */
+export function addCaptionClips(
+  p: VProject,
+  channelId: string,
+  cues: { start: number; end: number; text: string; words?: { start: number; end: number }[] }[],
+  template: TextData,
+  offset: { x: number; y: number },
+): { project: VProject; added: number } {
+  const channel = p.tracks.find((t) => t.id === channelId)
+  if (channel?.kind !== 'visual') return { project: p, added: 0 }
+  const clips = [...p.clips]
+  let added = 0
+  for (const cue of cues) {
+    const start = round(cue.start)
+    const duration = round(Math.max(MIN_CLIP, cue.end - cue.start))
+    if (A.freeStart(clips, channelId, duration, start) !== start) continue
+    const data: TextData = {
+      ...template,
+      content: cue.text,
+      words: cue.words && cue.words.length === wordsOf(cue.text).length ? cue.words : null,
+      linked: true,
+    }
+    const clip = textClip(channelId, data, start, duration)
+    clips.push({ ...clip, transform: { ...clip.transform, x: offset.x, y: offset.y } })
+    added++
+  }
+  return { project: { ...p, clips, selection: [], activeTrack: channelId }, added }
+}
+
+/**
+ * Changes a text clip. When it is linked, its style, animation and place go
+ * to every linked text on the channel too; contents stay their own.
+ */
+export function setTextData(p: VProject, clipId: string, data: TextData): VProject {
+  const clip = p.clips.find((c) => c.id === clipId)
+  if (clip?.kind !== 'text' || !clip.text) return p
+  const next = clampText(data)
+  // Word times belong to the words: a different set of words drops them.
+  if (next.words && wordsOf(next.content).length !== next.words.length) next.words = null
+  const shareStyle =
+    next.linked && (next.style !== clip.text.style || next.animation !== clip.text.animation)
+  return {
+    ...p,
+    clips: p.clips.map((c) => {
+      if (c.id === clipId) return { ...c, name: textLabel(next.content), text: next }
+      if (shareStyle && c.trackId === clip.trackId && c.kind === 'text' && c.text?.linked) {
+        return { ...c, text: { ...c.text, style: next.style, animation: next.animation } }
+      }
+      return c
+    }),
+  }
+}
+
 /** Moves a clip to `channelId` at the free start nearest `desired`; a channel that cannot take it keeps it where it was. */
 export function moveClip(p: VProject, id: string, channelId: string, desired: number): VProject {
   const clip = p.clips.find((c) => c.id === id)
@@ -316,7 +433,9 @@ export function trimClip(
   const clip = p.clips.find((c) => c.id === id)
   if (!clip) return p
   const length =
-    clip.kind === 'image' || clip.kind === 'effect' ? Number.POSITIVE_INFINITY : mediaDuration
+    clip.kind === 'image' || clip.kind === 'effect' || clip.kind === 'text'
+      ? Number.POSITIVE_INFINITY
+      : mediaDuration
   return v(A.trimClip(p, id, edge, time, length))
 }
 
@@ -355,6 +474,9 @@ export type ClipPatch = Partial<
     | 'background'
     | 'detachAudio'
     | 'effects'
+    | 'text'
+    | 'blend'
+    | 'mask'
   >
 >
 

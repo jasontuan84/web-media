@@ -1,5 +1,6 @@
 /**
- * Downloads the AI models the site serves itself (vocal separation, background removal) into public/models and
+ * Downloads the AI models the site serves itself (vocal separation, background removal,
+ * speech recognition) into public/models and
  * verifies their SHA-256. Models are too large for git: run `pnpm models`
  * after cloning and before building.
  */
@@ -34,6 +35,67 @@ const models = [
     size: 25888640,
     sha256: '07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9',
   },
+  // OpenAI Whisper base and small (MIT), int8 ONNX export by onnx-community, pinned revisions.
+  {
+    file: 'whisper-base/encoder_model_quantized.onnx',
+    url: 'https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/encoder_model_quantized.onnx',
+    size: 23201314,
+    sha256: '5862993336bf33acd23736071aae2b32261d3b1b2f37780194460d4ef974dd46',
+  },
+  {
+    file: 'whisper-base/decoder_model_merged_quantized.onnx',
+    url: 'https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/decoder_model_merged_quantized.onnx',
+    size: 53693315,
+    sha256: 'fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b',
+  },
+  {
+    file: 'whisper-base/tokenizer.json',
+    url: 'https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/tokenizer.json',
+    size: 2480466,
+    sha256: '27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566',
+  },
+  {
+    file: 'whisper-base/config.json',
+    url: 'https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/config.json',
+    size: 2243,
+    sha256: 'f4d0608f7d918166da7edb3e188de5ef1bfe70d9802e785d271fd88111e9cf4b',
+  },
+  {
+    file: 'whisper-base/generation_config.json',
+    url: 'https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/generation_config.json',
+    size: 3832,
+    sha256: '61070cf8de25b1e9256e8e102ded49d8d24a8369ed36ef84fdf21549e68125a0',
+  },
+  {
+    file: 'whisper-small/encoder_model_quantized.onnx',
+    url: 'https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/encoder_model_quantized.onnx',
+    size: 92326160,
+    sha256: 'a43a83f3c5361cd591cfa7c36f14b43cf7cb22f47a415cc14a8d557be800fa92',
+  },
+  {
+    file: 'whisper-small/decoder_model_merged_quantized.onnx',
+    url: 'https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/decoder_model_merged_quantized.onnx',
+    size: 156750845,
+    sha256: 'ec07c3cbb64172c39791e26ee870a65ac22b458c36722bfe2776b3dbf741e0c9',
+  },
+  {
+    file: 'whisper-small/tokenizer.json',
+    url: 'https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/tokenizer.json',
+    size: 2480466,
+    sha256: '27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566',
+  },
+  {
+    file: 'whisper-small/config.json',
+    url: 'https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/config.json',
+    size: 2227,
+    sha256: '457854d452f17661e197d74aee12b8e74fb75ba30ebfaa7426d0d61ea1e08a18',
+  },
+  {
+    file: 'whisper-small/generation_config.json',
+    url: 'https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/generation_config.json',
+    size: 3893,
+    sha256: 'f538b28220c6a6d6f1af1458d4141cacb4ef4963df3de98a19490440c412ddf0',
+  },
 ]
 
 const sha256 = async (path) => {
@@ -45,6 +107,7 @@ const sha256 = async (path) => {
 mkdirSync(join(root, 'public/models'), { recursive: true })
 for (const model of models) {
   const target = join(root, 'public/models', model.file)
+  mkdirSync(dirname(target), { recursive: true })
   if (
     existsSync(target) &&
     statSync(target).size === model.size &&

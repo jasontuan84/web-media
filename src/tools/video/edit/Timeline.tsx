@@ -19,6 +19,7 @@ import { ChannelLabel } from './ChannelLabel'
 import { type ClipGrip, ClipView } from './ClipView'
 import { type DragPayload, dragged } from './dnd'
 import { DEFAULT_EFFECT_DURATION, effectById } from './effects'
+import { matteChannels } from './mask'
 import type { MediaItem } from './media'
 import {
   addChannel,
@@ -41,6 +42,7 @@ import {
   type VClip,
   type VProject,
 } from './project'
+import { DEFAULT_TEXT_DURATION, textPresetById } from './text'
 import { transitionById } from './transitions'
 
 export const LABEL_W = 256
@@ -114,6 +116,8 @@ interface Props {
   onCut: (clipId: string) => void
   /** A transition from the picker was dropped on the cut after `clipId`. */
   onCutDrop: (clipId: string, transitionId: string) => void
+  /** A text clip was double clicked: type into it on the preview. */
+  onEditText: (clipId: string) => void
   ref?: Ref<TimelineHandle>
 }
 
@@ -177,6 +181,7 @@ function kindOf(item: DragPayload | 'files' | null): ChannelKind | null {
   if (!item || item === 'files' || item.type === 'transition') return null
   if (item.type === 'frames') return 'visual'
   if (item.type === 'effect') return 'effect'
+  if (item.type === 'text') return 'visual'
   return item.kind === 'audio' ? 'audio' : 'visual'
 }
 
@@ -206,6 +211,7 @@ export function Timeline({
   onDrop,
   onCut,
   onCutDrop,
+  onEditText,
   ref,
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -257,6 +263,7 @@ export function Timeline({
 
   const shown = dragView ?? project
   const { tracks, clips, selection, activeTrack } = shown
+  const stencils = matteChannels(shown)
   const duration = projectDuration(shown)
   const laneWidth = Math.max((duration + Math.max(10, duration * 0.25)) * pps, view.width)
   const tops = useMemo(() => {
@@ -683,10 +690,11 @@ export function Timeline({
         zone?.type === 'new' &&
         kind &&
         item !== 'files' &&
-        (item.type === 'media' || item.type === 'effect')
+        (item.type === 'media' || item.type === 'effect' || item.type === 'text')
       ) {
         const m = item.type === 'media' ? media.get(item.mediaId) : undefined
         const fx = item.type === 'effect' ? effectById(item.id) : undefined
+        const tx = item.type === 'text' ? textPresetById(item.preset) : undefined
         const at = timeAt(e.clientX)
         setDropTarget(null)
         setInsertHint((h) =>
@@ -698,12 +706,14 @@ export function Timeline({
                 start: at,
                 duration: fx
                   ? DEFAULT_EFFECT_DURATION
-                  : m
-                    ? m.kind === 'image'
-                      ? DEFAULT_IMAGE_DURATION
-                      : m.duration
-                    : 3,
-                name: fx?.name ?? m?.name ?? '',
+                  : tx
+                    ? DEFAULT_TEXT_DURATION
+                    : m
+                      ? m.kind === 'image'
+                        ? DEFAULT_IMAGE_DURATION
+                        : m.duration
+                      : 3,
+                name: fx?.name ?? tx?.sample.split('\n')[0] ?? m?.name ?? 'Text',
               },
         )
         return
@@ -983,6 +993,7 @@ export function Timeline({
                     <ChannelLabel
                       channel={channel}
                       label={channelLabel(shown, channel)}
+                      matte={stencils.has(channel.id)}
                       index={index}
                       count={tracks.length}
                       active={channel.id === activeTrack}
@@ -993,6 +1004,7 @@ export function Timeline({
                       onGrip={(e) => onReorderGrip(e, channel, index)}
                     />
                   </div>
+                  {/* biome-ignore lint/a11y/noStaticElementInteractions: double click on a text clip types into it; Enter does the same from the keyboard */}
                   <div
                     className={cn(
                       'relative isolate flex-1 border-b border-zinc-200/70 dark:border-white/10',
@@ -1012,6 +1024,13 @@ export function Timeline({
                       backgroundImage: `repeating-linear-gradient(to right, rgb(113 113 122 / 0.12) 0 1px, transparent 1px ${gridPx}px)`,
                     }}
                     onPointerDown={(e) => scrub(e, channel.id)}
+                    onDoubleClick={(e) => {
+                      const t = timeAt(e.clientX)
+                      const hit = own.find(
+                        (c) => c.kind === 'text' && t >= c.start && t < clipEnd(c),
+                      )
+                      if (hit) onEditText(hit.id)
+                    }}
                     {...laneDrop(channel)}
                   >
                     {own.map((clip) => (
@@ -1164,30 +1183,39 @@ export function Timeline({
               className="sticky left-0 z-20 flex shrink-0 gap-2 p-2"
               style={{ width: LABEL_W + Math.min(view.width, laneWidth) }}
             >
-              <button
-                type="button"
-                onClick={() => onAddChannel('visual')}
-                className="flex shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-purple-700 hover:bg-purple-500/10 dark:text-purple-300"
-              >
-                <Video className="size-4" aria-hidden="true" />
-                Video channel
-              </button>
-              <button
-                type="button"
-                onClick={() => onAddChannel('audio')}
-                className="flex shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-purple-700 hover:bg-purple-500/10 dark:text-purple-300"
-              >
-                <Music className="size-4" aria-hidden="true" />
-                Audio channel
-              </button>
-              <button
-                type="button"
-                onClick={() => onAddChannel('effect')}
-                className="flex shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-purple-700 hover:bg-purple-500/10 dark:text-purple-300"
-              >
-                <WandSparkles className="size-4" aria-hidden="true" />
-                Effect channel
-              </button>
+              {/* As wide as the channel labels above, buttons sharing it evenly. */}
+              <div className="grid shrink-0 grid-cols-3 gap-1.5" style={{ width: LABEL_W - 12 }}>
+                <button
+                  type="button"
+                  onClick={() => onAddChannel('visual')}
+                  title="Add video channel"
+                  aria-label="Add video channel"
+                  className="flex items-center justify-center gap-0.5 rounded-xl border border-purple-300/70 px-1 text-xs font-semibold text-purple-700 transition hover:border-purple-400 hover:bg-purple-500/10 dark:border-purple-400/30 dark:text-purple-300 dark:hover:border-purple-400/60"
+                >
+                  <Video className="size-4" aria-hidden="true" />
+                  <Plus className="size-3" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAddChannel('audio')}
+                  title="Add audio channel"
+                  aria-label="Add audio channel"
+                  className="flex items-center justify-center gap-0.5 rounded-xl border border-purple-300/70 px-1 text-xs font-semibold text-purple-700 transition hover:border-purple-400 hover:bg-purple-500/10 dark:border-purple-400/30 dark:text-purple-300 dark:hover:border-purple-400/60"
+                >
+                  <Music className="size-4" aria-hidden="true" />
+                  <Plus className="size-3" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAddChannel('effect')}
+                  title="Add effect channel"
+                  aria-label="Add effect channel"
+                  className="flex items-center justify-center gap-0.5 rounded-xl border border-purple-300/70 px-1 text-xs font-semibold text-purple-700 transition hover:border-purple-400 hover:bg-purple-500/10 dark:border-purple-400/30 dark:text-purple-300 dark:hover:border-purple-400/60"
+                >
+                  <WandSparkles className="size-4" aria-hidden="true" />
+                  <Plus className="size-3" aria-hidden="true" />
+                </button>
+              </div>
               <div
                 {...laneDrop(null)}
                 className={cn(

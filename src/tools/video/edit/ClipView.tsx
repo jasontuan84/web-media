@@ -1,9 +1,10 @@
-import { WandSparkles } from 'lucide-react'
+import { Type, WandSparkles } from 'lucide-react'
 import { memo, type PointerEvent, useLayoutEffect, useRef } from 'react'
 import { cn } from '@/lib/cn'
 import { drawWave } from '../../audio/edit/drawWave'
 import { formatTime } from '../../audio/split/split'
 import { presetById } from './filters'
+import { blendById, maskLabel } from './mask'
 import type { MediaItem } from './media'
 import type { VClip } from './project'
 
@@ -95,10 +96,13 @@ export const ClipView = memo(function ClipView({
             ? `${color}66`
             : clip.kind === 'effect'
               ? `repeating-linear-gradient(135deg, ${color}55 0 6px, ${color}2e 6px 12px), linear-gradient(90deg, ${color}cc, #d946efaa)`
-              : `${color}cc`,
+              : clip.kind === 'text'
+                ? `linear-gradient(180deg, #f59e0bdd, #ea580cdd)`
+                : `${color}cc`,
       }}
     >
       {clip.kind === 'effect' && <EffectFades clip={clip} pps={pps} />}
+      {clip.kind === 'text' && <TextRamps clip={clip} pps={pps} />}
       {effectDrop && (
         <span className="pointer-events-none absolute inset-0 z-20 grid place-items-center bg-fuchsia-500/35 text-[10px] font-bold">
           <span className="flex items-center gap-1 rounded-full bg-black/50 px-2 py-0.5">
@@ -146,13 +150,28 @@ export const ClipView = memo(function ClipView({
           {clip.kind === 'effect' && (
             <WandSparkles className="size-3 shrink-0" aria-hidden="true" />
           )}
-          {clip.name}
+          {clip.kind === 'text' && <Type className="size-3 shrink-0" aria-hidden="true" />}
+          {clip.kind === 'text' ? (clip.text?.content.split('\n')[0] ?? clip.name) : clip.name}
           {clip.kind !== 'effect' && clip.effects?.some((fx) => fx.enabled) && (
             <span
               className="rounded bg-gradient-to-r from-violet-500/80 to-fuchsia-500/80 px-1 font-medium"
               title="Clip effects"
             >
               FX {clip.effects.filter((fx) => fx.enabled).length}
+            </span>
+          )}
+          {clip.blend && clip.blend !== 'normal' && (
+            <span className="rounded bg-black/40 px-1 font-medium" title="Blend mode">
+              {blendById(clip.blend).name}
+            </span>
+          )}
+          {maskLabel(clip) && (
+            <span
+              className="rounded bg-fuchsia-500/70 px-1 font-medium"
+              title={clip.mask?.invert ? 'Mask (inverted)' : 'Mask'}
+            >
+              {maskLabel(clip)}
+              {clip.mask?.invert ? ' ⁻¹' : ''}
             </span>
           )}
           {clip.filter.preset !== 'original' && (
@@ -217,6 +236,33 @@ function EffectFades({ clip, pps }: { clip: VClip; pps: number }) {
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 right-0 bg-white/35 [clip-path:polygon(0_0,100%_100%,100%_0)]"
           style={{ width: fx.fadeOut * pps }}
+        />
+      )}
+    </>
+  )
+}
+
+/** Ramps at the ends of a text clip showing how long its in and out animations last. */
+function TextRamps({ clip, pps }: { clip: VClip; pps: number }) {
+  const a = clip.text?.animation
+  if (!a) return null
+  const half = clip.duration / 2
+  const inW = a.in !== 'none' ? Math.min(a.inDuration, half) * pps : 0
+  const outW = a.out !== 'none' ? Math.min(a.outDuration, half) * pps : 0
+  return (
+    <>
+      {inW > 0 && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 bg-white/30 [clip-path:polygon(0_100%,100%_0,100%_100%)]"
+          style={{ width: inW }}
+        />
+      )}
+      {outW > 0 && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 bg-white/30 [clip-path:polygon(0_0,100%_100%,0_100%)]"
+          style={{ width: outW }}
         />
       )}
     </>

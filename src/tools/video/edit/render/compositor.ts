@@ -7,11 +7,14 @@
 import { hexToRgb as hexToBytes } from '../background'
 import type { EffectUniforms } from '../effects'
 import { isNeutral, resolveFilter } from '../filters'
+import { blendById, matteScale, shapeCode } from '../mask'
 import type { VClip } from '../project'
-import { type ClipLayer, type Layer, layerClips } from '../scene'
+import { type ClipLayer, type Layer, layerClips, type PictureLayer } from '../scene'
 import type { BackgroundKind } from '../settings'
+import { pointScale } from '../text'
 import { boxOf, fillScale, identityTransform, quadMatrix, type Size } from '../transform'
 import {
+  blendFragment,
   blurFragment,
   checkerFragment,
   clipFragment,
@@ -28,8 +31,8 @@ export interface FrameScene {
   frame: Size
   layers: Layer[]
   background: { kind: BackgroundKind; color: string }
-  /** The picture to draw for a clip, or null while it is not ready. */
-  pictureOf: (clip: VClip) => PictureSource | null
+  /** The picture to draw for a clip (its layer gives a text's animation), or null while it is not ready. */
+  pictureOf: (clip: VClip, layer: ClipLayer) => PictureSource | null
   /** Natural size of a clip's media. */
   sizeOf: (clip: VClip) => Size | undefined
   /** AI masks around a source time; null while none is ready (the clip is drawn whole). */
@@ -74,7 +77,7 @@ interface Target {
  * background, the frame while effects change it (acc), and one clip while
  * its own effects run (fx).
  */
-type TargetKey = 'from' | 'to' | 'small' | 'accA' | 'accB' | 'fxA' | 'fxB'
+type TargetKey = 'from' | 'to' | 'small' | 'accA' | 'accB' | 'fxA' | 'fxB' | 'layer' | 'stencil'
 
 /** The blurred background is drawn this many times smaller, then scaled up. */
 const BLUR_DOWNSCALE = 16
@@ -93,6 +96,7 @@ export class Compositor {
   private effect: Program
   private copy: Program
   private checker: Program
+  private blend: Program
   private masks = new Map<MaskFrame, WebGLTexture>()
   private blank: WebGLTexture
   private quad: WebGLVertexArrayObject
@@ -118,6 +122,7 @@ export class Compositor {
     this.effect = this.link(screenVertex, effectFragment)
     this.copy = this.link(screenVertex, copyFragment)
     this.checker = this.link(screenVertex, checkerFragment)
+    this.blend = this.link(screenVertex, blendFragment)
 
     const vao = gl.createVertexArray()
     const buffer = gl.createBuffer()
@@ -280,24 +285,38 @@ export class Compositor {
   }
 
   /** Draws one clip's picture into the bound framebuffer. */
-  private drawClip(
-    scene: FrameScene,
-    { clip, sourceTime }: ClipLayer,
-    opts: { cover?: boolean } = {},
-  ): boolean {
+  private drawClip(scene: FrameScene, layer: ClipLayer, opts: { cover?: boolean } = {}): boolean {
     const gl = this.gl
-    const source = scene.pictureOf(clip)
+    const { clip, sourceTime } = layer
+    const natural = clip.kind === 'text'
+    // Text makes no sense as a blurred backdrop.
+    if (opts.cover && natural) return false
+    const source = scene.pictureOf(clip, layer)
     const size = scene.sizeOf(clip)
     if (!source || !size) return false
     const tex = this.texture(source)
     if (!tex) return false
     const p = this.clip
     this.activate(p)
-    const t = opts.cover
+    let t = opts.cover
       ? { ...identityTransform, scale: fillScale(size, scene.frame) }
       : clip.transform
-    const box = boxOf(t, size, scene.frame)
+    // A text's animation moves, scales, turns and fades it; offsets are in em.
+    if (natural && layer.text && clip.text) {
+      const f = layer.text
+      const em = clip.text.style.size * pointScale(scene.frame) * t.scale
+      t = {
+        ...t,
+        x: t.x + f.dx * em,
+        y: t.y + f.dy * em,
+        scale: t.scale * f.scale,
+        rotation: t.rotation + f.rotation,
+        opacity: t.opacity * f.opacity,
+      }
+    }
+    const box = boxOf(t, size, scene.frame, natural)
     gl.uniformMatrix3fv(this.u(p, 'u_matrix'), false, quadMatrix(box, scene.frame))
+    this.setClipMask(scene, layer, box, opts.cover === true)
     gl.uniform2f(this.u(p, 'u_flip'), t.flipX ? -1 : 1, t.flipY ? -1 : 1)
     gl.uniform1f(this.u(p, 'u_opacity'), opts.cover ? 1 : t.opacity)
     const filtered = !isNeutral(clip.filter)
@@ -324,6 +343,55 @@ export class Compositor {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     gl.activeTexture(gl.TEXTURE0)
     return true
+  }
+
+  /** Shape or media mask uniforms (media picture on unit 3) for one clip. */
+  private setClipMask(
+    scene: FrameScene,
+    layer: ClipLayer,
+    box: { width: number; height: number },
+    cover: boolean,
+  ) {
+    const gl = this.gl
+    const p = this.clip
+    const m = layer.clip.mask
+    let kind = 0
+    let matte = this.blank
+    if (!cover && m?.kind === 'shape') {
+      kind = 1
+      const s = m.shape
+      gl.uniform1i(this.u(p, 'u_shape'), shapeCode(s.shape))
+      gl.uniform2f(this.u(p, 'u_shapeCenter'), s.x, s.y)
+      gl.uniform2f(this.u(p, 'u_shapeSize'), s.width, s.height)
+      gl.uniform1f(this.u(p, 'u_shapeAngle'), (s.rotation * Math.PI) / 180)
+      gl.uniform1f(this.u(p, 'u_shapeFeather'), s.feather)
+      gl.uniform1f(this.u(p, 'u_shapeRound'), s.roundness)
+      gl.uniform1f(this.u(p, 'u_shapeExpand'), s.expand)
+      gl.uniform1f(this.u(p, 'u_shapePoints'), s.points)
+    } else if (!cover && m?.kind === 'media' && layer.matte) {
+      const matteLayer: ClipLayer = { ...layer.matte, effects: [] }
+      const source = scene.pictureOf(layer.matte.clip, matteLayer)
+      const size = scene.sizeOf(layer.matte.clip)
+      const tex = source && size ? this.texture(source) : null
+      if (tex && size) {
+        kind = 2
+        matte = tex
+        const [sx, sy] = matteScale(
+          m.media.fit,
+          box.width / Math.max(1e-6, box.height),
+          size.width / Math.max(1, size.height),
+        )
+        gl.uniform2f(this.u(p, 'u_matteScale'), sx, sy)
+        gl.uniform1i(this.u(p, 'u_matteUse'), m.media.use === 'alpha' ? 1 : 0)
+        gl.uniform1f(this.u(p, 'u_matteContrast'), m.media.contrast)
+      }
+    }
+    gl.uniform1i(this.u(p, 'u_clipMask'), kind)
+    gl.uniform1i(this.u(p, 'u_maskInvert'), kind && m?.invert ? 1 : 0)
+    gl.uniform2f(this.u(p, 'u_boxSize'), box.width, box.height)
+    gl.activeTexture(gl.TEXTURE3)
+    gl.bindTexture(gl.TEXTURE_2D, matte)
+    gl.uniform1i(this.u(p, 'u_matte'), 3)
   }
 
   /** Background removal uniforms and mask textures (units 1 and 2) for one clip. */
@@ -373,7 +441,6 @@ export class Compositor {
     gl.viewport(0, 0, target?.width ?? this.canvas.width, target?.height ?? this.canvas.height)
   }
 
-  /** Draws the whole frame. */
   /** Runs one effect from `src` into `dst` (replacing it). */
   private applyEffect(
     scene: FrameScene,
@@ -442,6 +509,43 @@ export class Compositor {
     this.composite(src)
   }
 
+  /** Draws one clip, or a transition between two, into `out`. */
+  private drawPicture(scene: FrameScene, layer: PictureLayer, out: Target | null) {
+    const gl = this.gl
+    if (layer.kind === 'clip') {
+      this.drawLayer(scene, layer, out)
+      return
+    }
+    const W = this.canvas.width
+    const H = this.canvas.height
+    const from = this.target('from', W, H)
+    const to = this.target('to', W, H)
+    for (const [target, side] of [
+      [from, layer.from],
+      [to, layer.to],
+    ] as const) {
+      this.bindOutput(target)
+      gl.clearColor(0, 0, 0, 0)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      this.drawLayer(scene, side, target)
+    }
+    this.bindOutput(out)
+    const p = this.transition
+    this.activate(p)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, from.tex)
+    gl.uniform1i(this.u(p, 'u_from'), 0)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, to.tex)
+    gl.uniform1i(this.u(p, 'u_to'), 1)
+    gl.uniform1f(this.u(p, 'u_p'), layer.progress)
+    gl.uniform1i(this.u(p, 'u_type'), layer.def.shader)
+    gl.uniform1f(this.u(p, 'u_ratio'), scene.frame.width / scene.frame.height)
+    gl.bindVertexArray(this.quad)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    gl.activeTexture(gl.TEXTURE0)
+  }
+
   /** Draws the whole frame. */
   render(scene: FrameScene) {
     const gl = this.gl
@@ -450,9 +554,10 @@ export class Compositor {
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
 
-    // Effect segments read the frame drawn so far: draw it offscreen, then copy it out.
-    const effectLayers = scene.layers.some((l) => l.kind === 'effect')
-    let out: Target | null = effectLayers ? this.target('accA', W, H) : null
+    // Effect segments, blend modes and stencils read the frame drawn so far:
+    // draw it offscreen, then copy it out.
+    const offscreen = scene.layers.some((l) => l.kind === 'effect' || l.mix)
+    let out: Target | null = offscreen ? this.target('accA', W, H) : null
 
     const bg = scene.background
     const [r, g, b] = bg.kind === 'color' ? hexToRgb(bg.color) : [0, 0, 0]
@@ -466,8 +571,10 @@ export class Compositor {
     }
 
     // Blurred background: the bottom picture, covering the frame, small and soft.
-    const bottom = layerClips(scene.layers)[0]
-    if (bg.kind === 'blur' && bottom && !scene.checker) {
+    // A masked clip shows only part of itself: blurring all of it behind would undo the mask.
+    const bottom = layerClips(scene.layers).find((l) => l.clip.kind !== 'text')
+    const masked = !!bottom && (bottom.clip.mask?.kind ?? 'none') !== 'none'
+    if (bg.kind === 'blur' && bottom && !masked && !scene.checker) {
       const small = this.target(
         'small',
         Math.max(2, Math.round(W / BLUR_DOWNSCALE)),
@@ -491,10 +598,6 @@ export class Compositor {
     }
 
     for (const layer of scene.layers) {
-      if (layer.kind === 'clip') {
-        this.drawLayer(scene, layer, out)
-        continue
-      }
       if (layer.kind === 'effect') {
         if (!out) continue
         const next = this.target(out === this.targets.accA ? 'accB' : 'accA', W, H)
@@ -502,32 +605,47 @@ export class Compositor {
         out = next
         continue
       }
-      const from = this.target('from', W, H)
-      const to = this.target('to', W, H)
-      for (const [target, side] of [
-        [from, layer.from],
-        [to, layer.to],
-      ] as const) {
-        this.bindOutput(target)
+      if (!layer.mix || !out) {
+        this.drawPicture(scene, layer, out)
+        continue
+      }
+      // Blend mode or stencil: the layer alone, then mixed with the frame so far.
+      const src = this.target('layer', W, H)
+      this.bindOutput(src)
+      gl.clearColor(0, 0, 0, 0)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      this.drawPicture(scene, layer, src)
+      const stencil = layer.mix.stencil
+      let stencilTarget: Target | null = null
+      if (stencil) {
+        stencilTarget = this.target('stencil', W, H)
+        this.bindOutput(stencilTarget)
         gl.clearColor(0, 0, 0, 0)
         gl.clear(gl.COLOR_BUFFER_BIT)
-        this.drawLayer(scene, side, target)
+        if (stencil.layer) this.drawPicture(scene, stencil.layer, stencilTarget)
       }
-      this.bindOutput(out)
-      const p = this.transition
+      const next = this.target(out === this.targets.accA ? 'accB' : 'accA', W, H)
+      this.bindOutput(next)
+      gl.disable(gl.BLEND)
+      const p = this.blend
       this.activate(p)
       gl.activeTexture(gl.TEXTURE0)
-      gl.bindTexture(gl.TEXTURE_2D, from.tex)
-      gl.uniform1i(this.u(p, 'u_from'), 0)
+      gl.bindTexture(gl.TEXTURE_2D, src.tex)
+      gl.uniform1i(this.u(p, 'u_src'), 0)
       gl.activeTexture(gl.TEXTURE1)
-      gl.bindTexture(gl.TEXTURE_2D, to.tex)
-      gl.uniform1i(this.u(p, 'u_to'), 1)
-      gl.uniform1f(this.u(p, 'u_p'), layer.progress)
-      gl.uniform1i(this.u(p, 'u_type'), layer.def.shader)
-      gl.uniform1f(this.u(p, 'u_ratio'), scene.frame.width / scene.frame.height)
+      gl.bindTexture(gl.TEXTURE_2D, out.tex)
+      gl.uniform1i(this.u(p, 'u_backdrop'), 1)
+      gl.activeTexture(gl.TEXTURE2)
+      gl.bindTexture(gl.TEXTURE_2D, stencilTarget?.tex ?? this.blank)
+      gl.uniform1i(this.u(p, 'u_stencil'), 2)
+      gl.uniform1i(this.u(p, 'u_mode'), blendById(layer.mix.blend).code)
+      gl.uniform1i(this.u(p, 'u_stencilUse'), stencil ? (stencil.use === 'alpha' ? 1 : 2) : 0)
+      gl.uniform1i(this.u(p, 'u_stencilInvert'), stencil?.invert ? 1 : 0)
       gl.bindVertexArray(this.quad)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
       gl.activeTexture(gl.TEXTURE0)
+      gl.enable(gl.BLEND)
+      out = next
     }
 
     if (out) {

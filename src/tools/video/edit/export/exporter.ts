@@ -12,12 +12,14 @@ import { interleaveF32 } from '@/lib/dsp/wav'
 import { ffmpegEngine } from '@/wasm'
 import { renderMix } from '../../../audio/edit/engine'
 import type { Source } from '../../../audio/edit/sources'
+import { ensureFont } from '../fonts'
 import type { MediaItem } from '../media'
 import { seekVideo } from '../media'
 import { audioView, projectDuration, type VClip, type VProject } from '../project'
 import { Compositor, type FrameScene } from '../render/compositor'
+import { TextPictures, textSize } from '../render/textRaster'
 import { VideoPool } from '../render/videoPool'
-import { layerClips, layersAt } from '../scene'
+import { layersAt, pictureClips } from '../scene'
 import { frameSize, type ProjectSettings, type SizePreset } from '../settings'
 import {
   type AvcConfig,
@@ -164,6 +166,15 @@ export async function exportVideo({
   canvas.width = frame.width
   canvas.height = frame.height
   const compositor = new Compositor(canvas, { preserve: true })
+  // Every font the texts use must be loaded before the first frame, or it would show a fallback.
+  await Promise.all(
+    project.clips.flatMap((c) =>
+      c.kind === 'text' && c.text
+        ? [ensureFont(c.text.style.font, c.text.style.weight, c.text.style.italic)]
+        : [],
+    ),
+  )
+  const texts = new TextPictures()
   const pool = new VideoPool()
   pool.onDrop = (el) => compositor.forget(el)
   const durationOf = (id: string) => media.get(id)?.duration
@@ -177,7 +188,7 @@ export async function exportVideo({
       const layers = layersAt(project, t, durationOf)
       const elements = new Map<string, HTMLVideoElement>()
       const active = new Set<string>()
-      for (const { clip, sourceTime } of layerClips(layers)) {
+      for (const { clip, sourceTime } of pictureClips(layers)) {
         const item = media.get(clip.sourceId)
         if (clip.kind !== 'video' || !item) continue
         const el = pool.get(clip.id, item.url)
@@ -186,16 +197,21 @@ export async function exportVideo({
         elements.set(clip.id, el)
       }
       pool.settle(active)
+      const shown = new Set(pictureClips(layers).map((l) => l.clip.id))
+      texts.keep(shown, (c) => compositor.forget(c))
       compositor.render({
         frame,
         layers,
         background: settings.background,
-        pictureOf: (clip: VClip) => {
+        pictureOf: (clip: VClip, layer) => {
+          if (clip.kind === 'text' && clip.text)
+            return texts.picture(clip.id, clip.text, frame, clip.transform.scale, layer.text)
           const item = media.get(clip.sourceId)
           if (!item) return null
           return clip.kind === 'image' ? item.bitmap : (elements.get(clip.id) ?? null)
         },
         sizeOf: (clip: VClip) => {
+          if (clip.kind === 'text' && clip.text) return textSize(clip.text, frame)
           const item = media.get(clip.sourceId)
           return item ? { width: item.width, height: item.height } : undefined
         },
@@ -234,6 +250,7 @@ export async function exportVideo({
   } finally {
     if (encoder.state !== 'closed') encoder.close()
     pool.dispose()
+    texts.clear()
     compositor.dispose({ loseContext: true })
   }
 

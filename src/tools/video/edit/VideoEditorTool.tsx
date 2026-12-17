@@ -14,6 +14,7 @@ import {
   Settings2,
   SkipBack,
   Trash2,
+  Type,
   Undo2,
   Volume2,
   WandSparkles,
@@ -26,11 +27,21 @@ import { downloadBlob } from '@/lib/download'
 import { takeEditorFiles } from '@/lib/editorInbox'
 import { takePendingFile } from '@/lib/pendingFile'
 import { installMatting, mattingModel, removeMatting } from '@/wasm/matting/client'
-import { PlaybackEngine } from '../../audio/edit/engine'
+import { installWhisper, type TranscribeJob, transcribe } from '@/wasm/whisper/client'
+import { PlaybackEngine, renderMix } from '../../audio/edit/engine'
 import type { Project as AudioProject } from '../../audio/edit/project'
 import type { Source } from '../../audio/edit/sources'
 import { LevelMeter, TimeReadout } from '../../audio/edit/Transport'
+import { type AutoCaptionOptions, AutoCaptionsDialog, type CaptionRun } from './AutoCaptionsDialog'
 import { detectScreenColor } from './background'
+import {
+  type Cue,
+  captionLengths,
+  parseSubtitles,
+  splitSegments,
+  subtitleFileName,
+  toSrt,
+} from './captions'
 import { EffectLibrary } from './EffectLibrary'
 import { ExtractAudioDialog, ExtractFramesDialog, type Placement } from './ExtractDialogs'
 import { effectById, MAX_CLIP_EFFECTS } from './effects'
@@ -39,15 +50,18 @@ import { videoFileName } from './export/h264'
 import type { FilterSettings } from './filters'
 import { Inspector, type InspectorTab } from './Inspector'
 import { MediaBin } from './MediaBin'
+import { type BlendMode, defaultMask } from './mask'
 import { MaskAnalyzer, useMaskVersion } from './matting'
 import { loadMedia, type MediaItem, makeFilmstrip, mediaAccept, releaseMedia } from './media'
 import { Preview } from './Preview'
 import { borderPixels, grabFrame } from './pixels'
 import {
+  addCaptionClips,
   addChannel,
   addClipEffect,
   addEffectClip,
   addMediaClip,
+  addTextClip,
   audioView,
   type Channel,
   type ChannelKind,
@@ -70,6 +84,7 @@ import {
   reorderChannel,
   setChannelTransitions,
   setClipEffects,
+  setTextData,
   setTransition,
   splitClips,
   uid,
@@ -79,6 +94,7 @@ import {
   type VProject,
 } from './project'
 import type { InspectView } from './render/compositor'
+import { textSize } from './render/textRaster'
 import { ExportDialog, ProjectSettingsDialog, RatioIcon } from './SettingsDialogs'
 import {
   defaultSettings,
@@ -89,6 +105,7 @@ import {
   type VideoQuality,
   videoBitrate,
 } from './settings'
+import { type CaptionTrack, type SavedStyle, TextLibrary } from './TextLibrary'
 import {
   type DropItem,
   type DropTarget,
@@ -97,7 +114,36 @@ import {
   Timeline,
   type TimelineHandle,
 } from './Timeline'
+import {
+  DEFAULT_TEXT_DURATION,
+  newTextData,
+  placeOffset,
+  type TextData,
+  type TextPlace,
+  type TextPreset,
+  textPresetById,
+  textPresets,
+} from './text'
 import { defaultTransition, type TransitionDefaults, type TransitionSettings } from './transitions'
+
+const STYLES_KEY = 'webmedia-text-styles'
+
+function loadStyles(): SavedStyle[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(STYLES_KEY) ?? '[]')
+    return Array.isArray(list) ? list : []
+  } catch {
+    return []
+  }
+}
+
+function saveStyles(list: SavedStyle[]) {
+  try {
+    localStorage.setItem(STYLES_KEY, JSON.stringify(list))
+  } catch {
+    // Storage full or private mode: the styles last for this visit.
+  }
+}
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -158,6 +204,7 @@ export default function VideoEditorTool() {
   const [masterVolume, setMasterVolume] = useState(1)
   const [tab, setTab] = useState<InspectorTab>('transform')
   const [filterHover, setFilterHover] = useState<FilterSettings | null>(null)
+  const [blendHover, setBlendHover] = useState<BlendMode | null>(null)
   const [cutId, setCutId] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [dialog, setDialog] = useState<
@@ -165,10 +212,12 @@ export default function VideoEditorTool() {
     | { kind: 'export' }
     | { kind: 'audio'; item: MediaItem }
     | { kind: 'frames'; item: MediaItem }
+    | { kind: 'captions' }
     | null
   >(null)
   const timelineRef = useRef<TimelineHandle>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const captionInput = useRef<HTMLInputElement>(null)
 
   const frame = frameSize(settings.ratio, settings.size)
   const duration = projectDuration(project)
@@ -632,7 +681,7 @@ export default function VideoEditorTool() {
 
   /* Effects. */
 
-  const [sideTab, setSideTab] = useState<'media' | 'effects'>('media')
+  const [sideTab, setSideTab] = useState<'media' | 'text' | 'effects'>('media')
   const [fxHover, setFxHover] = useState<string | null>(null)
 
   /** Puts an effect on one picture clip. */
@@ -711,8 +760,214 @@ export default function VideoEditorTool() {
     [applyClipEffect, commit, flush, now],
   )
 
+  /* Text. */
+
+  const [textView, setTextView] = useState<'styles' | 'captions'>('styles')
+  const [textHover, setTextHover] = useState<{ data: TextData; place: TextPlace } | null>(null)
+  const [animTry, setAnimTry] = useState<{ clipId: string; text: TextData } | null>(null)
+  const [editingText, setEditingText] = useState<string | null>(null)
+  const [savedStyles, setSavedStyles] = useState<SavedStyle[]>(loadStyles)
+  const frameRef = useRef(frame)
+  frameRef.current = frame
+
+  // Typing ends: the edit becomes one undo step.
+  useEffect(() => {
+    if (!editingText) flush()
+  }, [editingText, flush])
+  // A try-out belongs to the clip it was started on.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the clip and tab are triggers
+  useEffect(() => setAnimTry(null), [clip?.id, tab])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the clip and tab are triggers
+  useEffect(() => setBlendHover(null), [clip?.id, tab])
+
+  /**
+   * Adds a text in a style: on `target` (a channel, or a new channel at an
+   * index), or at the playhead on a free text channel, made if needed.
+   * Started from a button or the T key, it opens for typing.
+   */
+  const addText = useCallback(
+    (preset: TextPreset, target: DropTarget | null, type = false) => {
+      flush()
+      let p = historyRef.current.present
+      const at = target?.at ?? now()
+      const data = newTextData(preset)
+      let channelId: string | undefined
+      if (target && target.channelId !== 'new') {
+        channelId = p.tracks.find((t) => t.id === target.channelId && t.kind === 'visual')?.id
+      }
+      if (!channelId && !target) {
+        // A channel holding only text, free at the playhead.
+        channelId = p.tracks.find((t) => {
+          const own = p.clips.filter((c) => c.trackId === t.id)
+          return (
+            t.kind === 'visual' &&
+            own.length > 0 &&
+            own.every((c) => c.kind === 'text' && !c.text?.linked) &&
+            !own.some((c) => at < clipEnd(c) && at + DEFAULT_TEXT_DURATION > c.start)
+          )
+        })?.id
+      }
+      if (!channelId) {
+        const added = addChannel(p, 'visual', 'Text')
+        p = reorderChannel(
+          added.project,
+          added.channel.id,
+          target?.channelId === 'new' && target.index !== undefined ? target.index : 0,
+        )
+        channelId = added.channel.id
+      }
+      const offset = placeOffset(preset.place, frameRef.current, textSize(data, frameRef.current))
+      const next = addTextClip(p, {
+        channelId,
+        data,
+        at,
+        duration: DEFAULT_TEXT_DURATION,
+        ...offset,
+      })
+      commit(next)
+      setTab('text')
+      setTextHover(null)
+      const added = next.selection[0]
+      if (type && added) {
+        // Type into it where it shows: the playhead goes to its start.
+        const c = next.clips.find((x) => x.id === added)
+        if (c && (now() < c.start || now() >= clipEnd(c))) seek(c.start)
+        setEditingText(added)
+      }
+    },
+    [commit, flush, now, seek],
+  )
+
+  /** Lays cues on a new "Captions" channel at the top, in a caption style. */
+  const placeCaptions = useCallback(
+    (cues: Cue[], presetId: string) => {
+      flush()
+      const preset = textPresetById(presetId) ?? textPresets[0]
+      const template: TextData = { ...newTextData(preset, ''), linked: true }
+      const sample = newTextData(preset)
+      const offset = placeOffset(preset.place, frameRef.current, textSize(sample, frameRef.current))
+      const added = addChannel(historyRef.current.present, 'visual', 'Captions')
+      const p = reorderChannel(added.project, added.channel.id, 0)
+      const result = addCaptionClips(p, added.channel.id, cues, template, offset)
+      if (!result.added) return 0
+      commit({ ...result.project, activeTrack: added.channel.id })
+      setSideTab('text')
+      setTextView('captions')
+      return result.added
+    },
+    [commit, flush],
+  )
+
+  async function importSubtitles(files: File[]) {
+    const file = files[0]
+    if (!file) return
+    const cues = parseSubtitles(await file.text())
+    if (!cues.length) {
+      setNotice({
+        text: `No captions found in ${file.name}. Use an SRT or VTT file.`,
+        tone: 'warn',
+      })
+      return
+    }
+    const added = placeCaptions(cues, 'caption-box')
+    setNotice({ text: `${added} caption(s) imported from ${file.name}.`, tone: 'info' })
+  }
+
+  const captionTracks = useMemo<CaptionTrack[]>(
+    () =>
+      project.tracks
+        .map((t) => ({
+          id: t.id,
+          name: t.name,
+          clips: project.clips
+            .filter((c) => c.trackId === t.id && c.kind === 'text' && c.text?.linked)
+            .sort((a, b) => a.start - b.start),
+        }))
+        .filter((t) => t.clips.length > 0),
+    [project.tracks, project.clips],
+  )
+
+  const cuesOf = (channelId: string): Cue[] =>
+    historyRef.current.present.clips
+      .filter((c) => c.trackId === channelId && c.kind === 'text' && c.text)
+      .sort((a, b) => a.start - b.start)
+      .map((c) => ({ start: c.start, end: clipEnd(c), text: c.text?.content ?? '' }))
+
+  function exportSubtitles(channelId: string) {
+    const cues = cuesOf(channelId)
+    if (!cues.length) return
+    downloadBlob(new Blob([toSrt(cues)], { type: 'application/x-subrip' }), subtitleFileName(title))
+  }
+
+  /** Listens to the sound (whole mix or one clip) and writes captions with Whisper. */
+  function runAutoCaptions(options: AutoCaptionOptions, on: CaptionRun) {
+    let stopped = false
+    let job: TranscribeJob | null = null
+    const abortIfStopped = () => {
+      if (stopped) throw new DOMException('Stopped', 'AbortError')
+    }
+    const done = (async () => {
+      on.onStage('audio')
+      const p = historyRef.current.present
+      let view = audioView(p)
+      if (options.source === 'clip' && clip) {
+        view = { ...view, clips: view.clips.filter((c) => c.id === clip.id) }
+      }
+      if (!view.clips.length)
+        throw new Error('There is no sound to listen to. Add a video or audio clip first.')
+      const mix = await renderMix(view, sourcesRef.current, 16_000, 1)
+      abortIfStopped()
+      const mono = new Float32Array(new ArrayBuffer(mix.length * 4))
+      const channels = Array.from({ length: mix.numberOfChannels }, (_, i) => mix.getChannelData(i))
+      for (let i = 0; i < mix.length; i++) {
+        let sum = 0
+        for (const ch of channels) sum += ch[i]
+        mono[i] = sum / channels.length
+      }
+      on.onStage('model')
+      await installWhisper(options.size)
+      abortIfStopped()
+      on.onStage('listening')
+      job = transcribe(mono, {
+        language: options.language,
+        onProgress: on.onProgress,
+        onSegments: on.onSegments,
+      })
+      const result = await job.promise
+      const cues = splitSegments(result.segments, captionLengths[options.length])
+      if (!cues.length)
+        throw new Error('No speech was heard. Check the language, or try the Accurate model.')
+      return placeCaptions(cues, options.preset)
+    })()
+    return {
+      done,
+      stop: () => {
+        stopped = true
+        job?.stop()
+      },
+    }
+  }
+
+  const palette = useMemo(() => {
+    const colors = new Set<string>()
+    for (const c of project.clips) {
+      const s = c.text?.style
+      if (!s) continue
+      colors.add(s.fill.color)
+      if (s.fill.kind === 'gradient') colors.add(s.fill.color2)
+      if (s.stroke.on) colors.add(s.stroke.color)
+      if (s.box.on) colors.add(s.box.color)
+    }
+    return [...colors].slice(0, 8)
+  }, [project.clips])
+
   const onTimelineDrop = useCallback(
     (item: DropItem, target: DropTarget | null) => {
+      if (item.type === 'text') {
+        const preset = textPresetById(item.preset) ?? savedStyles.find((s) => s.id === item.preset)
+        if (preset) addText(preset, target)
+        return
+      }
       if (item.type === 'effect') {
         dropEffect(item.id, target)
         return
@@ -733,7 +988,7 @@ export default function VideoEditorTool() {
       }
       commit(place(p, m, to))
     },
-    [addFiles, now, place, commit, dropEffect],
+    [addFiles, now, place, commit, dropEffect, addText, savedStyles],
   )
 
   /* Extract dialogs. */
@@ -888,7 +1143,7 @@ export default function VideoEditorTool() {
   const [exportError, setExportError] = useState<string | null>(null)
   const exportAbort = useRef<AbortController | null>(null)
 
-  async function runExport(size: SizePreset, quality: VideoQuality) {
+  async function runExport(size: SizePreset, quality: VideoQuality, subtitles = false) {
     flush()
     if (playingRef.current) pause()
     const controller = new AbortController()
@@ -919,6 +1174,8 @@ export default function VideoEditorTool() {
       })
       const name = videoFileName(title)
       downloadBlob(blob, name)
+      // The captions file follows the video, so the browser keeps both downloads.
+      if (subtitles && captionTracks[0]) exportSubtitles(captionTracks[0].id)
       setExportResult({ name, size: blob.size })
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -969,6 +1226,11 @@ export default function VideoEditorTool() {
         delete: () => remove(event.shiftKey),
         backspace: () => remove(event.shiftKey),
         escape: () => select([]),
+        t: () => addText(textPresets[0], null, true),
+        enter: () => {
+          const c = p.clips.find((x) => x.id === p.selection[0])
+          if (c?.kind === 'text') setEditingText(c.id)
+        },
         n: () => setSnap((on) => !on),
         g: () => setShowGuides((on) => !on),
         m: () => active && changeChannel(active.id, { muted: !active.muted }),
@@ -1001,6 +1263,7 @@ export default function VideoEditorTool() {
     remove,
     changeChannel,
     settings.fps,
+    addText,
   ])
 
   /* Render. */
@@ -1038,6 +1301,18 @@ export default function VideoEditorTool() {
         tabIndex={-1}
         onChange={(event) => {
           void addFiles([...(event.target.files ?? [])])
+          event.target.value = ''
+        }}
+      />
+
+      <input
+        ref={captionInput}
+        type="file"
+        accept=".srt,.vtt,text/vtt,application/x-subrip"
+        className="sr-only"
+        tabIndex={-1}
+        onChange={(event) => {
+          void importSubtitles([...(event.target.files ?? [])])
           event.target.value = ''
         }}
       />
@@ -1108,11 +1383,12 @@ export default function VideoEditorTool() {
           <div
             role="tablist"
             aria-label="Library"
-            className="m-3 mb-0 grid grid-cols-2 gap-1 rounded-xl bg-zinc-900/5 p-1 dark:bg-white/5"
+            className="m-3 mb-0 grid grid-cols-3 gap-1 rounded-xl bg-zinc-900/5 p-1 dark:bg-white/5"
           >
             {(
               [
                 ['media', 'Media'],
+                ['text', 'Text'],
                 ['effects', 'Effects'],
               ] as const
             ).map(([id, label]) => (
@@ -1130,6 +1406,7 @@ export default function VideoEditorTool() {
                 )}
               >
                 {id === 'effects' && <WandSparkles className="size-3.5" aria-hidden="true" />}
+                {id === 'text' && <Type className="size-3.5" aria-hidden="true" />}
                 {label}
                 {id === 'media' && media.size > 0 && (
                   <span className="opacity-60">{media.size}</span>
@@ -1146,6 +1423,36 @@ export default function VideoEditorTool() {
               onRemove={removeMedia}
               onExtractAudio={(item) => setDialog({ kind: 'audio', item })}
               onExtractFrames={(item) => setDialog({ kind: 'frames', item })}
+            />
+          ) : sideTab === 'text' ? (
+            <TextLibrary
+              saved={savedStyles}
+              onDeleteSaved={(id) => {
+                const next = savedStyles.filter((s) => s.id !== id)
+                setSavedStyles(next)
+                saveStyles(next)
+              }}
+              onAdd={(preset) => addText(preset, null, true)}
+              onHover={(preset) =>
+                setTextHover(preset ? { data: newTextData(preset), place: preset.place } : null)
+              }
+              tracks={captionTracks}
+              time={position}
+              onImport={() => captionInput.current?.click()}
+              onAuto={() => setDialog({ kind: 'captions' })}
+              onExport={exportSubtitles}
+              onSeekTo={(c) => {
+                seek(c.start)
+                select([c.id], c.trackId)
+              }}
+              onEditCaption={(id, content, live) =>
+                edit((p) => {
+                  const c = p.clips.find((x) => x.id === id)
+                  return c?.text ? setTextData(p, id, { ...c.text, content }) : p
+                }, live)
+              }
+              view={textView}
+              onView={setTextView}
             />
           ) : (
             <EffectLibrary
@@ -1203,6 +1510,20 @@ export default function VideoEditorTool() {
               onPickEnd={stopPicking}
               status={previewStatus}
               effectPreview={fxHover}
+              textPreview={textHover}
+              blendPreview={clip && blendHover ? { clipId: clip.id, blend: blendHover } : null}
+              maskEdit={tab === 'mask'}
+              animTry={animTry}
+              editing={editingText}
+              onEditText={setEditingText}
+              onTextInput={(content) => {
+                const id = editingText
+                if (!id) return
+                liveEdit((p) => {
+                  const c = p.clips.find((x) => x.id === id)
+                  return c?.text ? setTextData(p, id, { ...c.text, content }) : p
+                })
+              }}
             />
           </div>
           {/* Transport. */}
@@ -1301,6 +1622,121 @@ export default function VideoEditorTool() {
                 .reduce((q, c) => setClipEffects(q, c.id, clip.effects), p),
             )
             setNotice({ text: 'Effects applied to every clip on the channel.', tone: 'info' })
+          }}
+          layer={{
+            media: [...media.values()].filter((m) => m.kind !== 'audio'),
+            channelAbove: (() => {
+              if (!clip) return null
+              const i = project.tracks.findIndex((t) => t.id === clip.trackId)
+              const above = project.tracks[i - 1]
+              return above?.kind === 'visual' ? above.name : null
+            })(),
+            onBlendHover: setBlendHover,
+            onLayerToChannel: () => {
+              if (!clip) return
+              edit((p) => ({
+                ...p,
+                clips: p.clips.map((c) =>
+                  c.trackId === clip.trackId && c.kind !== 'audio' && c.kind !== 'effect'
+                    ? {
+                        ...c,
+                        blend: clip.blend,
+                        transform: { ...c.transform, opacity: clip.transform.opacity },
+                      }
+                    : c,
+                ),
+              }))
+              setNotice({
+                text: 'Opacity and blend applied to every clip on the channel.',
+                tone: 'info',
+              })
+            },
+          }}
+          text={{
+            onFillBelow: () => {
+              if (!clip) return
+              const p = historyRef.current.present
+              const i = p.tracks.findIndex((t) => t.id === clip.trackId)
+              const below = p.tracks[i + 1]
+              const targets =
+                below?.kind === 'visual'
+                  ? p.clips.filter(
+                      (c) =>
+                        c.trackId === below.id &&
+                        c.kind !== 'text' &&
+                        c.start < clipEnd(clip) &&
+                        clipEnd(c) > clip.start,
+                    )
+                  : []
+              if (!targets.length) {
+                setNotice({
+                  text: 'Put a video or image on the channel right under this text first.',
+                  tone: 'warn',
+                })
+                return
+              }
+              commit({
+                ...p,
+                clips: p.clips.map((c) =>
+                  targets.some((x) => x.id === c.id)
+                    ? {
+                        ...c,
+                        mask: {
+                          ...(c.mask ?? defaultMask),
+                          kind: 'channel',
+                          channelUse: 'alpha',
+                          invert: false,
+                        },
+                      }
+                    : c,
+                ),
+              })
+              setNotice({
+                text: 'The video now shows through the text. Undo or the Mask tab turns it off.',
+                tone: 'info',
+              })
+            },
+            palette,
+            onChange: (data, live) => clip && edit((p) => setTextData(p, clip.id, data), live),
+            onTry: (data) => setAnimTry(data && clip ? { clipId: clip.id, text: data } : null),
+            onApplyToChannel: () => {
+              const source = clip?.text
+              if (!clip || !source) return
+              edit((p) =>
+                p.clips
+                  .filter((c) => c.trackId === clip.trackId && c.kind === 'text' && c.text)
+                  .reduce(
+                    (q, c) =>
+                      c.text
+                        ? setTextData(q, c.id, {
+                            ...c.text,
+                            style: source.style,
+                            animation: source.animation,
+                          })
+                        : q,
+                    p,
+                  ),
+              )
+              setNotice({ text: 'Style applied to every text on the channel.', tone: 'info' })
+            },
+            onSaveStyle: () => {
+              const source = clip?.text
+              if (!source) return
+              const name = source.content.split('\n')[0].slice(0, 24) || 'My style'
+              const style: SavedStyle = {
+                id: uid('style'),
+                name,
+                group: 'My styles',
+                sample: source.content.slice(0, 60) || 'Your text',
+                style: source.style,
+                animation: source.animation,
+                place: 'center',
+              }
+              const next = [style, ...savedStyles].slice(0, 40)
+              setSavedStyles(next)
+              saveStyles(next)
+              setNotice({ text: `Saved “${name}” under My styles in the Text tab.`, tone: 'info' })
+            },
           }}
           onTransitionAll={(s) => {
             if (!cut) return
@@ -1440,6 +1876,14 @@ export default function VideoEditorTool() {
             setCutId(clipId)
             setTab('transition')
           }}
+          onEditText={(id) => {
+            const c = project.clips.find((x) => x.id === id)
+            if (!c) return
+            select([id], c.trackId)
+            if (now() < c.start || now() >= clipEnd(c)) seek(c.start)
+            setTab('text')
+            setEditingText(id)
+          }}
           onCutDrop={(clipId, id) => {
             const c = project.clips.find((x) => x.id === clipId)
             applyTransition(clipId, {
@@ -1481,8 +1925,25 @@ export default function VideoEditorTool() {
           result={exportResult}
           error={exportError}
           onClose={() => setDialog(null)}
-          onExport={(size, quality) => void runExport(size, quality)}
+          hasCaptions={captionTracks.length > 0}
+          onExport={(size, quality, subtitles) => void runExport(size, quality, subtitles)}
           onStop={() => exportAbort.current?.abort()}
+        />
+      )}
+      {dialog?.kind === 'captions' && (
+        <AutoCaptionsDialog
+          clipName={
+            clip && (clip.kind === 'audio' || (clip.kind === 'video' && !clip.detachAudio))
+              ? clip.name
+              : null
+          }
+          run={runAutoCaptions}
+          onClose={() => setDialog(null)}
+          onDone={(added) => {
+            setDialog(null)
+            setNotice({ text: `${added} caption(s) added on a Captions channel.`, tone: 'info' })
+          }}
+          onImport={() => captionInput.current?.click()}
         />
       )}
       {dialog?.kind === 'audio' && (

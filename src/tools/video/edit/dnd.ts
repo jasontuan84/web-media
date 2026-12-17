@@ -8,12 +8,14 @@ export const MEDIA_TYPE = 'application/x-webmedia-media'
 export const FRAMES_TYPE = 'application/x-webmedia-frames'
 export const TRANSITION_TYPE = 'application/x-webmedia-transition'
 export const EFFECT_TYPE = 'application/x-webmedia-effect'
+export const TEXT_TYPE = 'application/x-webmedia-text'
 
 export type DragPayload =
   | { type: 'media'; mediaId: string; kind: 'video' | 'image' | 'audio' }
   | { type: 'frames'; count: number }
   | { type: 'transition'; id: string }
   | { type: 'effect'; id: string }
+  | { type: 'text'; preset: string }
 
 let current: DragPayload | null = null
 
@@ -24,6 +26,7 @@ export function startDrag(event: React.DragEvent, payload: DragPayload) {
     frames: FRAMES_TYPE,
     transition: TRANSITION_TYPE,
     effect: EFFECT_TYPE,
+    text: TEXT_TYPE,
   }[payload.type]
   event.dataTransfer.setData(type, JSON.stringify(payload))
   event.dataTransfer.effectAllowed = 'copy'
@@ -40,7 +43,8 @@ export function dragged(event: React.DragEvent): DragPayload | 'files' | null {
     types.includes(MEDIA_TYPE) ||
     types.includes(FRAMES_TYPE) ||
     types.includes(TRANSITION_TYPE) ||
-    types.includes(EFFECT_TYPE)
+    types.includes(EFFECT_TYPE) ||
+    types.includes(TEXT_TYPE)
   ) {
     return current
   }

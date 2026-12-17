@@ -10,18 +10,23 @@ import { cn } from '@/lib/cn'
 import { type Rgb, rgbToHex } from './background'
 import { effectUniforms, newEffect } from './effects'
 import type { FilterSettings } from './filters'
+import { cssFont, useFontsVersion } from './fonts'
+import { MaskOverlay } from './MaskOverlay'
+import type { BlendMode } from './mask'
 import type { MediaItem } from './media'
 import { sampleColor } from './pixels'
-import { updateClip, type VClip, type VProject } from './project'
+import { textClip, updateClip, type VClip, type VProject } from './project'
 import {
   Compositor,
   type InspectView,
   type MaskSample,
   type PictureSource,
 } from './render/compositor'
+import { TextPictures, textLayout, textSize } from './render/textRaster'
 import { VideoPool } from './render/videoPool'
-import { type Layer, layerClips, layersAt } from './scene'
+import { type ClipLayer, type Layer, layerClips, layersAt, pictureClips } from './scene'
 import type { ProjectSettings } from './settings'
+import { placeOffset, type TextData, type TextPlace, textFrame } from './text'
 import {
   boxOf,
   clampScale,
@@ -65,10 +70,25 @@ interface Props {
   status: string | null
   /** An effect from the library tried on the whole frame while it is hovered. */
   effectPreview: string | null
+  /** A text style from the library tried over the frame while it is hovered. */
+  textPreview: { data: TextData; place: TextPlace } | null
+  /** A text clip whose animation loops while its Animate tile is hovered. */
+  animTry: { clipId: string; text: TextData } | null
+  /** The text clip being typed into on the preview. */
+  editing: string | null
+  onEditText: (clipId: string | null) => void
+  onTextInput: (content: string) => void
+  /** A blend mode tried on a clip while it is hovered. */
+  blendPreview: { clipId: string; blend: BlendMode } | null
+  /** The Mask tab is open: the selected clip's shape mask gets its own handles. */
+  maskEdit: boolean
 }
 
 /** Length of the looping try-out of a hovered effect, in seconds. */
 const TRY_LENGTH = 4
+/** Length of the looping try-out of a hovered text style or animation. */
+const TEXT_TRY = 2.6
+const TRY_ID = '__text_try'
 
 /** Loupe: this many source pixels across, drawn this big. */
 const LOUPE_PIXELS = 11
@@ -124,7 +144,15 @@ export function Preview({
   onPickEnd,
   status,
   effectPreview,
+  textPreview,
+  animTry,
+  editing,
+  onEditText,
+  onTextInput,
+  blendPreview,
+  maskEdit,
 }: Props) {
+  const fontsVersion = useFontsVersion()
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const compositor = useRef<Compositor | null>(null)
@@ -147,6 +175,10 @@ export function Preview({
     inspect,
     checker,
     effectPreview,
+    textPreview,
+    animTry,
+    editing,
+    blendPreview,
   })
   live.current = {
     project,
@@ -161,6 +193,10 @@ export function Preview({
     inspect,
     checker,
     effectPreview,
+    textPreview,
+    animTry,
+    editing,
+    blendPreview,
   }
   /** The picture each clip on screen shows now, for the eyedropper. */
   const pictures = useRef(new Map<string, PictureSource>())
@@ -195,6 +231,7 @@ export function Preview({
     const videos = new VideoPool()
     pool.current = videos
     videos.onDrop = (el) => compositor.current?.forget(el)
+    const texts = new TextPictures()
     let queued = 0
     const render = () => {
       const c = compositor.current
@@ -202,7 +239,15 @@ export function Preview({
       const s = live.current
       const t = s.playing ? s.getTime() : s.time
       const durationOf = (id: string) => s.media.get(id)?.duration
-      let layers = layersAt(s.project, t, durationOf)
+      const shown = s.blendPreview
+        ? {
+            ...s.project,
+            clips: s.project.clips.map((c) =>
+              c.id === s.blendPreview?.clipId ? { ...c, blend: s.blendPreview.blend } : c,
+            ),
+          }
+        : s.project
+      let layers = layersAt(shown, t, durationOf)
       const override = s.filterOverride
       if (override) layers = layers.map((l) => withFilter(l, override.clipId, override.filter))
       if (s.effectPreview) {
@@ -210,9 +255,34 @@ export function Preview({
         const u = effectUniforms(newEffect(s.effectPreview), local, TRY_LENGTH)
         if (u) layers = [...layers, { kind: 'effect', effect: u }]
       }
+      const loop = ((performance.now() / 1000) % (TEXT_TRY + 0.6)) + 0.05
+      // The text being typed shows whole and still; a hovered animation loops on its clip.
+      layers = layers.map((l) => {
+        if (l.kind !== 'clip' || l.clip.kind !== 'text' || !l.clip.text) return l
+        if (l.clip.id === s.editing) return { ...l, text: undefined }
+        if (s.animTry?.clipId === l.clip.id) {
+          const clip = { ...l.clip, text: s.animTry.text }
+          const length = Math.min(l.clip.duration, TEXT_TRY)
+          return { ...l, clip, text: textFrame(s.animTry.text, Math.min(loop, length), length) }
+        }
+        return l
+      })
+      if (s.textPreview) {
+        const { data, place } = s.textPreview
+        const at = placeOffset(place, s.frame, textSize(data, s.frame))
+        const base = textClip('', data, 0, TEXT_TRY)
+        const clip = { ...base, id: TRY_ID, transform: { ...base.transform, ...at } }
+        const layer: ClipLayer = {
+          clip,
+          sourceTime: 0,
+          effects: [],
+          text: textFrame(data, Math.min(loop, TEXT_TRY), TEXT_TRY),
+        }
+        layers = [...layers, { kind: 'clip', ...layer }]
+      }
       const active = new Set<string>()
       const elements = new Map<string, HTMLVideoElement>()
-      for (const { clip, sourceTime } of layerClips(layers)) {
+      for (const { clip, sourceTime } of pictureClips(layers)) {
         const item = s.media.get(clip.sourceId)
         if (clip.kind !== 'video' || !item) continue
         const el = videos.get(clip.id, item.url)
@@ -233,8 +303,10 @@ export function Preview({
         }
       }
       videos.settle(active)
+      texts.keep(new Set(pictureClips(layers).map((l) => l.clip.id)), (canvas) => c.forget(canvas))
+      const density = c.canvas.width / s.frame.width
       pictures.current.clear()
-      for (const { clip } of layerClips(layers)) {
+      for (const { clip } of pictureClips(layers)) {
         const item = s.media.get(clip.sourceId)
         const picture = clip.kind === 'image' ? item?.bitmap : elements.get(clip.id)
         if (picture) pictures.current.set(clip.id, picture)
@@ -243,12 +315,17 @@ export function Preview({
         frame: s.frame,
         layers,
         background: s.settings.background,
-        pictureOf: (clip: VClip) => {
+        pictureOf: (clip: VClip, layer) => {
+          if (clip.kind === 'text' && clip.text) {
+            const k = clip.transform.scale * density
+            return texts.picture(clip.id, clip.text, s.frame, k, layer.text)
+          }
           const item = s.media.get(clip.sourceId)
           if (!item) return null
           return clip.kind === 'image' ? item.bitmap : (elements.get(clip.id) ?? null)
         },
         sizeOf: (clip: VClip) => {
+          if (clip.kind === 'text' && clip.text) return textSize(clip.text, s.frame)
           const item = s.media.get(clip.sourceId)
           return item?.width ? { width: item.width, height: item.height } : undefined
         },
@@ -287,6 +364,7 @@ export function Preview({
       canvas.removeEventListener('webglcontextrestored', onRestored)
       cancelAnimationFrame(queued)
       videos.dispose()
+      texts.clear()
       compositor.current?.dispose()
       compositor.current = null
       pool.current = null
@@ -301,9 +379,10 @@ export function Preview({
     draw.current()
   }, [display, frame])
 
-  // While playing or trying an effect, draw every animation frame; otherwise whenever something changes.
+  // While playing or trying an effect or text, draw every animation frame; otherwise whenever something changes.
+  const trying = !!effectPreview || !!textPreview || !!animTry
   useEffect(() => {
-    if (!playing && !effectPreview) {
+    if (!playing && !trying) {
       pool.current?.pauseAll()
       draw.current()
       return
@@ -313,31 +392,56 @@ export function Preview({
       frameId = requestAnimationFrame(tick)
     })
     return () => cancelAnimationFrame(frameId)
-  }, [playing, effectPreview])
+  }, [playing, trying])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: redraw when what is shown changes
   useEffect(() => {
     if (!playing) draw.current()
-  }, [project, media, settings, time, filterOverride, playing, maskVersion, inspect, checker])
+  }, [
+    project,
+    media,
+    settings,
+    time,
+    filterOverride,
+    playing,
+    maskVersion,
+    inspect,
+    checker,
+    editing,
+    fontsVersion,
+    blendPreview,
+  ])
 
   /* Transform box. */
 
   const scale = display.width / frame.width
+  // fontsVersion: a font that finishes loading changes the text's size.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: fontsVersion is a trigger
   const selected = useMemo(() => {
     if (project.selection.length !== 1) return null
     const clip = project.clips.find((c) => c.id === project.selection[0])
     const channel = clip && project.tracks.find((t) => t.id === clip.trackId)
-    if (!clip || clip.kind === 'audio' || !channel?.visible) return null
+    if (!clip || clip.kind === 'audio' || clip.kind === 'effect' || !channel?.visible) return null
+    if (clip.kind === 'text' && clip.text) {
+      return { clip, size: textSize(clip.text, frame), natural: true }
+    }
     const item = media.get(clip.sourceId)
     if (!item?.width) return null
-    return { clip, size: { width: item.width, height: item.height } }
-  }, [project, media])
+    return { clip, size: { width: item.width, height: item.height }, natural: false }
+  }, [project, media, frame, fontsVersion])
   const onScreen =
     selected &&
     !playing &&
     time >= selected.clip.start &&
     time < selected.clip.start + selected.clip.duration
-  const box = selected ? boxOf(selected.clip.transform, selected.size, frame) : null
+  const box = selected
+    ? boxOf(selected.clip.transform, selected.size, frame, selected.natural)
+    : null
+  const [dragging, setDragging] = useState(false)
+  /** The project before a mask drag, for its single undo step. */
+  const maskBase = useRef<VProject | null>(null)
+  const editingClip =
+    editing && selected?.clip.id === editing && selected.clip.kind === 'text' ? selected.clip : null
 
   const framePoint = (e: { clientX: number; clientY: number }) => {
     const rect = wrapRef.current?.querySelector('[data-stage]')?.getBoundingClientRect()
@@ -352,9 +456,10 @@ export function Preview({
     const base = project
     const start = framePoint(event)
     const t0 = selected.clip.transform
-    const b0 = boxOf(t0, selected.size, frame)
+    const b0 = boxOf(t0, selected.size, frame, selected.natural)
     const d0 = Math.hypot(start.x - b0.cx, start.y - b0.cy) || 1
     let last = base
+    if (kind === 'move') setDragging(true)
     capture(
       event,
       (e) => {
@@ -366,7 +471,11 @@ export function Preview({
             setGuides([])
             next = moved
           } else {
-            const s = snapMove(boxOf(moved, selected.size, frame), frame, SNAP_PX / scale)
+            const s = snapMove(
+              boxOf(moved, selected.size, frame, selected.natural),
+              frame,
+              SNAP_PX / scale,
+            )
             setGuides(s.guides)
             next = { ...moved, x: moved.x + s.dx, y: moved.y + s.dy }
           }
@@ -382,6 +491,7 @@ export function Preview({
       },
       () => {
         setGuides([])
+        setDragging(false)
         if (last !== base) onCommit(last, base)
       },
     )
@@ -395,6 +505,10 @@ export function Preview({
     const hits = layerClips(layers)
       .reverse()
       .filter(({ clip }) => {
+        if (clip.kind === 'text' && clip.text) {
+          const size = textSize(clip.text, frame)
+          return hitBox(boxOf(clip.transform, size, frame, true), at.x, at.y)
+        }
         const item = media.get(clip.sourceId)
         return item?.width && hitBox(boxOf(clip.transform, item, frame), at.x, at.y)
       })
@@ -526,44 +640,110 @@ export function Preview({
             style={g.axis === 'x' ? { left: g.at * scale } : { top: g.at * scale }}
           />
         ))}
-        {onScreen && box && (
-          <div
-            className="absolute cursor-move touch-none"
-            style={{
-              left: (box.cx - box.width / 2) * scale,
-              top: (box.cy - box.height / 2) * scale,
-              width: box.width * scale,
-              height: box.height * scale,
-              transform: `rotate(${box.angle}rad)`,
-            }}
-            onPointerDown={(e) => gesture(e, 'move')}
-          >
-            <span className="pointer-events-none absolute -inset-px border-[1.5px] border-purple-400" />
-            {(
-              [
-                '-left-1.5 -top-1.5 cursor-nwse-resize',
-                '-right-1.5 -top-1.5 cursor-nesw-resize',
-                '-right-1.5 -bottom-1.5 cursor-nwse-resize',
-                '-left-1.5 -bottom-1.5 cursor-nesw-resize',
-              ] as const
-            ).map((pos) => (
-              <span
-                key={pos}
-                className={cn(
-                  'absolute size-3 rounded-sm border-[1.5px] border-purple-600 bg-white',
-                  pos,
-                )}
-                onPointerDown={(e) => gesture(e, 'scale')}
-              />
-            ))}
-            <span className="pointer-events-none absolute -top-6 left-1/2 h-5 w-px bg-purple-400" />
-            <span
-              title="Rotate (Shift snaps to 15°)"
-              className="absolute -top-8 left-1/2 size-3.5 -translate-x-1/2 cursor-grab rounded-full border-[1.5px] border-purple-600 bg-white"
-              onPointerDown={(e) => gesture(e, 'rotate')}
-            />
+        {dragging && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+            {/* Title safe: 5% in from every edge. */}
+            <span className="absolute inset-[5%] rounded-sm border border-dashed border-sky-300/70">
+              <span className="absolute top-1 left-1 text-[9px] text-sky-200">Title safe</span>
+            </span>
+            {settings.ratio === '9:16' && (
+              <>
+                <span className="absolute inset-x-0 bottom-0 h-[20%] bg-amber-400/15">
+                  <span className="absolute top-1 left-1 text-[9px] text-amber-200">
+                    Covered by app captions
+                  </span>
+                </span>
+                <span className="absolute top-[30%] right-0 bottom-[20%] w-[14%] bg-amber-400/15" />
+              </>
+            )}
           </div>
         )}
+        {onScreen && box && editingClip?.text && (
+          <TextEditor
+            clip={editingClip}
+            data={editingClip.text}
+            box={box}
+            scale={scale}
+            frame={frame}
+            onInput={onTextInput}
+            onDone={() => onEditText(null)}
+          />
+        )}
+        {onScreen && box && maskEdit && selected?.clip.mask?.kind === 'shape' && (
+          <MaskOverlay
+            box={box}
+            scale={scale}
+            shape={selected.clip.mask.shape}
+            invert={selected.clip.mask.invert}
+            framePoint={framePoint}
+            onChange={(shape, done) => {
+              const clip = selected.clip
+              const mask = clip.mask
+              if (!mask) return
+              maskBase.current ??= project
+              const next = updateClip(maskBase.current, clip.id, { mask: { ...mask, shape } })
+              if (done) {
+                const base = maskBase.current
+                maskBase.current = null
+                onCommit(next, base)
+              } else onPreview(next)
+            }}
+            onInvert={() => {
+              const mask = selected.clip.mask
+              if (!mask) return
+              onCommit(
+                updateClip(project, selected.clip.id, { mask: { ...mask, invert: !mask.invert } }),
+                project,
+              )
+            }}
+          />
+        )}
+        {onScreen &&
+          box &&
+          !editingClip &&
+          !(maskEdit && selected?.clip.mask?.kind === 'shape') && (
+            // biome-ignore lint/a11y/noStaticElementInteractions: double click types into a text; Enter does the same from the keyboard
+            <div
+              className="absolute cursor-move touch-none"
+              style={{
+                left: (box.cx - box.width / 2) * scale,
+                top: (box.cy - box.height / 2) * scale,
+                width: box.width * scale,
+                height: box.height * scale,
+                transform: `rotate(${box.angle}rad)`,
+              }}
+              onPointerDown={(e) => gesture(e, 'move')}
+              onDoubleClick={() => {
+                if (selected?.clip.kind === 'text') onEditText(selected.clip.id)
+              }}
+              title={selected?.clip.kind === 'text' ? 'Double click to edit the text' : undefined}
+            >
+              <span className="pointer-events-none absolute -inset-px border-[1.5px] border-purple-400" />
+              {(
+                [
+                  '-left-1.5 -top-1.5 cursor-nwse-resize',
+                  '-right-1.5 -top-1.5 cursor-nesw-resize',
+                  '-right-1.5 -bottom-1.5 cursor-nwse-resize',
+                  '-left-1.5 -bottom-1.5 cursor-nesw-resize',
+                ] as const
+              ).map((pos) => (
+                <span
+                  key={pos}
+                  className={cn(
+                    'absolute size-3 rounded-sm border-[1.5px] border-purple-600 bg-white',
+                    pos,
+                  )}
+                  onPointerDown={(e) => gesture(e, 'scale')}
+                />
+              ))}
+              <span className="pointer-events-none absolute -top-6 left-1/2 h-5 w-px bg-purple-400" />
+              <span
+                title="Rotate (Shift snaps to 15°)"
+                className="absolute -top-8 left-1/2 size-3.5 -translate-x-1/2 cursor-grab rounded-full border-[1.5px] border-purple-600 bg-white"
+                onPointerDown={(e) => gesture(e, 'rotate')}
+              />
+            </div>
+          )}
         {picking && (
           <div
             role="application"
@@ -627,4 +807,80 @@ function withFilter(layer: Layer, clipId: string, filter: FilterSettings): Layer
   return layer.kind === 'clip'
     ? swap(layer)
     : { ...layer, from: swap(layer.from), to: swap(layer.to) }
+}
+
+/**
+ * Typing on the preview: a textarea laid exactly over the text, its own
+ * letters transparent, so the caret and selection sit on the drawn text
+ * while the canvas shows the real look as it changes.
+ */
+function TextEditor({
+  clip,
+  data,
+  box,
+  scale,
+  frame,
+  onInput,
+  onDone,
+}: {
+  clip: VClip
+  data: TextData
+  box: { cx: number; cy: number; width: number; height: number; angle: number }
+  scale: number
+  frame: Size
+  onInput: (content: string) => void
+  onDone: () => void
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  const layout = textLayout(data, frame)
+  const k = clip.transform.scale * scale
+  const s = data.style
+  // biome-ignore lint/correctness/useExhaustiveDependencies: select everything once, when editing starts
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.focus()
+    el.select()
+  }, [clip.id])
+  return (
+    <textarea
+      ref={ref}
+      aria-label="Text"
+      value={data.content}
+      spellCheck={false}
+      onChange={(e) => onInput(e.target.value)}
+      onBlur={onDone}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
+          e.preventDefault()
+          onDone()
+        }
+      }}
+      className="absolute resize-none overflow-hidden rounded-sm bg-transparent outline-2 outline-offset-0 outline-fuchsia-400 outline-dashed selection:bg-fuchsia-500/40"
+      style={{
+        left: (box.cx - box.width / 2) * scale,
+        top: (box.cy - box.height / 2) * scale,
+        width: box.width * scale,
+        height: box.height * scale,
+        transform: `rotate(${box.angle}rad)`,
+        padding: (layout.margin + layout.pad) * k,
+        font: cssFont(s.font, s.weight, s.italic, layout.fontPx * k),
+        lineHeight: `${layout.lineHeight * k}px`,
+        letterSpacing: `${layout.letterSpacing * k}px`,
+        textAlign: s.align,
+        textTransform:
+          s.textCase === 'upper'
+            ? 'uppercase'
+            : s.textCase === 'lower'
+              ? 'lowercase'
+              : s.textCase === 'title'
+                ? 'capitalize'
+                : 'none',
+        whiteSpace: s.width ? 'pre-wrap' : 'pre',
+        color: 'transparent',
+        caretColor: '#f0abfc',
+      }}
+    />
+  )
 }

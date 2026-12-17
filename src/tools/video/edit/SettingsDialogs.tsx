@@ -211,6 +211,7 @@ export function ExportDialog({
   onClose,
   onExport,
   onStop,
+  hasCaptions = false,
 }: {
   settings: ProjectSettings
   duration: number
@@ -220,10 +221,13 @@ export function ExportDialog({
   result: { name: string; size: number } | null
   error: string | null
   onClose: () => void
-  onExport: (size: SizePreset, quality: VideoQuality) => void
+  onExport: (size: SizePreset, quality: VideoQuality, subtitles: boolean) => void
   onStop: () => void
+  /** Captions in the project: offer an .srt next to the video. */
+  hasCaptions?: boolean
 }) {
   const [size, setSize] = useState<SizePreset>(settings.size)
+  const [subtitles, setSubtitles] = useState(true)
   const [quality, setQuality] = useState<VideoQuality>('high')
   const bps = videoBitrate({ ...settings, size }, quality)
   const frame = frameSize(settings.ratio, size)
@@ -260,7 +264,7 @@ export function ExportDialog({
             <Button
               variant="primary"
               disabled={duration <= 0}
-              onClick={() => onExport(size, quality)}
+              onClick={() => onExport(size, quality, hasCaptions && subtitles)}
             >
               <Download className="size-4" aria-hidden="true" />
               Export {sizePresets.find((p) => p.value === size)?.tag}
@@ -309,6 +313,21 @@ export function ExportDialog({
             hint: `${(videoBitrate({ ...settings, size }, q) / 1e6).toFixed(1)} Mbps`,
           }))}
         />
+        {hasCaptions && (
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={subtitles}
+              disabled={!!running}
+              onChange={(e) => setSubtitles(e.target.checked)}
+              className="size-4 accent-purple-500"
+            />
+            Also save subtitles (.srt)
+            <span className="text-zinc-500 dark:text-zinc-400">
+              for YouTube and players that turn captions on and off
+            </span>
+          </label>
+        )}
         <p className="rounded-xl bg-zinc-900/5 px-4 py-3 text-sm dark:bg-white/5">
           {frame.width}×{frame.height} · {settings.fps} fps · {settings.audio.bitrate} kbps audio ·{' '}
           <b>about {formatBytes(estimate)}</b>

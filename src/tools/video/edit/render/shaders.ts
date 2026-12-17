@@ -9,10 +9,13 @@ in vec2 a_pos;
 uniform mat3 u_matrix;
 uniform vec2 u_flip;
 out vec2 v_uv;
+out vec2 v_box;
 void main() {
   vec3 p = u_matrix * vec3(a_pos, 1.0);
   gl_Position = vec4(p.xy, 0.0, 1.0);
   v_uv = a_pos * u_flip + 0.5;
+  // The clip's box, unflipped: masks stay put when the picture flips. y = 0 is the top.
+  v_box = a_pos + 0.5;
 }`
 
 /**
@@ -23,8 +26,25 @@ void main() {
 export const clipFragment = `#version 300 es
 precision highp float;
 in vec2 v_uv;
+in vec2 v_box;
 uniform sampler2D u_tex;
 uniform float u_opacity;
+// Clip mask: 0 none, 1 shape, 2 media. See mask.ts.
+uniform int u_clipMask;
+uniform bool u_maskInvert;
+uniform vec2 u_boxSize;
+uniform int u_shape;
+uniform vec2 u_shapeCenter;
+uniform vec2 u_shapeSize;
+uniform float u_shapeAngle;
+uniform float u_shapeFeather;
+uniform float u_shapeRound;
+uniform float u_shapeExpand;
+uniform float u_shapePoints;
+uniform sampler2D u_matte;
+uniform int u_matteUse;
+uniform vec2 u_matteScale;
+uniform float u_matteContrast;
 uniform int u_removal;
 uniform int u_view;
 uniform vec3 u_keyColor;
@@ -57,6 +77,82 @@ vec3 hueRotate(vec3 c, float a) {
   const vec3 k = vec3(0.57735);
   float ca = cos(a);
   return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca);
+}
+
+float sdRoundBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+float sdPolygon(vec2 p, float r, float n) {
+  float an = 3.14159265 / n;
+  float a = atan(p.x, -p.y);
+  float bn = mod(a + an, 2.0 * an) - an;
+  return length(p) * cos(bn) - r * cos(an);
+}
+
+float sdStar(vec2 p, float r, float n) {
+  // Five-point look for any n: inner radius 0.45 r.
+  float an = 3.14159265 / n;
+  float a = atan(p.x, -p.y);
+  float bn = mod(a, 2.0 * an) - an;
+  vec2 q = length(p) * vec2(cos(bn), abs(sin(bn)));
+  vec2 tip = vec2(r, 0.0);
+  vec2 inner = 0.45 * r * vec2(cos(an), sin(an));
+  vec2 e = inner - tip;
+  vec2 w = q - tip;
+  float h = clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+  float d = length(w - e * h);
+  return (e.x * w.y - e.y * w.x) > 0.0 ? -d : d;
+}
+
+float sdHeart(vec2 p) {
+  // Unit heart, point at y = -0.5, top at y = 0.5 (y up).
+  p.y += 0.5;
+  p.x = abs(p.x);
+  if (p.y + p.x > 1.0) return sqrt(dot(p - vec2(0.25, 0.75), p - vec2(0.25, 0.75))) - sqrt(2.0) / 4.0;
+  vec2 a = p - vec2(0.0, 1.0);
+  vec2 b = p - 0.5 * max(p.x + p.y, 0.0);
+  return sqrt(min(dot(a, a), dot(b, b))) * sign(p.x - p.y);
+}
+
+/** How much of the clip shows at this point of its box, 0..1. */
+float clipMask() {
+  if (u_clipMask == 0) return 1.0;
+  float m = 1.0;
+  if (u_clipMask == 1) {
+    // Pixels from the shape's center, turned with it; y down.
+    vec2 p = (v_box - 0.5 - u_shapeCenter) * u_boxSize;
+    float ca = cos(u_shapeAngle), sa = sin(u_shapeAngle);
+    p = vec2(ca * p.x + sa * p.y, -sa * p.x + ca * p.y);
+    vec2 h = max(u_shapeSize * u_boxSize * 0.5, vec2(0.5));
+    float r = min(h.x, h.y);
+    float d;
+    if (u_shape == 0) d = sdRoundBox(p, h, 0.0);
+    else if (u_shape == 1) d = sdRoundBox(p, h, u_shapeRound * r);
+    else if (u_shape == 2) d = (length(p / h) - 1.0) * r;
+    else if (u_shape == 3) { d = p.y; r = max(u_boxSize.x, u_boxSize.y) * 0.25; }
+    else if (u_shape == 4) { d = abs(p.y) - h.y; r = max(h.y, 0.5); }
+    else {
+      // Round shapes drawn square, then stretched to the box's ratio.
+      vec2 q = p * r / h;
+      if (u_shape == 5) d = sdHeart(vec2(q.x, -q.y) / (2.0 * r)) * 2.0 * r;
+      else if (u_shape == 6) d = sdStar(q, r, u_shapePoints);
+      else d = sdPolygon(q, r, u_shapePoints);
+    }
+    d -= u_shapeExpand * r;
+    float f = max(1.0, u_shapeFeather * r);
+    m = 1.0 - smoothstep(-f * 0.5, f * 0.5, d);
+  } else if (u_clipMask == 2) {
+    vec2 uv = 0.5 + (v_box - 0.5) * u_matteScale;
+    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) m = 0.0;
+    else {
+      vec4 t = texture(u_matte, uv);
+      m = u_matteUse == 1 ? t.a : dot(t.rgb, LUMA) * t.a;
+      m = clamp((m - 0.5) * (1.0 + u_matteContrast * 6.0) + 0.5, 0.0, 1.0);
+    }
+  }
+  return u_maskInvert ? 1.0 - m : m;
 }
 
 vec2 chromaOf(vec3 c) {
@@ -110,7 +206,7 @@ void main() {
     c *= mix(1.0, v, u_vignette);
     c = clamp(c, 0.0, 1.0);
   }
-  float a = tex.a * u_opacity;
+  float a = tex.a * u_opacity * clipMask();
   outColor = vec4(c * a, a);
 }`
 
@@ -273,6 +369,98 @@ void main() {
   vec2 cell = floor(gl_FragCoord.xy / 12.0);
   float on = mod(cell.x + cell.y, 2.0);
   outColor = vec4(vec3(mix(0.24, 0.32, on)), 1.0);
+}`
+
+/**
+ * Puts one layer (u_src, premultiplied) on the frame so far (u_backdrop)
+ * with a blend mode (codes in mask.ts), through an optional stencil
+ * (u_stencil: the channel above, by alpha or luma). Writes the new frame.
+ */
+export const blendFragment = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_src;
+uniform sampler2D u_backdrop;
+uniform sampler2D u_stencil;
+uniform int u_mode;
+// 0 none, 1 alpha, 2 luma
+uniform int u_stencilUse;
+uniform bool u_stencilInvert;
+out vec4 outColor;
+
+const vec3 LUMA = vec3(0.3, 0.59, 0.11);
+
+float lum(vec3 c) { return dot(c, LUMA); }
+vec3 clipColor(vec3 c) {
+  float l = lum(c);
+  float n = min(min(c.r, c.g), c.b);
+  float x = max(max(c.r, c.g), c.b);
+  if (n < 0.0) c = l + (c - l) * l / max(l - n, 1e-5);
+  if (x > 1.0) c = l + (c - l) * (1.0 - l) / max(x - l, 1e-5);
+  return c;
+}
+vec3 setLum(vec3 c, float l) { return clipColor(c + (l - lum(c))); }
+float sat(vec3 c) { return max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b); }
+vec3 setSat(vec3 c, float s) {
+  float mn = min(min(c.r, c.g), c.b);
+  float mx = max(max(c.r, c.g), c.b);
+  return mx > mn ? (c - mn) * s / (mx - mn) : vec3(0.0);
+}
+float softLight(float b, float s) {
+  if (s <= 0.5) return b - (1.0 - 2.0 * s) * b * (1.0 - b);
+  float d = b <= 0.25 ? ((16.0 * b - 12.0) * b + 4.0) * b : sqrt(b);
+  return b + (2.0 * s - 1.0) * (d - b);
+}
+vec3 softLight3(vec3 b, vec3 s) { return vec3(softLight(b.r, s.r), softLight(b.g, s.g), softLight(b.b, s.b)); }
+vec3 hardLight(vec3 b, vec3 s) {
+  return mix(b * 2.0 * s, 1.0 - (1.0 - b) * (1.0 - (2.0 * s - 1.0)), step(0.5, s));
+}
+vec3 dodge(vec3 b, vec3 s) {
+  return mix(min(vec3(1.0), b / max(1.0 - s, 1e-5)), vec3(1.0), step(1.0, s)) * step(1e-5, b);
+}
+vec3 burn(vec3 b, vec3 s) {
+  vec3 r = 1.0 - min(vec3(1.0), (1.0 - b) / max(s, 1e-5));
+  return mix(mix(r, vec3(0.0), step(s, vec3(0.0))), vec3(1.0), step(1.0, b));
+}
+
+vec3 blend(vec3 b, vec3 s) {
+  if (u_mode == 1) return min(b, s);
+  if (u_mode == 2) return b * s;
+  if (u_mode == 3) return burn(b, s);
+  if (u_mode == 4) return max(b, s);
+  if (u_mode == 5) return b + s - b * s;
+  if (u_mode == 6) return min(b + s, vec3(1.0));
+  if (u_mode == 7) return dodge(b, s);
+  if (u_mode == 8) return hardLight(s, b);
+  if (u_mode == 9) return softLight3(b, s);
+  if (u_mode == 10) return hardLight(b, s);
+  if (u_mode == 11) return abs(b - s);
+  if (u_mode == 12) return b + s - 2.0 * b * s;
+  if (u_mode == 13) return setLum(setSat(s, sat(b)), lum(b));
+  if (u_mode == 14) return setLum(setSat(b, sat(s)), lum(b));
+  if (u_mode == 15) return setLum(s, lum(b));
+  if (u_mode == 16) return setLum(b, lum(s));
+  return s;
+}
+
+void main() {
+  vec4 src = texture(u_src, v_uv);
+  vec4 dst = texture(u_backdrop, v_uv);
+  if (u_stencilUse != 0) {
+    vec4 st = texture(u_stencil, v_uv);
+    // Premultiplied: luma of the color already carries the alpha.
+    float m = u_stencilUse == 1 ? st.a : clamp(dot(st.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+    if (u_stencilInvert) m = 1.0 - m;
+    src *= m;
+  }
+  float as = src.a;
+  float ab = dst.a;
+  vec3 cs = as > 0.0 ? src.rgb / as : vec3(0.0);
+  vec3 cb = ab > 0.0 ? dst.rgb / ab : vec3(0.0);
+  vec3 mixed = clamp(blend(cb, cs), 0.0, 1.0);
+  // W3C compositing: the blended color where both are, each alone elsewhere.
+  vec3 rgb = src.rgb * (1.0 - ab) + dst.rgb * (1.0 - as) + as * ab * mixed;
+  outColor = vec4(rgb, as + ab * (1.0 - as));
 }`
 
 /** Draws a framebuffer as it is (premultiplied), for compositing effect results. */

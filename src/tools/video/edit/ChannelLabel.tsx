@@ -6,7 +6,9 @@ import {
   GripVertical,
   Image as ImageIcon,
   Music,
+  SquareDashed,
   Trash2,
+  Type,
   Video,
   Volume2,
   VolumeX,
@@ -29,6 +31,8 @@ interface Props {
   onRemove: () => void
   /** Starts a drag of the grip to reorder. */
   onGrip: (event: PointerEvent<HTMLElement>) => void
+  /** Used as a stencil by the channel below: hidden, shown only through it. */
+  matte?: boolean
 }
 
 /**
@@ -46,6 +50,7 @@ export function ChannelLabel({
   onMove,
   onRemove,
   onGrip,
+  matte = false,
 }: Props) {
   const [palette, setPalette] = useState(false)
   const [renaming, setRenaming] = useState(false)
@@ -57,7 +62,9 @@ export function ChannelLabel({
         ? WandSparkles
         : label === 'Image'
           ? ImageIcon
-          : Video
+          : label === 'Text'
+            ? Type
+            : Video
   const state = [label, !channel.visible && 'hidden', channel.muted && 'muted']
     .filter(Boolean)
     .join(' · ')
@@ -159,9 +166,18 @@ export function ChannelLabel({
             {channel.name}
           </button>
         )}
-        <span className="flex items-center gap-1 truncate text-[10px] text-zinc-500 dark:text-zinc-400">
+        <span className="flex min-w-0 items-center gap-1 text-[10px] text-zinc-500 dark:text-zinc-400">
           <KindIcon className="size-3 shrink-0" aria-hidden="true" />
-          {state}
+          <span className="truncate">{state}</span>
+          {matte && (
+            <span
+              title="Stencil for the channel below: not drawn itself, the clip below shows through it"
+              className="ml-0.5 flex shrink-0 items-center gap-0.5 rounded bg-fuchsia-500/20 px-1 font-semibold text-fuchsia-700 dark:text-fuchsia-300"
+            >
+              <SquareDashed className="size-2.5" aria-hidden="true" />
+              Matte
+            </span>
+          )}
         </span>
       </div>
       <div className="flex flex-col">
