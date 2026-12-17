@@ -29,6 +29,13 @@ Mark items `[x]` when done and record them in [CHANGELOG.md](CHANGELOG.md).
 - [x] Video Editor: 31 effects as effect channels (adjustment layers) and per-clip effects (up to 3 per clip)
 - [ ] Video Editor effects: confirm a full export with effects in a desktop browser (the headless H.264 encoder stalls in automated tests)
 - [ ] Video Editor effects: keyframes for effect settings, and user presets
+- [x] Video Editor text: 19 style presets, inline editing, Text and Animate tabs, saved styles
+- [x] Video Editor captions: SRT/VTT import, SRT export, AI auto captions (Whisper Base and Small)
+- [ ] Video Editor captions: benchmark Whisper Small on real devices, word-level timing for Word by word captions
+- [x] Video Editor masks: shape masks edited on the preview, image/video masks, track matte from the channel above
+- [x] Video Editor blend modes: 16 modes with hover preview and apply to channel
+- [ ] Video Editor masks: pen tool for free-form masks, and keyframes for mask position and size
+- [ ] Video Editor masks: confirm image/video masks and an export with masks and blends in a desktop browser
 - [ ] (remaining video tools: waiting for the list)
 
 ## Shared tool infrastructure

@@ -8,6 +8,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Video Editor masks and blend modes:
+  - Mask tab with four kinds: None, Shape, Image/Video and Channel above
+  - Shape masks: Rectangle, Rounded, Ellipse, Line, Mirror, Heart, Star and Polygon, with feather, roundness, points, expand, size, rotation and invert
+  - Shape masks are edited on the preview: drag to move, corners to resize (Shift keeps the ratio), the top knob to rotate, the ring to soften the edge, double click to invert
+  - Image or video masks from the Media bin, by luma or alpha, with fill/fit/stretch, play/loop/freeze timing and contrast
+  - Track matte: the channel above becomes a hidden stencil (marked "Matte" on its label); "Fill with video below" in the Text tab shows a video only through the letters
+  - 16 blend modes (Darken, Lighten, Contrast, Difference and Color groups) in an "Opacity & blend" section, previewed live on hover, with "Apply to channel"
+  - Timeline badges for a clip's blend mode and mask
+- Video Editor text and captions:
+  - Text library tab with 19 style presets (titles, captions, social, lower thirds, Typewriter, Word by word), live hover preview and saved styles
+  - Add text at the playhead (T), drag a style onto the timeline, type directly on the preview
+  - Text tab (font, weight, size, spacing, alignment, case, fill, outline, shadow, background box, eyedropper) and Animate tab (in/out animations with adjustable duration)
+  - Captions: import SRT/VTT, export SRT, and an option to save subtitles with the video export
+  - AI auto captions with Whisper Base or Small, in a worker; the model is downloaded once with consent, pinned by revision and SHA-256, and cached
 - Video Editor effects (31 effects in 6 groups: Camera, Retro, Glitch, Light, Stylize, Particles):
   - Effects library tab next to Media, with search, group chips and tiles that play the effect on hover; hovering also tries the effect live on the preview
   - Effect channels work as adjustment layers: an effect segment changes every channel below it, and does not lengthen the project
