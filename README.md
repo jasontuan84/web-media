@@ -4,8 +4,8 @@
 
 # WebMedia
 
-**Bộ công cụ audio và video cho creator, chạy 100% trên trình duyệt bằng WebAssembly.**
-File của bạn không bao giờ rời khỏi máy.
+**Audio and video tools for creators, running 100% in the browser with WebAssembly.**
+Your files never leave your device.
 
 [![Version](https://img.shields.io/badge/version-1.0.0-8b5cf6)](CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%E2%89%A524-339933?logo=node.js&logoColor=white)](https://nodejs.org)
@@ -17,211 +17,244 @@ File của bạn không bao giờ rời khỏi máy.
 
 [**Live demo**](https://web-media.tuanquynh.com/) · [Changelog](CHANGELOG.md) · [Roadmap](TODO.md)
 
-<img src="docs/screenshot.png" alt="Trang chủ WebMedia" width="820" />
+<img src="docs/screenshot.png" alt="WebMedia home page" width="820" />
 
 </div>
 
-## Mục lục
+## Table of contents
 
-- [Tính năng](#tính-năng)
-- [Bắt đầu](#bắt-đầu)
+- [Overview](#overview)
+- [Features](#features)
+- [Getting started](#getting-started)
 - [Dependencies](#dependencies)
-- [Chi tiết từng tool](#chi-tiết-từng-tool)
-- [Kiến trúc](#kiến-trúc)
-- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
-- [Giới hạn](#giới-hạn)
+- [Tool details](#tool-details)
+- [Architecture](#architecture)
+- [Project structure](#project-structure)
+- [Adding a tool](#adding-a-tool)
+- [Limitations](#limitations)
 - [License](#license)
-- [Tác giả](#tác-giả)
+- [Author](#author)
 
-## Thông tin
+## Overview
 
 | | |
 | --- | --- |
-| Phiên bản | **1.0.0** ([CHANGELOG](CHANGELOG.md)) |
+| Version | **1.0.0** ([CHANGELOG](CHANGELOG.md)) |
 | Demo | [web-media.tuanquynh.com](https://web-media.tuanquynh.com/) |
-| Tác giả | Jason Tuan · [tuanquynh.com](https://tuanquynh.com) · jasontuan.dev@gmail.com |
-| Yêu cầu | Node 24+, pnpm, trình duyệt hỗ trợ WebAssembly (Chrome, Edge, Firefox, Safari bản mới) |
+| Author | Jason Tuan · [tuanquynh.com](https://tuanquynh.com) · jasontuan.dev@gmail.com |
+| Requirements | Node 24+, pnpm, a browser with WebAssembly support (recent Chrome, Edge, Firefox or Safari) |
 
-## Tính năng
+## Features
 
-- **Riêng tư tuyệt đối**: mọi xử lý chạy cục bộ trong trình duyệt, không upload lên server.
-- **Không cần cài đặt**: mở trang là dùng, kéo thả file ở trang chủ để được gợi ý tool phù hợp.
-- **Sức mạnh WebAssembly**: ffmpeg.wasm cho encode/decode, onnxruntime-web (WebGPU hoặc WASM) cho AI.
-- **Giao diện creator**: theme tối/sáng/theo hệ thống, nền aurora, kính mờ, tôn trọng giảm chuyển động.
+- **Private by design**: all processing happens locally in the browser. Nothing is uploaded to a server.
+- **Nothing to install**: open the page and start. Drop a file on the home page to see the tools that fit.
+- **WebAssembly power**: ffmpeg.wasm for encoding and decoding, onnxruntime-web (WebGPU or WASM) for AI.
+- **Creator UI**: dark, light or system theme, aurora background, frosted glass, respects reduced motion.
 
-| Tool | Route | Nhóm | Mô tả |
+| Tool | Route | Category | Description |
 | --- | --- | --- | --- |
-| Audio Converter | `/tools/audio-convert` | Audio | Chuyển qua lại MP3, M4A, WAV, FLAC theo lô, chọn chất lượng |
-| Audio Splitter | `/tools/audio-split` | Audio | Cắt audio thành nhiều part tại điểm bất kỳ hoặc theo khoảng thời gian, nhận cả video |
-| Vocal Isolator | `/tools/vocal-isolator` | Audio | Tách bài hát thành Vocals và Music bằng AI, nhận diện tone và quãng giọng |
-| Audio Editor | `/tools/audio-edit` | Audio | Editor đa track: sắp xếp, cắt, trim, fade, mix rồi export |
-| Video Extract | `/tools/video-extract` | Video | Tách audio và keyframe từ video, chọn frame và lưu tất cả |
+| Audio Converter | `/tools/audio-convert` | Audio | Convert between MP3, M4A, WAV and FLAC in batches, pick the quality |
+| Audio Splitter | `/tools/audio-split` | Audio | Cut audio into parts at any point or by time range, works on videos too |
+| Vocal Isolator | `/tools/vocal-isolator` | Audio | Split a song into vocals and music with AI, detect its key and vocal range |
+| Audio Editor | `/tools/audio-edit` | Audio | Multitrack editor: arrange, split, trim, fade and mix audio, then export |
+| Video Extract | `/tools/video-extract` | Video | Pull the audio and keyframes out of a video, pick frames and save them all |
 
-## Bắt đầu
+## Getting started
 
 ```bash
 git clone git@github.com:jasontuan84/web-media.git
 cd web-media
 pnpm install
-pnpm models       # tải model AI (166 MB) vào public/models, không bắt buộc
+pnpm models       # optional: download the AI model (166 MB) into public/models
 pnpm dev          # http://localhost:5173
 ```
 
-| Lệnh             | Tác dụng                                              |
-| ---------------- | ----------------------------------------------------- |
-| `pnpm dev`       | Chạy dev server, có header COOP/COEP                  |
-| `pnpm build`     | Typecheck rồi build production vào `dist/`            |
-| `pnpm preview`   | Chạy thử bản build                                    |
-| `pnpm typecheck` | Chỉ chạy TypeScript                                   |
-| `pnpm check`     | Biome: lint, format, sắp xếp import và class Tailwind |
-| `pnpm check:fix` | Tự sửa những gì Biome sửa được                        |
-| `pnpm test`      | Chạy unit test (Vitest)                               |
-| `pnpm models`    | Tải và kiểm tra SHA-256 model AI vào `public/models/` |
+| Command          | What it does                                               |
+| ---------------- | ---------------------------------------------------------- |
+| `pnpm dev`       | Start the dev server with COOP/COEP headers                |
+| `pnpm build`     | Typecheck, then build for production into `dist/`          |
+| `pnpm preview`   | Serve the production build locally                         |
+| `pnpm typecheck` | Run TypeScript only                                        |
+| `pnpm check`     | Biome: lint, format, sort imports and Tailwind classes     |
+| `pnpm check:fix` | Apply every fix Biome can make                             |
+| `pnpm test`      | Run unit tests (Vitest)                                    |
+| `pnpm models`    | Download the AI model into `public/models/` and verify its SHA-256 |
 
 ## Dependencies
 
 ### Runtime
 
-| Package | Version | Vai trò |
+| Package | Version | Purpose |
 | --- | --- | --- |
 | `react`, `react-dom` | ^19.3.1 | UI |
-| `react-router` | ^8.5.4 | Routing, lazy load từng tool |
-| `@ffmpeg/ffmpeg` | ^0.12.15 | ffmpeg.wasm API chạy trong Web Worker |
-| `@ffmpeg/core` | ^0.12.10 | Core ffmpeg WASM single thread, serve từ chính domain |
-| `@ffmpeg/util` | ^0.12.2 | Tiện ích tải file cho ffmpeg.wasm |
-| `onnxruntime-web` | ^1.31.1 | Chạy model HT-Demucs (WebGPU / WASM) |
-| `fflate` | ^0.8.4 | Đóng gói zip |
-| `lucide-react` | ^1.92.0 | Icon |
-| `clsx` | ^2.1.1 | Ghép class |
+| `react-router` | ^8.5.4 | Routing, lazy loading per tool |
+| `@ffmpeg/ffmpeg` | ^0.12.15 | ffmpeg.wasm API running in a Web Worker |
+| `@ffmpeg/core` | ^0.12.10 | Single-thread ffmpeg WASM core, served from the same domain |
+| `@ffmpeg/util` | ^0.12.2 | File helpers for ffmpeg.wasm |
+| `onnxruntime-web` | ^1.31.1 | Runs the HT-Demucs model (WebGPU or WASM) |
+| `fflate` | ^0.8.4 | Zip packaging |
+| `lucide-react` | ^1.92.0 | Icons |
+| `clsx` | ^2.1.1 | Class name composition |
 
 ### Development
 
-| Package | Version | Vai trò |
+| Package | Version | Purpose |
 | --- | --- | --- |
-| `vite` | ^8.4.3 | Dev server, bundler |
-| `@vitejs/plugin-react` | ^6.3.1 | Plugin React cho Vite |
-| `typescript` | ~7.0.2 | Kiểm tra kiểu |
-| `tailwindcss`, `@tailwindcss/vite` | ^4.3.5 | Styling (Tailwind v4, không cần file config) |
-| `@biomejs/biome` | ^2.6.11 | Lint và format thay ESLint + Prettier |
-| `vitest` | ^5.1.2 | Unit test |
+| `vite` | ^8.4.3 | Dev server and bundler |
+| `@vitejs/plugin-react` | ^6.3.1 | React plugin for Vite |
+| `typescript` | ~7.0.2 | Type checking |
+| `tailwindcss`, `@tailwindcss/vite` | ^4.3.5 | Styling (Tailwind v4, no config file needed) |
+| `@biomejs/biome` | ^2.6.11 | Lint and format, replacing ESLint and Prettier |
+| `vitest` | ^5.1.2 | Unit tests |
 | `@types/react`, `@types/react-dom`, `@types/node` | ^19.3 / ^26.6 | Type definitions |
 
-Danh sách chính xác nằm trong [`package.json`](package.json) và [`pnpm-lock.yaml`](pnpm-lock.yaml).
+The exact list lives in [`package.json`](package.json) and [`pnpm-lock.yaml`](pnpm-lock.yaml).
 
-## Chi tiết từng tool
+## Tool details
 
 ### Audio Converter
 
-- Nhận nhiều file một lúc: chọn file, kéo thả vào ô, hoặc thả ở bất kỳ đâu trên trang. File không hỗ trợ bị bỏ qua kèm thông báo.
-- Mỗi file có nút play, thời lượng và sóng âm (bấm vào sóng âm để tua). Sóng âm dùng decoder của trình duyệt, nếu không được thì dùng ffmpeg.wasm.
-- Bấm Convert để chuyển toàn bộ danh sách, từng file một, có tiến độ từng file và nút dừng.
-- Nút Download của mỗi file chỉ bật sau khi file đó convert xong. Có nút tải tất cả dạng `.zip`.
-- Đổi cài đặt sau khi convert: file nào ra kết quả khác sẽ được đánh dấu và convert lại ở lần bấm sau.
-- Cài đặt được lưu lại cho lần sau (localStorage).
+- Accepts many files at once: pick files, drag them onto the drop area, or drop them anywhere on the page. Unsupported files are skipped with a notice.
+- Each file has a play button, its duration and a waveform (click the waveform to seek). Waveforms use the browser decoder and fall back to ffmpeg.wasm.
+- Convert processes the whole list one file at a time, with per-file progress and a stop button.
+- Each file's Download button is enabled only once that file is converted. Download everything as a `.zip`.
+- Change settings after converting: files whose output would differ are flagged and reconverted on the next run.
+- Settings are remembered for next time (localStorage).
 
-| Đầu ra | Tuỳ chọn                                     | Mặc định     | Lệnh ffmpeg                                   |
+| Output | Options                                      | Default      | ffmpeg                                        |
 | ------ | -------------------------------------------- | ------------ | --------------------------------------------- |
-| MP3    | 128 / 192 / 256 / 320 kbps CBR               | 192 kbps     | `libmp3lame`, thẻ ID3v2.3                     |
-| M4A    | AAC 128 / 192 / 256 kbps, hoặc ALAC lossless | AAC 256 kbps | `aac` hoặc `alac`, muxer `ipod`, `+faststart` |
+| MP3    | 128 / 192 / 256 / 320 kbps CBR               | 192 kbps     | `libmp3lame`, ID3v2.3 tags                    |
+| M4A    | AAC 128 / 192 / 256 kbps, or ALAC lossless   | AAC 256 kbps | `aac` or `alac`, `ipod` muxer, `+faststart`   |
 | WAV    | 16-bit, 24-bit, 32-bit float                 | 16-bit       | `pcm_s16le`, `pcm_s24le`, `pcm_f32le`         |
 | FLAC   | 16-bit, 24-bit                               | 16-bit       | `flac`, compression level 5                   |
 
-Nâng cao (mọi định dạng): sample rate (giữ nguyên, 44.1 kHz, 48 kHz) và kênh (giữ nguyên, stereo, mono). Luồng audio đầu tiên được giữ, tag văn bản được chép sang, ảnh bìa bị bỏ.
+Advanced (all formats): sample rate (keep, 44.1 kHz, 48 kHz) and channels (keep, stereo, mono). The first audio stream is kept, text tags are copied, cover art is dropped.
 
-Logic thuần nằm ở `src/tools/audio/convert/formats.ts` và có unit test.
+Pure logic lives in `src/tools/audio/convert/formats.ts` and is unit tested.
 
 ### Audio Splitter
 
-- Nhận một file audio hoặc video (chọn, kéo thả, hoặc thả ở bất kỳ đâu trên trang). Với video, audio được tách tự động: AAC, MP3, FLAC, ALAC, PCM được copy nguyên stream; codec khác (Opus, Vorbis…) được chuyển sang FLAC.
-- Timeline kiểu CapCut: mỗi part là một clip có sóng âm riêng, bấm để chọn. Clip đang chọn có tay kéo trắng ở hai đầu để chỉnh điểm cắt. Thước thời gian, playhead kéo được, zoom 1x đến 32x, tự cuộn theo khi phát.
-- Thanh công cụ: Undo/Redo, **Split** tại playhead (phím S), **Delete**/Restore clip đang chọn (phím Del), **Split evenly** thành N clip bằng nhau, **Reset** xoá hết điểm cắt và khôi phục mọi clip (vẫn undo được).
-- **Snap** (nút nam châm, phím N, bật sẵn): khi kéo hoặc bấm trong vòng 10px quanh một điểm cắt hay đầu/cuối file, playhead hút đúng vào vị trí đó; tay kéo của clip hút vào playhead. Vạch vàng báo đang snap. Giữ Alt khi kéo để tạm bỏ snap.
-- Khung **Selected clip**: nghe thử, nối với clip sau, xoá hoặc khôi phục.
-- Khung **Cut a range**: nhập Start/End (`75`, `1:15.5`, `1m15s`) hoặc lấy từ playhead, bấm **Apply**: cắt tại hai mốc và chọn luôn clip ở giữa. Range tiếp theo tự nối ngay sau. Hàng **Length** (15s, 20s, 30s, 40s, 50s, 60s, Custom) đặt End = Start + độ dài; độ dài được giữ khi đổi Start (phím I/O lấy Start/End từ playhead) và khi Apply liên tục, sửa End bằng tay thì bỏ giữ.
-- Clip bị xoá vẫn giữ chỗ trên timeline (gạch chéo) và không được export.
-- Danh sách Clips đồng bộ với timeline. Export từng clip, nút Download chỉ bật khi đã export, tải tất cả dạng zip.
-- Export "Original": MP3 và AAC được cắt bằng stream copy (không giảm chất lượng, chính xác tới frame ~25 ms); WAV, FLAC, ALAC được encode lại cùng codec (lossless, chính xác tới sample). Có thể chọn MP3, M4A, WAV, FLAC để re-encode.
-- Phím tắt: Space phát, S cắt, Del xoá clip, ⌘Z/⌘⇧Z hoàn tác/làm lại, ←/→ nhích 0,1 giây (Shift 1 giây), Esc bỏ chọn, N bật/tắt snap, +/− zoom.
+- Accepts one audio or video file (pick, drag and drop, or drop anywhere on the page). For videos, the audio is extracted automatically: AAC, MP3, FLAC, ALAC and PCM are stream-copied; other codecs (Opus, Vorbis…) are converted to FLAC.
+- CapCut-style timeline: each part is a clip with its own waveform, click to select. The selected clip has white handles on both ends to adjust the cut points. Time ruler, draggable playhead, zoom from 1x to 32x, auto-scroll during playback.
+- Toolbar: Undo/Redo, **Split** at the playhead (S), **Delete**/Restore the selected clip (Del), **Split evenly** into N equal clips, **Reset** clears all cuts and restores every clip (still undoable).
+- **Snap** (magnet button, N, on by default): when dragging or clicking within 10px of a cut point or the start/end of the file, the playhead snaps to it; clip handles snap to the playhead. A yellow line shows an active snap. Hold Alt while dragging to bypass snapping.
+- **Selected clip** panel: preview, join with the next clip, delete or restore.
+- **Cut a range** panel: enter Start/End (`75`, `1:15.5`, `1m15s`) or take them from the playhead, then press **Apply** to cut at both marks and select the clip between them. The next range continues right after. The **Length** row (15s, 20s, 30s, 40s, 50s, 60s, Custom) sets End = Start + length; the length is kept when Start changes (I/O take Start/End from the playhead) and across repeated Applies, and released when End is edited by hand.
+- Deleted clips keep their place on the timeline (hatched) and are not exported.
+- The Clips list stays in sync with the timeline. Export clip by clip, Download is enabled once exported, download everything as a zip.
+- "Original" export: MP3 and AAC are cut with stream copy (no quality loss, frame accurate at ~25 ms); WAV, FLAC and ALAC are re-encoded with the same codec (lossless, sample accurate). MP3, M4A, WAV or FLAC can be chosen to re-encode.
+- Shortcuts: Space play, S split, Del delete clip, ⌘Z/⌘⇧Z undo/redo, ←/→ nudge 0.1 s (Shift 1 s), Esc deselect, N toggle snap, +/− zoom.
 
-Logic thuần nằm ở `src/tools/audio/split/clips.ts` (timeline, lịch sử undo) và `src/tools/audio/split/split.ts` (thời gian, lệnh ffmpeg), đều có unit test.
+Pure logic lives in `src/tools/audio/split/clips.ts` (timeline, undo history) and `src/tools/audio/split/split.ts` (time parsing, ffmpeg commands), both unit tested.
 
 ### Vocal Isolator
 
-- Nhận một file audio hoặc video giống Splitter (dùng chung hook nguồn `useSplitSource`). File gốc có nút play, thời lượng và sóng âm tua được.
-- Hai engine:
-  - **AI** (mặc định): HT-Demucs v4 dạng ONNX (MIT), chạy bằng onnxruntime-web trong Web Worker. Dùng WebGPU nếu có (thử một đoạn, ra NaN thì bỏ), không thì WASM nhiều luồng. Khoảng 4 giây cho mỗi đoạn 7,8 giây trên CPU 4 luồng.
-  - **Fast**: lấy phần giữa của mix stereo theo tương quan L/R từng tần số (STFT), không cần tải gì, cần file stereo.
-- Model AI tải một lần (166 MB) khi người dùng đồng ý, có thanh tiến độ, tốc độ, thời gian còn lại, nút Cancel và nút "Skip, use Fast". Tải xong được kiểm tra SHA-256, lưu trong Cache Storage và dùng lại offline. Có nút xoá model.
-- Hai nguồn model, thử lần lượt: `/models/htdemucs_fp16weights.onnx` trên chính site, nếu không có (hoặc trả về HTML) thì tải từ Hugging Face CDN.
-- Cài đặt: Quality (Standard: 1 lượt, overlap 25%; High: 2 lượt dịch pha, overlap 50%), Music track (Instruments hoặc Mix − vocals), với Fast thì Strength và dải tần giọng. Bật/tắt nhận diện tone.
-- Kết quả: hai track Vocals và Music, mỗi track có play, thời lượng, sóng âm tua được và nút Download. Khung **Export as** bên phải chọn MP3 320 kbps, M4A, WAV, FLAC và tải cả hai dạng zip.
-- **Key & vocal range**: tone đoán từ cao độ giọng hát (YIN) kết hợp chroma của phần nhạc, so với profile Krumhansl-Kessler; hiển thị tone, tone thay thế, độ tin cậy, quãng giọng (thấp nhất đến cao nhất, nốt hát nhiều nhất) trên bàn phím piano.
-- Giới hạn 30 phút mỗi file vì cần nhiều bản float đầy đủ trong bộ nhớ.
+- Accepts one audio or video file, like the Splitter (shares the `useSplitSource` hook). The source file has play, duration and a seekable waveform.
+- Two engines:
+  - **AI** (default): HT-Demucs v4 as ONNX (MIT), run by onnxruntime-web in a Web Worker. Uses WebGPU when available (tested on one chunk, dropped if it returns NaN), otherwise multi-threaded WASM. About 4 seconds per 7.8-second chunk on a 4-thread CPU.
+  - **Fast**: extracts the center of a stereo mix from per-frequency L/R correlation (STFT). Nothing to download, needs a stereo file.
+- The AI model (166 MB) is downloaded once, with the user's consent, showing progress, speed, time remaining, a Cancel button and a "Skip, use Fast" button. The download is verified with SHA-256, stored in Cache Storage and reused offline. The model can be deleted.
+- Two model sources, tried in order: `/models/htdemucs_fp16weights.onnx` on the site itself, then the Hugging Face CDN if missing (or if HTML comes back).
+- Settings: Quality (Standard: 1 pass, 25% overlap; High: 2 phase-shifted passes, 50% overlap), Music track (Instruments or Mix − vocals), and for Fast, Strength and vocal frequency band. Key detection can be toggled.
+- Result: Vocals and Music tracks, each with play, duration, a seekable waveform and Download. The **Export as** panel picks MP3 320 kbps, M4A, WAV or FLAC and downloads both as a zip.
+- **Key & vocal range**: the key is estimated from the vocal pitch (YIN) combined with the chroma of the music, matched against Krumhansl-Kessler profiles; shows the key, an alternative key, confidence, and the vocal range (lowest to highest, most sung note) on a piano keyboard.
+- Limited to 30 minutes per file, since several full float copies are held in memory.
 
-Logic thuần ở `src/tools/audio/vocal/settings.ts` và `src/lib/dsp/` (FFT, WAV, chia đoạn, center extraction, nhận diện tone), đều có unit test.
+Pure logic lives in `src/tools/audio/vocal/settings.ts` and `src/lib/dsp/` (FFT, WAV, overlapping chunks, center extraction, key detection), all unit tested.
 
-**Triển khai:** `pnpm build` chép `public/models/*.onnx` vào `dist/models/` nếu đã chạy `pnpm models`. Một số hosting giới hạn dung lượng mỗi file (ví dụ Cloudflare Pages 25 MB); khi đó bỏ file model, site sẽ tự tải từ CDN. File model không được commit (đã có trong `.gitignore`).
+**Deployment:** `pnpm build` copies `public/models/*.onnx` into `dist/models/` if `pnpm models` was run. Some hosts limit file size (for example 25 MB on Cloudflare Pages); in that case leave the model out and the site will fetch it from the CDN. Model files are not committed (they are in `.gitignore`).
 
-## Kiến trúc
+### Audio Editor
+
+- Multitrack editor: arrange clips on several tracks, split, trim, fade and mix them, then export the mixdown.
+- Other tools can send their results straight to the editor (Add to editor button).
+
+Pure logic lives in `src/tools/audio/edit/project.ts` and `src/tools/audio/edit/mixdown.ts`, both unit tested.
+
+### Video Extract
+
+- Pulls the audio track out of a video and extracts its keyframes.
+- Browse frames in a grid or lightbox, flag near-duplicates, pick the ones you want and save them all as images in a zip.
+
+Pure logic lives in `src/tools/video/extract/keyframes.ts` and `src/tools/video/extract/dedupe.ts`, both unit tested.
+
+## Architecture
 
 ```
-React UI  ──►  src/wasm (engine)  ──►  ffmpeg.wasm (chạy trong Web Worker riêng)
+React UI  ──►  src/wasm (engine)  ──►  ffmpeg.wasm (in its own Web Worker)
 ```
 
-- UI không gọi ffmpeg trực tiếp, chỉ đi qua `ffmpegEngine` hoặc hook `useFFmpeg()`.
-- Engine chỉ tải core (khoảng 32 MB) khi có tool cần đến. Trang chủ không bao giờ tải nó.
-- Các job chạy lần lượt theo hàng đợi, có báo tiến độ và có thể huỷ bằng `AbortSignal`. Sau mỗi job, file tạm trong bộ nhớ được xoá.
-- Huỷ job sẽ dừng hẳn worker rồi tạo worker mới, vì `AbortSignal` của ffmpeg.wasm chỉ từ chối promise mà không dừng việc encode.
-- `writeFile` của ffmpeg.wasm chuyển quyền sở hữu buffer sang worker, nên engine luôn gửi bản sao.
-- Lỗi của ffmpeg được trả về dưới dạng `FFmpegError`, kèm 20 dòng log cuối.
-- Nếu ffmpeg.wasm bị crash (ví dụ `memory access out of bounds` sau nhiều job), engine tạo worker mới và chạy lại job đó một lần.
-- File lớn được mount (WORKERFS) thay vì copy vào bộ nhớ của WASM. `ffmpegEngine.inspect()` đọc thời lượng và stream của file.
-- Sóng âm: file ngắn được decode bằng trình duyệt; file trên 20 phút hoặc 150 MB được ffmpeg giảm về mono tần số thấp để không tốn bộ nhớ.
+- The UI never calls ffmpeg directly, only through `ffmpegEngine` or the `useFFmpeg()` hook.
+- The engine loads the core (about 32 MB) only when a tool needs it. The home page never loads it.
+- Jobs run one after another in a queue, report progress and can be cancelled with an `AbortSignal`. Temporary in-memory files are deleted after each job.
+- Cancelling terminates the worker and creates a new one, because ffmpeg.wasm's `AbortSignal` only rejects the promise without stopping the encode.
+- ffmpeg.wasm's `writeFile` transfers buffer ownership to the worker, so the engine always sends a copy.
+- ffmpeg errors are surfaced as `FFmpegError` with the last 20 log lines.
+- If ffmpeg.wasm crashes (for example `memory access out of bounds` after many jobs), the engine creates a new worker and retries that job once.
+- Large files are mounted (WORKERFS) instead of being copied into WASM memory. `ffmpegEngine.inspect()` reads a file's duration and streams.
+- Waveforms: short files are decoded by the browser; files over 20 minutes or 150 MB are downsampled to low-rate mono by ffmpeg to save memory.
 
-## Giao diện
+### UI
 
-- Tông tím chủ đạo, theme tối mặc định (có sáng và theo hệ thống).
-- Nền "aurora" chuyển động chậm, bề mặt kính mờ (`glass`), chữ gradient (`text-gradient`), viền gradient xoay (`border-glow`), nút phát sáng (`btn-glow`). Các utility này nằm trong `src/index.css`.
-- Tôn trọng cài đặt giảm chuyển động của hệ điều hành.
+- Purple accent, dark theme by default (light and system also available).
+- Slow-moving "aurora" background, frosted glass surfaces (`glass`), gradient text (`text-gradient`), rotating gradient borders (`border-glow`), glowing buttons (`btn-glow`). These utilities live in `src/index.css`.
+- Respects the operating system's reduced motion setting.
 
-## Cấu trúc thư mục
+### Cross-origin isolation
+
+`vite.config.ts` (dev, preview) and `public/_headers` (static hosting) set two headers:
+
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+These enable `SharedArrayBuffer`, needed by the multi-threaded `@ffmpeg/core-mt` later on. As a consequence, every resource from another domain (fonts, images, scripts) must send CORS or CORP headers or it will be blocked. When changing the headers, update both places.
+
+### Custom WASM modules
+
+When logic is needed that ffmpeg does not offer (for example silence detection), write it in Rust with `wasm-pack` in a `wasm/` folder at the repo root, build it into a package and wrap it in `src/wasm/`. This is not set up yet, see [TODO.md](TODO.md).
+
+## Project structure
 
 ```
 src/
-  wasm/                   Lớp WebAssembly, không phụ thuộc UI
-    capabilities.ts       Phát hiện WASM, SharedArrayBuffer, WebCodecs, số core
-    ffmpeg/engine.ts      Singleton ffmpeg.wasm: lazy load, hàng đợi, progress, dọn FS
-    ffmpeg/useFFmpeg.ts   Hook React: status, progress, run()
-    separator/            Worker onnxruntime-web (Demucs, Fast), tải/cache model
+  wasm/                   WebAssembly layer, independent of the UI
+    capabilities.ts       Detects WASM, SharedArrayBuffer, WebCodecs, core count
+    ffmpeg/engine.ts      ffmpeg.wasm singleton: lazy load, queue, progress, FS cleanup
+    ffmpeg/useFFmpeg.ts   React hook: status, progress, run()
+    separator/            onnxruntime-web worker (Demucs, Fast), model download and cache
   tools/
     types.ts              ToolDefinition, ToolCategory
     categories.ts         Audio, Video
-    registry.ts           Danh sách tool, tìm kiếm, lọc theo MIME
+    registry.ts           Tool list, search, MIME filtering
+    audio/convert/        Audio Converter: formats (pure logic), queue, UI
+    audio/split/          Audio Splitter: split (pure logic), source, export, editor, UI
+    audio/vocal/          Vocal Isolator: settings (pure logic), processing, model card, key card, UI
+    audio/edit/           Audio Editor: project, engine, mixdown, timeline, UI
+    video/extract/        Video Extract: keyframes, dedupe, frame grid, UI
   pages/
     home/                 Hero, DropZone, CategorySection, ToolCard
-    tool/ToolPage.tsx     Route /tools/:slug, lazy load component của tool
+    tool/ToolPage.tsx     /tools/:slug route, lazy loads the tool component
     NotFoundPage.tsx
-    audio/convert/        Audio Converter: formats (logic thuần), queue, UI
-    audio/split/          Audio Splitter: split (logic thuần), nguồn, export, editor, UI
-    audio/vocal/          Vocal Isolator: settings (logic thuần), xử lý, model card, key card, UI
   components/layout/      Header, Footer, Logo, ThemeToggle, Aurora, RootLayout
   components/ui/          Button, Segmented, accent
-  components/tool/        FileDropArea, thả file toàn trang
+  components/tool/        FileDropArea, page-wide file drop
   components/media/       Waveform
   hooks/useTheme.ts
   lib/                    format, download, zip, media, probe, waveform, player, pendingFile
-  lib/dsp/                FFT, WAV, chia đoạn overlap, center extraction, nhận diện tone
-scripts/fetch-models.mjs  Tải model AI vào public/models
-public/_headers           Header COOP/COEP cho Netlify, Cloudflare Pages
+  lib/dsp/                FFT, WAV, overlapping chunks, center extraction, key detection
+scripts/fetch-models.mjs  Downloads the AI model into public/models
+public/_headers           COOP/COEP headers for Netlify and Cloudflare Pages
 ```
 
-## Thêm một tool
+## Adding a tool
 
-1. Tạo component (export default), ví dụ `src/tools/video/extract-audio/ExtractAudioTool.tsx`.
-2. Trong component:
-   - Dùng `useFFmpeg()` để chạy lệnh ffmpeg và hiển thị tiến độ.
-   - Gọi `takePendingFile()` để nhận file người dùng đã thả ở trang chủ (nếu có).
-3. Thêm một entry vào mảng `tools` trong `src/tools/registry.ts`:
+1. Create a component (default export), for example `src/tools/video/extract-audio/ExtractAudioTool.tsx`.
+2. Inside the component:
+   - Use `useFFmpeg()` to run ffmpeg commands and show progress.
+   - Call `takePendingFile()` to receive the file the user dropped on the home page, if any.
+3. Add an entry to the `tools` array in `src/tools/registry.ts`:
 
 ```ts
 {
@@ -235,43 +268,28 @@ public/_headers           Header COOP/COEP cho Netlify, Cloudflare Pages
 }
 ```
 
-Tool sẽ tự xuất hiện ở trang chủ, trong ô tìm kiếm và tại `/tools/<slug>`. Mỗi tool được tách thành một chunk riêng.
+The tool then appears on the home page, in search and at `/tools/<slug>`. Each tool is split into its own chunk.
 
-## Cross-origin isolation
+## Limitations
 
-`vite.config.ts` (dev, preview) và `public/_headers` (hosting tĩnh) đặt hai header:
-
-```
-Cross-Origin-Opener-Policy: same-origin
-Cross-Origin-Embedder-Policy: require-corp
-```
-
-Hai header này bật `SharedArrayBuffer`, cần cho bản đa luồng `@ffmpeg/core-mt` sau này. Hệ quả: mọi tài nguyên từ domain khác (font, ảnh, script) phải có CORS hoặc CORP, nếu không sẽ bị chặn. Khi đổi header, sửa cả hai nơi.
-
-## Module WASM tự viết
-
-Khi cần logic mà ffmpeg không có (ví dụ phát hiện khoảng lặng), viết bằng Rust và `wasm-pack` trong thư mục `wasm/` ở gốc repo, build ra package rồi bọc lại trong `src/wasm/`. Phần này chưa được dựng, xem [TODO.md](TODO.md).
-
-## Giới hạn
-
-- WASM 32-bit dùng tối đa 4 GB bộ nhớ, thực tế mỗi tab chỉ ổn định ở mức 1 đến 2 GB. File quá lớn có thể làm tab bị crash.
-- Bản single thread chậm hơn ffmpeg native khoảng 2 đến 5 lần.
-- Vocal Isolator chạy AI trên CPU khá chậm (khoảng 2 phút cho bài 3 phút). onnxruntime-web phải tắt graph optimization để không hết bộ nhớ WASM.
-- Nhận diện tone là ước lượng: dễ nhầm giữa tone trưởng và tone thứ song song (C major và A minor).
+- 32-bit WASM can address at most 4 GB of memory, and in practice a tab is only stable at 1 to 2 GB. Very large files can crash the tab.
+- The single-thread build is about 2 to 5 times slower than native ffmpeg.
+- The Vocal Isolator's AI is fairly slow on CPU (about 2 minutes for a 3-minute song). onnxruntime-web must run with graph optimization disabled to avoid running out of WASM memory.
+- Key detection is an estimate: it can confuse a major key with its relative minor (C major and A minor).
 
 ## License
 
-Mã nguồn dự án hiện chưa gắn license công khai (mọi quyền thuộc tác giả). License của các thành phần bên thứ ba:
+The project source code has no public license yet (all rights reserved by the author). Third-party licenses:
 
-| Thành phần | License |
+| Component | License |
 | --- | --- |
-| Model HT-Demucs ONNX (StemSplitio/htdemucs-onnx) | MIT |
+| HT-Demucs ONNX model (StemSplitio/htdemucs-onnx) | MIT |
 | onnxruntime-web | MIT |
 | `@ffmpeg/core` | GPL-2.0-or-later |
 
-`@ffmpeg/core` theo GPL-2.0-or-later. Cần xem xét trước khi phát hành nếu sản phẩm là thương mại hoặc không công khai mã nguồn.
+`@ffmpeg/core` is licensed under GPL-2.0-or-later. Review this before releasing if the product is commercial or closed source.
 
-## Tác giả
+## Author
 
 **Jason Tuan**
 
