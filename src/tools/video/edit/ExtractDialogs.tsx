@@ -306,7 +306,7 @@ export function ExtractFramesDialog({
                 ? 'Could not read frames from this video. Capture them by hand below.'
                 : `${all.length} frames${status === 'capped' ? ' (limit reached)' : ''}`}
           </p>
-          <ul className="grid max-h-[46vh] [scrollbar-width:thin] grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4 md:grid-cols-5">
+          <ul className="grid max-h-[46vh] grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4 md:grid-cols-5">
             {all.map((p) => {
               const index = picked.indexOf(p.key)
               return (

@@ -5,12 +5,14 @@ import {
   Move,
   Palette,
   RotateCcw,
+  ScanFace,
   Sparkles,
   Unlink,
 } from 'lucide-react'
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties } from 'react'
 import { cn } from '@/lib/cn'
 import { formatTime } from '../../audio/split/split'
+import { NumberField, Section, Slider } from './controls'
 import { endDrag, startDrag } from './dnd'
 import {
   type Adjustments,
@@ -22,6 +24,7 @@ import {
 } from './filters'
 import type { MediaItem } from './media'
 import type { Channel, ClipPatch, VClip } from './project'
+import { type RemoveBgControls, RemoveBgPanel } from './RemoveBgPanel'
 import {
   fillScale,
   identityTransform,
@@ -42,7 +45,7 @@ import {
   transitions,
 } from './transitions'
 
-export type InspectorTab = 'transform' | 'filter' | 'audio' | 'transition'
+export type InspectorTab = 'transform' | 'filter' | 'background' | 'audio' | 'transition'
 
 interface Props {
   tab: InspectorTab
@@ -64,98 +67,8 @@ interface Props {
   transitionDefaults: TransitionDefaults
   onTransitionDefaults: (defaults: TransitionDefaults) => void
   onTransitionAll: (settings: TransitionSettings) => void
-}
-
-function Slider({
-  label,
-  value,
-  min,
-  max,
-  step,
-  unit = '',
-  format,
-  reset,
-  onChange,
-}: {
-  label: string
-  value: number
-  min: number
-  max: number
-  step: number
-  unit?: string
-  format?: (v: number) => string
-  reset?: number
-  onChange: (value: number, live: boolean) => void
-}) {
-  return (
-    <label className="block" title={reset !== undefined ? 'Double click to reset' : undefined}>
-      <span className="mb-1 flex justify-between text-xs">
-        <span className="text-zinc-600 dark:text-zinc-300">{label}</span>
-        <span className="font-mono text-zinc-500 tabular-nums dark:text-zinc-400">
-          {format ? format(value) : `${Math.round(value * 100) / 100}${unit}`}
-        </span>
-      </span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value), true)}
-        onDoubleClick={() => reset !== undefined && onChange(reset, false)}
-        className="h-1 w-full cursor-pointer accent-purple-500"
-      />
-    </label>
-  )
-}
-
-function NumberField({
-  label,
-  value,
-  onChange,
-  step = 1,
-}: {
-  label: string
-  value: number
-  onChange: (v: number) => void
-  step?: number
-}) {
-  return (
-    <label className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white/60 px-2 py-1.5 text-xs dark:border-white/10 dark:bg-white/[0.04]">
-      <span className="w-4 font-semibold text-zinc-500">{label}</span>
-      <input
-        type="number"
-        value={Math.round(value * 100) / 100}
-        step={step}
-        onChange={(e) =>
-          Number.isFinite(e.target.valueAsNumber) && onChange(e.target.valueAsNumber)
-        }
-        className="w-full min-w-0 bg-transparent font-mono tabular-nums outline-none"
-      />
-    </label>
-  )
-}
-
-function Section({
-  title,
-  children,
-  action,
-}: {
-  title: string
-  children: ReactNode
-  action?: ReactNode
-}) {
-  return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between">
-        <h4 className="text-[11px] font-semibold tracking-wider text-zinc-500 uppercase dark:text-zinc-400">
-          {title}
-        </h4>
-        {action}
-      </div>
-      {children}
-    </section>
-  )
+  /** Missing when no clip is selected. */
+  removeBg?: RemoveBgControls
 }
 
 /** "left:45%;opacity:0.5" → a React style object, for the transition tiles. */
@@ -198,11 +111,13 @@ export function Inspector({
   onTransitionAll,
   transitionDefaults,
   onTransitionDefaults,
+  removeBg,
 }: Props) {
   const picture = clip && clip.kind !== 'audio'
   const tabs: { id: InspectorTab; label: string; icon: typeof Move; enabled: boolean }[] = [
     { id: 'transform', label: 'Transform', icon: Move, enabled: !!picture },
     { id: 'filter', label: 'Filter', icon: Palette, enabled: !!picture },
+    { id: 'background', label: 'Remove BG', icon: ScanFace, enabled: !!picture },
     { id: 'audio', label: 'Audio', icon: AudioLines, enabled: !!clip || !!channel },
     { id: 'transition', label: 'Transition', icon: Sparkles, enabled: !!cut || !!picture },
   ]
@@ -215,7 +130,7 @@ export function Inspector({
       <div
         role="tablist"
         aria-label="Inspector"
-        className="grid grid-cols-4 gap-1 border-b border-zinc-200/70 p-2 dark:border-white/10"
+        className="grid grid-cols-5 gap-1 border-b border-zinc-200/70 p-2 dark:border-white/10"
       >
         {tabs.map((t) => (
           <button
@@ -226,7 +141,7 @@ export function Inspector({
             disabled={!t.enabled}
             onClick={() => onTab(t.id)}
             className={cn(
-              'flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-semibold transition disabled:opacity-30',
+              'flex flex-col items-center gap-1 rounded-xl px-0.5 py-2 text-[10.5px] leading-tight font-semibold whitespace-nowrap transition disabled:opacity-30',
               current === t.id
                 ? 'bg-purple-500/15 text-purple-700 dark:text-purple-200'
                 : 'text-zinc-500 hover:bg-zinc-900/5 dark:text-zinc-400 dark:hover:bg-white/5',
@@ -237,10 +152,7 @@ export function Inspector({
           </button>
         ))}
       </div>
-      <div
-        role="tabpanel"
-        className="min-h-0 flex-1 [scrollbar-width:thin] space-y-5 overflow-y-auto p-4"
-      >
+      <div role="tabpanel" className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
         {clip && (
           <p className="truncate text-sm font-semibold" title={clip.name}>
             {clip.name}
@@ -275,6 +187,14 @@ export function Inspector({
             onChange={(f, live) => onClip({ filter: f }, live)}
             onHover={onFilterHover}
             onApplyAll={onFilterAll}
+          />
+        )}
+        {current === 'background' && clip && picture && removeBg && (
+          <RemoveBgPanel
+            key={clip.id}
+            clip={clip}
+            onChange={(background, live) => onClip({ background }, live)}
+            {...removeBg}
           />
         )}
         {current === 'audio' && (

@@ -7,10 +7,17 @@ import {
   useState,
 } from 'react'
 import { cn } from '@/lib/cn'
+import { type Rgb, rgbToHex } from './background'
 import type { FilterSettings } from './filters'
 import type { MediaItem } from './media'
+import { sampleColor } from './pixels'
 import { updateClip, type VClip, type VProject } from './project'
-import { Compositor } from './render/compositor'
+import {
+  Compositor,
+  type InspectView,
+  type MaskSample,
+  type PictureSource,
+} from './render/compositor'
 import { VideoPool } from './render/videoPool'
 import { type Layer, layerClips, layersAt } from './scene'
 import type { ProjectSettings } from './settings'
@@ -24,6 +31,7 @@ import {
   snapAngle,
   snapMove,
   type Transform,
+  uvAt,
 } from './transform'
 
 interface Props {
@@ -40,7 +48,25 @@ interface Props {
   onSelect: (clipId: string | null) => void
   onPreview: (project: VProject) => void
   onCommit: (project: VProject, base: VProject) => void
+  /** AI masks; `maskVersion` changes when new ones arrive. */
+  maskOf: (clip: VClip, sourceTime: number) => MaskSample | null
+  maskVersion: number
+  /** Matte or original view of one clip, to judge its background removal. */
+  inspect: { clipId: string; view: InspectView } | null
+  /** Checkerboard where the frame is transparent. */
+  checker: boolean
+  /** Eyedropper on: picks the key color from this clip's own picture. */
+  picking: string | null
+  /** A color under the pointer: `live` while dragging, final on release. */
+  onPicked: (hex: string, live: boolean) => void
+  onPickEnd: () => void
+  /** A short status shown over the picture (e.g. AI progress). */
+  status: string | null
 }
+
+/** Loupe: this many source pixels across, drawn this big. */
+const LOUPE_PIXELS = 11
+const LOUPE_SIZE = 96
 
 /** Snap distance in screen pixels. */
 const SNAP_PX = 8
@@ -83,6 +109,14 @@ export function Preview({
   onSelect,
   onPreview,
   onCommit,
+  maskOf,
+  maskVersion,
+  inspect,
+  checker,
+  picking,
+  onPicked,
+  onPickEnd,
+  status,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -93,8 +127,34 @@ export function Preview({
   const [guides, setGuides] = useState<Guide[]>([])
 
   // Everything the render loop reads, kept fresh without restarting it.
-  const live = useRef({ project, media, settings, frame, filterOverride, playing, getTime, time })
-  live.current = { project, media, settings, frame, filterOverride, playing, getTime, time }
+  const live = useRef({
+    project,
+    media,
+    settings,
+    frame,
+    filterOverride,
+    playing,
+    getTime,
+    time,
+    maskOf,
+    inspect,
+    checker,
+  })
+  live.current = {
+    project,
+    media,
+    settings,
+    frame,
+    filterOverride,
+    playing,
+    getTime,
+    time,
+    maskOf,
+    inspect,
+    checker,
+  }
+  /** The picture each clip on screen shows now, for the eyedropper. */
+  const pictures = useRef(new Map<string, PictureSource>())
 
   /* Size: the largest box of the frame's shape that fits the panel. */
   useLayoutEffect(() => {
@@ -159,6 +219,12 @@ export function Preview({
         }
       }
       videos.settle(active)
+      pictures.current.clear()
+      for (const { clip } of layerClips(layers)) {
+        const item = s.media.get(clip.sourceId)
+        const picture = clip.kind === 'image' ? item?.bitmap : elements.get(clip.id)
+        if (picture) pictures.current.set(clip.id, picture)
+      }
       c.render({
         frame: s.frame,
         layers,
@@ -172,6 +238,9 @@ export function Preview({
           const item = s.media.get(clip.sourceId)
           return item?.width ? { width: item.width, height: item.height } : undefined
         },
+        maskOf: s.maskOf,
+        inspect: s.inspect,
+        checker: s.checker,
       })
     }
     draw.current = () => {
@@ -235,7 +304,7 @@ export function Preview({
   // biome-ignore lint/correctness/useExhaustiveDependencies: redraw when what is shown changes
   useEffect(() => {
     if (!playing) draw.current()
-  }, [project, media, settings, time, filterOverride, playing])
+  }, [project, media, settings, time, filterOverride, playing, maskVersion, inspect, checker])
 
   /* Transform box. */
 
@@ -320,6 +389,88 @@ export function Preview({
     if (hit && hit.id === selected?.clip.id) gesture(event, 'move')
   }
 
+  /* Eyedropper. */
+
+  const [loupe, setLoupe] = useState<{ x: number; y: number; rgb: Rgb } | null>(null)
+  const loupeRef = useRef<HTMLCanvasElement>(null)
+
+  useEffect(() => {
+    if (!picking) {
+      setLoupe(null)
+      return
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onPickEnd()
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [picking, onPickEnd])
+
+  /** The color under the pointer on the picking clip, and the loupe around it. */
+  function probe(e: { clientX: number; clientY: number }): Rgb | null {
+    const clip = project.clips.find((c) => c.id === picking)
+    const item = clip && media.get(clip.sourceId)
+    const source = clip && pictures.current.get(clip.id)
+    if (!clip || !item?.width || !source) {
+      setLoupe(null)
+      return null
+    }
+    const at = framePoint(e)
+    const uv = uvAt(boxOf(clip.transform, item, frame), at.x, at.y, clip.transform)
+    if (!uv) {
+      setLoupe(null)
+      return null
+    }
+    const rgb = sampleColor(source, item, uv.u, uv.v)
+    const rect = wrapRef.current?.querySelector('[data-stage]')?.getBoundingClientRect()
+    if (rgb && rect) {
+      setLoupe({ x: e.clientX - rect.left, y: e.clientY - rect.top, rgb })
+      const ctx = loupeRef.current?.getContext('2d')
+      if (ctx) {
+        ctx.imageSmoothingEnabled = false
+        const half = LOUPE_PIXELS / 2
+        ctx.clearRect(0, 0, LOUPE_SIZE, LOUPE_SIZE)
+        ctx.drawImage(
+          source,
+          uv.u * item.width - half,
+          uv.v * item.height - half,
+          LOUPE_PIXELS,
+          LOUPE_PIXELS,
+          0,
+          0,
+          LOUPE_SIZE,
+          LOUPE_SIZE,
+        )
+      }
+    }
+    return rgb
+  }
+
+  function startPick(event: ReactPointerEvent<HTMLElement>) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    const first = probe(event)
+    if (first) onPicked(rgbToHex(first), true)
+    let last = first
+    capture(
+      event,
+      (e) => {
+        const rgb = probe(e)
+        if (rgb) {
+          last = rgb
+          onPicked(rgbToHex(rgb), true)
+        }
+      },
+      () => {
+        if (last) onPicked(rgbToHex(last), false)
+        onPickEnd()
+      },
+    )
+  }
+
   return (
     <div ref={wrapRef} className="relative grid size-full min-h-0 place-items-center">
       <div
@@ -398,6 +549,57 @@ export function Preview({
               onPointerDown={(e) => gesture(e, 'rotate')}
             />
           </div>
+        )}
+        {picking && (
+          <div
+            role="application"
+            aria-label="Pick the screen color: click or drag on the picture, Escape cancels"
+            className="absolute inset-0 cursor-crosshair touch-none"
+            onPointerDown={startPick}
+            onPointerMove={(e) => {
+              if (e.buttons === 0) probe(e)
+            }}
+            onPointerLeave={() => setLoupe(null)}
+          >
+            <p className="pointer-events-none absolute inset-x-0 top-2 mx-auto w-fit max-w-[calc(100%-16px)] truncate rounded-full bg-black/70 px-3 py-1 text-[11px] font-medium whitespace-nowrap text-white shadow-lg backdrop-blur">
+              Click the screen color · Esc to cancel
+            </p>
+          </div>
+        )}
+        {picking && (
+          <div
+            aria-hidden="true"
+            className={cn(
+              'pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+14px)] flex-col items-center gap-1',
+              loupe ? 'flex' : 'hidden',
+            )}
+            style={loupe ? { left: loupe.x, top: loupe.y } : undefined}
+          >
+            <div className="relative overflow-hidden rounded-full border-2 border-white shadow-xl ring-1 shadow-black/50 ring-black/40">
+              <canvas
+                ref={loupeRef}
+                width={LOUPE_SIZE}
+                height={LOUPE_SIZE}
+                className="block size-24 [image-rendering:pixelated]"
+              />
+              <span className="absolute top-1/2 left-1/2 size-[9px] -translate-1/2 border border-white outline outline-1 outline-black/60" />
+            </div>
+            {loupe && (
+              <span className="flex items-center gap-1.5 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[10px] text-white">
+                <span
+                  className="size-2.5 rounded-full ring-1 ring-white/60"
+                  style={{ background: rgbToHex(loupe.rgb) }}
+                />
+                {rgbToHex(loupe.rgb).toUpperCase()}
+              </span>
+            )}
+          </div>
+        )}
+        {status && (
+          <p className="pointer-events-none absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white shadow-lg backdrop-blur">
+            <span className="size-1.5 animate-pulse rounded-full bg-fuchsia-400" />
+            {status}
+          </p>
         )}
       </div>
     </div>

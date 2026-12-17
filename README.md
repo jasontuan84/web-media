@@ -65,7 +65,7 @@ Your files never leave your device.
 git clone git@github.com:jasontuan84/web-media.git
 cd web-media
 pnpm install
-pnpm models       # optional: download the AI model (166 MB) into public/models
+pnpm models       # optional: download the AI models (166 MB + 26 MB) into public/models
 pnpm dev          # http://localhost:5173
 ```
 
@@ -78,7 +78,7 @@ pnpm dev          # http://localhost:5173
 | `pnpm check`     | Biome: lint, format, sort imports and Tailwind classes     |
 | `pnpm check:fix` | Apply every fix Biome can make                             |
 | `pnpm test`      | Run unit tests (Vitest)                                    |
-| `pnpm models`    | Download the AI model into `public/models/` and verify its SHA-256 |
+| `pnpm models`    | Download the AI models into `public/models/` and verify their SHA-256 |
 
 ## Dependencies
 

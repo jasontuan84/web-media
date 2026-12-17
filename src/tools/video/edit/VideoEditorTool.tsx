@@ -24,18 +24,22 @@ import { cn } from '@/lib/cn'
 import { downloadBlob } from '@/lib/download'
 import { takeEditorFiles } from '@/lib/editorInbox'
 import { takePendingFile } from '@/lib/pendingFile'
+import { installMatting, mattingModel, removeMatting } from '@/wasm/matting/client'
 import { PlaybackEngine } from '../../audio/edit/engine'
 import type { Project as AudioProject } from '../../audio/edit/project'
 import type { Source } from '../../audio/edit/sources'
 import { LevelMeter, TimeReadout } from '../../audio/edit/Transport'
+import { detectScreenColor } from './background'
 import { ExtractAudioDialog, ExtractFramesDialog, type Placement } from './ExtractDialogs'
 import { canExportVideo, ExportError, type ExportProgress, exportVideo } from './export/exporter'
 import { videoFileName } from './export/h264'
 import type { FilterSettings } from './filters'
 import { Inspector, type InspectorTab } from './Inspector'
 import { MediaBin } from './MediaBin'
+import { MaskAnalyzer, useMaskVersion } from './matting'
 import { loadMedia, type MediaItem, makeFilmstrip, mediaAccept, releaseMedia } from './media'
 import { Preview } from './Preview'
+import { borderPixels, grabFrame } from './pixels'
 import {
   addChannel,
   addMediaClip,
@@ -67,6 +71,7 @@ import {
   type VClip,
   type VProject,
 } from './project'
+import type { InspectView } from './render/compositor'
 import { ExportDialog, ProjectSettingsDialog, RatioIcon } from './SettingsDialogs'
 import {
   defaultSettings,
@@ -297,6 +302,24 @@ export default function VideoEditorTool() {
     engineRef.current?.syncTracks(project.tracks, masterVolume)
   }, [project.tracks, masterVolume])
 
+  /* AI background masks, made in the background for clips set to "AI". */
+
+  const allMediaRef = useRef(new Map<string, MediaItem>())
+  const nowRef = useRef(now)
+  nowRef.current = now
+  const [analyzer] = useState(
+    () =>
+      new MaskAnalyzer(() => ({
+        project: historyRef.current.present,
+        media: allMediaRef.current,
+        playhead: nowRef.current(),
+      })),
+  )
+  useEffect(() => {
+    analyzer.activate()
+    return () => analyzer.dispose()
+  }, [analyzer])
+
   /* Media. */
 
   /** Puts a media item on the timeline: on `target` if it fits, else a fitting channel. */
@@ -427,6 +450,7 @@ export default function VideoEditorTool() {
       ) {
         releaseMedia(item)
         sourcesRef.current.delete(item.id)
+        analyzer.forget(item.id)
       }
       setMedia((m) => {
         const next = new Map(m)
@@ -439,7 +463,7 @@ export default function VideoEditorTool() {
           tone: 'info',
         })
     },
-    [commit],
+    [commit, analyzer],
   )
   // Removed media whose clips came back with undo: keep it drawable.
   const removedMedia = useRef(new Map<string, MediaItem>())
@@ -456,6 +480,148 @@ export default function VideoEditorTool() {
   useEffect(() => {
     for (const [id, item] of media) removedMedia.current.set(id, item)
   }, [media])
+
+  /* Background removal. */
+
+  allMediaRef.current = allMedia
+  const maskVersion = useMaskVersion(analyzer)
+  const matting = mattingModel.useState()
+  useEffect(() => {
+    void mattingModel.check()
+  }, [])
+  // Make missing AI masks whenever clips, media (loaded later) or the model change.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: allMedia is a trigger: masks wait for media to load
+  useEffect(() => {
+    if (matting.status !== 'ready') return
+    if (project.clips.some((c) => c.background?.mode === 'ai')) void analyzer.run()
+  }, [analyzer, matting.status, project.clips, allMedia])
+
+  const [bgView, setBgView] = useState<InspectView>('result')
+  const [checker, setChecker] = useState(false)
+  const [picking, setPicking] = useState<string | null>(null)
+  const [holdOriginal, setHoldOriginal] = useState(false)
+  const stopPicking = useCallback(() => setPicking(null), [])
+  const removingBg = tab === 'background' && !!clip && clip.background?.mode !== 'off'
+  const inspect =
+    removingBg && clip ? { clipId: clip.id, view: holdOriginal ? 'original' : bgView } : null
+  // The eyedropper belongs to one clip and this tab.
+  useEffect(() => {
+    if (picking && (picking !== clip?.id || tab !== 'background')) setPicking(null)
+  }, [picking, clip?.id, tab])
+  // Hold \ to compare with the original.
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.key === '\\' && !isTyping(e.target)) setHoldOriginal(true)
+    }
+    const up = (e: KeyboardEvent) => {
+      if (e.key === '\\') setHoldOriginal(false)
+    }
+    const blur = () => setHoldOriginal(false)
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', blur)
+    }
+  }, [])
+
+  // Cheap to count; re-read on every render (masks arriving re-render via maskVersion).
+  const maskTotals = analyzer.progress()
+  const previewStatus =
+    matting.status === 'ready' && maskTotals.total > 0 && maskTotals.done < maskTotals.total
+      ? `Removing background · ${Math.floor((maskTotals.done / maskTotals.total) * 100)}%`
+      : null
+
+  const bgInput = useRef<HTMLInputElement>(null)
+  /** Puts a new background on a channel right under the selected clip, for its whole length. */
+  async function addBackground(files: File[]) {
+    if (!clip || !files.length) return
+    const [item] = await addFiles(files.slice(0, 1))
+    if (!item || item.kind === 'audio') return
+    const p = historyRef.current.present
+    const index = p.tracks.findIndex((t) => t.id === clip.trackId)
+    flush()
+    const next = place(
+      p,
+      item,
+      { channelId: 'new', at: clip.start, index: index + 1 },
+      item.kind === 'image' ? clip.duration : Math.min(item.duration, clip.duration),
+    )
+    commit({ ...next, selection: [clip.id], activeTrack: clip.trackId })
+    setNotice({ text: `${item.name} placed under ${clip.name} as its background.`, tone: 'info' })
+  }
+
+  const removeBg = clip
+    ? (() => {
+        const tracks = project.tracks
+        const at = tracks.findIndex((t) => t.id === clip.trackId)
+        const below = new Set(
+          tracks
+            .slice(at + 1)
+            .filter((t) => t.kind === 'visual' && t.visible)
+            .map((t) => t.id),
+        )
+        const nothingBelow =
+          settings.background.kind !== 'blur' &&
+          !project.clips.some(
+            (c) =>
+              below.has(c.trackId) &&
+              c.kind !== 'audio' &&
+              c.start < clipEnd(clip) &&
+              clipEnd(c) > clip.start,
+          )
+        const siblings = project.clips.filter(
+          (c) => c.sourceId === clip.sourceId && c.id !== clip.id,
+        ).length
+        void maskVersion
+        return {
+          model: mattingModel.info,
+          modelState: matting,
+          onInstall: () => installMatting(),
+          onCancelDownload: mattingModel.cancel,
+          onRemoveModel: () => {
+            void removeMatting()
+            setNotice({ text: 'AI model removed from this browser.', tone: 'info' })
+          },
+          progress: analyzer.progressOf(clip),
+          error: analyzer.error,
+          view: bgView,
+          onView: setBgView,
+          checker,
+          onChecker: setChecker,
+          picking: picking === clip.id,
+          onPicking: (on: boolean) => setPicking(on ? clip.id : null),
+          onAuto: async () => {
+            const item = allMedia.get(clip.sourceId)
+            if (!item?.width) return null
+            const t = now()
+            const inside = t >= clip.start && t < clipEnd(clip)
+            const source = await grabFrame(
+              item,
+              clip.kind === 'image' ? 0 : clip.offset + (inside ? t - clip.start : 0),
+            )
+            return source ? detectScreenColor(borderPixels(source, item)) : null
+          },
+          onApplyToMedia: () => {
+            edit((p) => ({
+              ...p,
+              clips: p.clips.map((c) =>
+                c.sourceId === clip.sourceId ? { ...c, background: clip.background } : c,
+              ),
+            }))
+            setNotice({
+              text: `Background removal applied to ${siblings} more clip(s).`,
+              tone: 'info',
+            })
+          },
+          siblings,
+          nothingBelow,
+          onAddBackground: () => bgInput.current?.click(),
+        }
+      })()
+    : null
 
   const onTimelineDrop = useCallback(
     (item: DropItem, target: DropTarget | null) => {
@@ -639,6 +805,13 @@ export default function VideoEditorTool() {
     setExportError(null)
     setExportRun({ stage: 'audio', frame: 0, frames: 0, fps: 0 })
     try {
+      if (historyRef.current.present.clips.some((c) => c.background?.mode === 'ai')) {
+        if (mattingModel.getState().status !== 'ready') await installMatting()
+        await analyzer.complete((m) =>
+          setExportRun({ stage: 'masks', frame: m.done, frames: m.total, fps: 0 }),
+        )
+        controller.signal.throwIfAborted()
+      }
       const target = { ...settings, size }
       const blob = await exportVideo({
         project: historyRef.current.present,
@@ -650,6 +823,7 @@ export default function VideoEditorTool() {
         title,
         signal: controller.signal,
         onProgress: setExportRun,
+        maskOf: analyzer.maskOf,
       })
       const name = videoFileName(title)
       downloadBlob(blob, name)
@@ -657,7 +831,7 @@ export default function VideoEditorTool() {
     } catch (error) {
       if (!controller.signal.aborted) {
         setExportError(
-          error instanceof ExportError
+          error instanceof ExportError || (error instanceof Error && error.message.includes('AI'))
             ? error.message
             : 'Export failed. Try HD, or a shorter video.',
         )
@@ -750,6 +924,17 @@ export default function VideoEditorTool() {
         pageDrop.over && 'rounded-3xl outline-2 outline-offset-8 outline-purple-500 outline-dashed',
       )}
     >
+      <input
+        ref={bgInput}
+        type="file"
+        accept="image/*,video/*"
+        className="sr-only"
+        tabIndex={-1}
+        onChange={(event) => {
+          void addBackground([...(event.target.files ?? [])])
+          event.target.value = ''
+        }}
+      />
       <input
         ref={fileInput}
         type="file"
@@ -860,6 +1045,23 @@ export default function VideoEditorTool() {
                 flush()
                 dispatch({ type: 'commit', project: p, base })
               }}
+              maskOf={analyzer.maskOf}
+              maskVersion={maskVersion}
+              inspect={inspect}
+              checker={removingBg && checker}
+              picking={picking}
+              onPicked={(color, live) => {
+                const target = historyRef.current.present.clips.find((c) => c.id === picking)
+                if (!target) return
+                const background = {
+                  ...target.background,
+                  mode: 'chroma' as const,
+                  chroma: { ...target.background.chroma, color },
+                }
+                edit((p) => updateClip(p, target.id, { background }), live)
+              }}
+              onPickEnd={stopPicking}
+              status={previewStatus}
             />
           </div>
           {/* Transport. */}
@@ -946,6 +1148,7 @@ export default function VideoEditorTool() {
           onTransition={(s, live) => cut && applyTransition(cut.clip.id, s, live)}
           transitionDefaults={transitionDefaults}
           onTransitionDefaults={setTransitionDefaults}
+          removeBg={removeBg ?? undefined}
           onTransitionAll={(s) => {
             if (!cut) return
             commit(setChannelTransitions(historyRef.current.present, cut.clip.trackId, s))

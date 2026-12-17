@@ -5,6 +5,7 @@
  * operation is pure and returns a new project. Unit-tested.
  */
 import * as A from '../../audio/edit/project'
+import { type BackgroundRemoval, noRemoval } from './background'
 import { defaultFilter, type FilterSettings } from './filters'
 import { identityTransform, type Transform } from './transform'
 import { MAX_TRANSITION, MIN_TRANSITION, type TransitionSettings } from './transitions'
@@ -22,6 +23,8 @@ export interface VClip extends A.Clip {
   kind: ClipKind
   transform: Transform
   filter: FilterSettings
+  /** Green screen or AI background removal, applied before the filter. */
+  background: BackgroundRemoval
   /** Transition into the next clip on the channel, used when the two touch. */
   transition: TransitionSettings | null
   /** A video clip whose sound moved to its own audio clip. */
@@ -195,6 +198,7 @@ export function addMediaClip(p: VProject, input: NewMediaClip): VProject {
     fadeOut: 0,
     transform: identityTransform,
     filter: defaultFilter,
+    background: noRemoval,
     transition: null,
     detachAudio: false,
   }
@@ -248,7 +252,10 @@ export const deleteClips = (p: VProject, ids: string[], ripple = false) =>
 export const duplicateClips = (p: VProject, ids: string[]) => v(A.duplicateClips(p, ids))
 
 export type ClipPatch = Partial<
-  Pick<VClip, 'name' | 'gain' | 'fadeIn' | 'fadeOut' | 'transform' | 'filter' | 'detachAudio'>
+  Pick<
+    VClip,
+    'name' | 'gain' | 'fadeIn' | 'fadeOut' | 'transform' | 'filter' | 'background' | 'detachAudio'
+  >
 >
 
 export function updateClip(p: VProject, id: string, patch: ClipPatch): VProject {
@@ -388,6 +395,7 @@ export function detachAudio(
     start: free ?? A.nextFreeStart(project.clips, target.id, clip.duration, clip.start),
     transform: identityTransform,
     filter: defaultFilter,
+    background: noRemoval,
     transition: null,
     detachAudio: false,
   }

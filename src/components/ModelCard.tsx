@@ -11,10 +11,17 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { formatBytes } from '@/lib/format'
-import { MODEL, type ModelState } from '@/wasm/separator/client'
+import type { ModelInfo, ModelState } from '@/wasm/modelStore'
 
 interface Props {
+  model: Pick<ModelInfo, 'name' | 'bytes'>
   state: ModelState
+  /** What stays private, e.g. "Your audio never leaves your device." */
+  privacy: string
+  /** Shown while the model is saved but not loaded yet. */
+  cachedNote: string
+  /** The non-AI way to go on, e.g. "Skip, use Fast". */
+  skipLabel: string
   onInstall: () => void
   onCancel: () => void
   onRemove: () => void
@@ -42,8 +49,18 @@ function Bar({ value }: { value?: number }) {
 }
 
 /** Tells the user about the one-time AI download, shows its progress, and lets them skip it. */
-export function ModelCard({ state, onInstall, onCancel, onRemove, onSkip }: Props) {
-  const size = formatBytes(MODEL.bytes)
+export function ModelCard({
+  model,
+  state,
+  privacy,
+  cachedNote,
+  skipLabel,
+  onInstall,
+  onCancel,
+  onRemove,
+  onSkip,
+}: Props) {
+  const size = formatBytes(model.bytes)
 
   if (state.status === 'ready') {
     return (
@@ -85,7 +102,7 @@ export function ModelCard({ state, onInstall, onCancel, onRemove, onSkip }: Prop
           className="size-4 shrink-0 text-purple-600 dark:text-purple-300"
           aria-hidden="true"
         />
-        <span className="flex-1">AI model saved on this device. It loads when you split.</span>
+        <span className="flex-1">{cachedNote}</span>
         <button
           type="button"
           onClick={onRemove}
@@ -128,7 +145,7 @@ export function ModelCard({ state, onInstall, onCancel, onRemove, onSkip }: Prop
           <p className="mt-0.5 leading-relaxed text-zinc-600 dark:text-zinc-300">
             {state.status === 'installing'
               ? 'Preparing the engine and testing your GPU. This takes a few seconds.'
-              : `${MODEL.name}, ${size}. Saved in this browser and reused offline. Your audio never leaves your device.`}
+              : `${model.name}, ${size}. Saved in this browser and reused offline. ${privacy}`}
           </p>
         </div>
       </div>
@@ -176,7 +193,7 @@ export function ModelCard({ state, onInstall, onCancel, onRemove, onSkip }: Prop
         )}
         <Button size="sm" variant="ghost" onClick={onSkip}>
           <Zap className="size-4" aria-hidden="true" />
-          Skip, use Fast
+          {skipLabel}
         </Button>
       </div>
     </div>

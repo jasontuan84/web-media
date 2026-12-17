@@ -158,7 +158,7 @@ export function ClipTimeline({
   return (
     <div
       ref={scrollRef}
-      className="relative [scrollbar-width:thin] overflow-x-auto overflow-y-hidden rounded-2xl border border-zinc-200/70 bg-zinc-100/60 px-3 dark:border-white/10 dark:bg-black/30"
+      className="relative overflow-x-auto overflow-y-hidden rounded-2xl border border-zinc-200/70 bg-zinc-100/60 px-3 dark:border-white/10 dark:bg-black/30"
     >
       <div ref={contentRef} className="relative select-none" style={{ width: `${zoom * 100}%` }}>
         {/* Ruler: click or drag to move the playhead. */}

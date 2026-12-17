@@ -4,12 +4,20 @@
  * its canvas. The preview and the export each own one, so both run the same
  * code and show the same frame.
  */
+import { hexToRgb as hexToBytes } from '../background'
 import { isNeutral, resolveFilter } from '../filters'
 import type { VClip } from '../project'
-import type { Layer } from '../scene'
+import type { ClipLayer, Layer } from '../scene'
 import type { BackgroundKind } from '../settings'
 import { boxOf, fillScale, identityTransform, quadMatrix, type Size } from '../transform'
-import { blurFragment, clipFragment, clipVertex, screenVertex, transitionFragment } from './shaders'
+import {
+  blurFragment,
+  checkerFragment,
+  clipFragment,
+  clipVertex,
+  screenVertex,
+  transitionFragment,
+} from './shaders'
 
 export type PictureSource = HTMLVideoElement | ImageBitmap | HTMLCanvasElement | HTMLImageElement
 
@@ -21,7 +29,33 @@ export interface FrameScene {
   pictureOf: (clip: VClip) => PictureSource | null
   /** Natural size of a clip's media. */
   sizeOf: (clip: VClip) => Size | undefined
+  /** AI masks around a source time; null while none is ready (the clip is drawn whole). */
+  maskOf?: (clip: VClip, sourceTime: number) => MaskSample | null
+  /** Preview only: shows one clip's matte or original, to judge a background removal. */
+  inspect?: { clipId: string; view: InspectView } | null
+  /** Preview only: a checkerboard where the frame is transparent. */
+  checker?: boolean
 }
+
+export type InspectView = 'result' | 'matte' | 'original'
+
+/** One AI mask: one byte per pixel, 255 where the subject is. */
+export interface MaskFrame {
+  data: Uint8Array
+  width: number
+  height: number
+}
+
+/** The two masks around a moment, blended by `mix`. */
+export interface MaskSample {
+  a: MaskFrame
+  b: MaskFrame
+  mix: number
+}
+
+const VIEW_CODE: Record<InspectView, number> = { result: 0, matte: 1, original: 2 }
+/** Mask textures kept on the GPU; the oldest go first. */
+const MASK_CACHE = 48
 
 type Program = { program: WebGLProgram; uniforms: Map<string, WebGLUniformLocation | null> }
 
@@ -46,6 +80,9 @@ export class Compositor {
   private clip: Program
   private transition: Program
   private blur: Program
+  private checker: Program
+  private masks = new Map<MaskFrame, WebGLTexture>()
+  private blank: WebGLTexture
   private quad: WebGLVertexArrayObject
   private textures = new Map<PictureSource, WebGLTexture>()
   private targets: { from?: Target; to?: Target; small?: Target } = {}
@@ -66,6 +103,7 @@ export class Compositor {
     this.clip = this.link(clipVertex, clipFragment)
     this.transition = this.link(screenVertex, transitionFragment)
     this.blur = this.link(screenVertex, blurFragment)
+    this.checker = this.link(screenVertex, checkerFragment)
 
     const vao = gl.createVertexArray()
     const buffer = gl.createBuffer()
@@ -82,6 +120,52 @@ export class Compositor {
     this.quad = vao
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    // Bound to the mask units when a clip has no mask, so no sampler ever
+    // points at a texture that is also being drawn into.
+    this.blank = this.maskTexture({ data: new Uint8Array([255]), width: 1, height: 1 })
+  }
+
+  private maskTexture(mask: MaskFrame): WebGLTexture {
+    const gl = this.gl
+    const tex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.R8,
+      mask.width,
+      mask.height,
+      0,
+      gl.RED,
+      gl.UNSIGNED_BYTE,
+      mask.data,
+    )
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    return tex
+  }
+
+  /** The texture of an AI mask, uploaded on first use. */
+  private mask(mask: MaskFrame): WebGLTexture {
+    let tex = this.masks.get(mask)
+    if (tex) {
+      // Most recently used last.
+      this.masks.delete(mask)
+      this.masks.set(mask, tex)
+      return tex
+    }
+    tex = this.maskTexture(mask)
+    this.masks.set(mask, tex)
+    while (this.masks.size > MASK_CACHE) {
+      const [oldest, oldTex] = this.masks.entries().next().value as [MaskFrame, WebGLTexture]
+      this.gl.deleteTexture(oldTex)
+      this.masks.delete(oldest)
+    }
+    return tex
   }
 
   private link(vertex: string, fragment: string): Program {
@@ -182,7 +266,11 @@ export class Compositor {
   }
 
   /** Draws one clip's picture into the bound framebuffer. */
-  private drawClip(scene: FrameScene, clip: VClip, opts: { cover?: boolean } = {}): boolean {
+  private drawClip(
+    scene: FrameScene,
+    { clip, sourceTime }: ClipLayer,
+    opts: { cover?: boolean } = {},
+  ): boolean {
     const gl = this.gl
     const source = scene.pictureOf(clip)
     const size = scene.sizeOf(clip)
@@ -214,12 +302,55 @@ export class Compositor {
       gl.uniform3fv(this.u(p, 'u_shadows'), f.shadows)
       gl.uniform3fv(this.u(p, 'u_highlights'), f.highlights)
     }
+    this.setRemoval(scene, clip, sourceTime, opts.cover === true)
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, tex)
     gl.uniform1i(this.u(p, 'u_tex'), 0)
     gl.bindVertexArray(this.quad)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    gl.activeTexture(gl.TEXTURE0)
     return true
+  }
+
+  /** Background removal uniforms and mask textures (units 1 and 2) for one clip. */
+  private setRemoval(scene: FrameScene, clip: VClip, sourceTime: number, cover: boolean) {
+    const gl = this.gl
+    const p = this.clip
+    const removal = clip.background
+    let mode = 0
+    let maskA = this.blank
+    let maskB = this.blank
+    let mix = 0
+    if (removal?.mode === 'chroma') {
+      mode = 1
+      const key = removal.chroma
+      const [r, g, b] = hexToBytes(key.color)
+      gl.uniform3f(this.u(p, 'u_keyColor'), r / 255, g / 255, b / 255)
+      gl.uniform1i(this.u(p, 'u_keyChannel'), g >= r && g >= b ? 1 : b >= r ? 2 : 0)
+      gl.uniform1f(this.u(p, 'u_similarity'), key.similarity)
+      gl.uniform1f(this.u(p, 'u_smoothness'), key.smoothness)
+      gl.uniform1f(this.u(p, 'u_spill'), key.spill)
+    } else if (removal?.mode === 'ai') {
+      const sample = scene.maskOf?.(clip, sourceTime)
+      if (sample) {
+        mode = 2
+        maskA = this.mask(sample.a)
+        maskB = this.mask(sample.b)
+        mix = sample.mix
+        gl.uniform1f(this.u(p, 'u_maskEdge'), removal.ai.edge)
+        gl.uniform1f(this.u(p, 'u_maskSoft'), removal.ai.softness)
+      }
+    }
+    gl.uniform1i(this.u(p, 'u_removal'), mode)
+    const view = !cover && scene.inspect?.clipId === clip.id ? scene.inspect.view : 'result'
+    gl.uniform1i(this.u(p, 'u_view'), VIEW_CODE[view])
+    gl.uniform1f(this.u(p, 'u_maskMix'), mix)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, maskA)
+    gl.uniform1i(this.u(p, 'u_maskA'), 1)
+    gl.activeTexture(gl.TEXTURE2)
+    gl.bindTexture(gl.TEXTURE_2D, maskB)
+    gl.uniform1i(this.u(p, 'u_maskB'), 2)
   }
 
   private bindOutput(target: Target | null) {
@@ -241,11 +372,16 @@ export class Compositor {
     this.bindOutput(null)
     gl.clearColor(r, g, b, 1)
     gl.clear(gl.COLOR_BUFFER_BIT)
+    if (scene.checker) {
+      this.activate(this.checker)
+      gl.bindVertexArray(this.quad)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    }
 
     // Blurred background: the bottom picture, covering the frame, small and soft.
     const bottom = scene.layers[0]
-    if (bg.kind === 'blur' && bottom) {
-      const clip = bottom.kind === 'clip' ? bottom.clip : bottom.from.clip
+    if (bg.kind === 'blur' && bottom && !scene.checker) {
+      const under = bottom.kind === 'clip' ? bottom : bottom.from
       const small = this.target(
         'small',
         Math.max(2, Math.round(W / BLUR_DOWNSCALE)),
@@ -254,7 +390,7 @@ export class Compositor {
       this.bindOutput(small)
       gl.clearColor(0, 0, 0, 1)
       gl.clear(gl.COLOR_BUFFER_BIT)
-      if (this.drawClip(scene, clip, { cover: true })) {
+      if (this.drawClip(scene, under, { cover: true })) {
         this.bindOutput(null)
         const p = this.blur
         this.activate(p)
@@ -271,7 +407,7 @@ export class Compositor {
 
     for (const layer of scene.layers) {
       if (layer.kind === 'clip') {
-        this.drawClip(scene, layer.clip)
+        this.drawClip(scene, layer)
         continue
       }
       const from = this.target('from', W, H)
@@ -283,7 +419,7 @@ export class Compositor {
         this.bindOutput(target)
         gl.clearColor(0, 0, 0, 0)
         gl.clear(gl.COLOR_BUFFER_BIT)
-        this.drawClip(scene, side.clip)
+        this.drawClip(scene, side)
       }
       this.bindOutput(null)
       const p = this.transition
@@ -313,6 +449,9 @@ export class Compositor {
     const gl = this.gl
     for (const tex of this.textures.values()) gl.deleteTexture(tex)
     this.textures.clear()
+    for (const tex of this.masks.values()) gl.deleteTexture(tex)
+    this.masks.clear()
+    gl.deleteTexture(this.blank)
     for (const t of Object.values(this.targets)) {
       if (!t) continue
       gl.deleteFramebuffer(t.fbo)

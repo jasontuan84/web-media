@@ -71,6 +71,28 @@ export function boxOf(t: Transform, media: Size, frame: Size): Box {
   }
 }
 
+/**
+ * Where a frame point falls on the picture, 0..1 from its top-left (flips
+ * included), or null when the point is off the picture.
+ */
+export function uvAt(
+  box: Box,
+  px: number,
+  py: number,
+  flip: { flipX: boolean; flipY: boolean } = { flipX: false, flipY: false },
+): { u: number; v: number } | null {
+  const dx = px - box.cx
+  const dy = py - box.cy
+  const cos = Math.cos(-box.angle)
+  const sin = Math.sin(-box.angle)
+  let u = (dx * cos - dy * sin) / box.width + 0.5
+  let v = (dx * sin + dy * cos) / box.height + 0.5
+  if (u < 0 || u > 1 || v < 0 || v > 1) return null
+  if (flip.flipX) u = 1 - u
+  if (flip.flipY) v = 1 - v
+  return { u, v }
+}
+
 /** The four corners, clockwise from top-left, in frame pixels. */
 export function corners(box: Box): [number, number][] {
   const cos = Math.cos(box.angle)

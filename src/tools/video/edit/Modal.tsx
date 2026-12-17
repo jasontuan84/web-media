@@ -68,9 +68,7 @@ export function Modal({
             <X className="size-5" aria-hidden="true" />
           </button>
         </header>
-        <div className="min-h-0 flex-1 [scrollbar-width:thin] overflow-y-auto px-6 py-5">
-          {children}
-        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
         {footer && (
           <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-zinc-200/70 px-6 py-4 dark:border-white/10">
             {footer}

@@ -193,7 +193,12 @@ export function ProjectSettingsDialog({
   )
 }
 
-const stageText = { audio: 'Mixing the sound', video: 'Rendering frames', mux: 'Writing the MP4' }
+const stageText = {
+  masks: 'Removing backgrounds (AI)',
+  audio: 'Mixing the sound',
+  video: 'Rendering frames',
+  mux: 'Writing the MP4',
+}
 
 export function ExportDialog({
   settings,
@@ -224,8 +229,8 @@ export function ExportDialog({
   const frame = frameSize(settings.ratio, size)
   const estimate = estimateBytes(duration, bps, settings.audio.bitrate)
   const ratio = running
-    ? running.stage === 'video'
-      ? running.frame / running.frames
+    ? running.stage === 'video' || running.stage === 'masks'
+      ? running.frame / Math.max(1, running.frames)
       : running.stage === 'mux'
         ? 1
         : 0
@@ -315,7 +320,8 @@ export function ExportDialog({
               <span className="flex items-center gap-2 font-medium">
                 <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
                 {stageText[running.stage]}
-                {running.stage === 'video' && ` ${running.frame}/${running.frames}`}
+                {(running.stage === 'video' || running.stage === 'masks') &&
+                  ` ${running.frame}/${running.frames}`}
               </span>
               <span className="font-mono text-zinc-500 tabular-nums">
                 {remaining !== null

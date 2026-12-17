@@ -867,7 +867,7 @@ export function Timeline({
         }}
         onMouseDown={(e) => e.button === 1 && e.preventDefault()}
         className={cn(
-          'relative max-h-[min(46vh,520px)] [scrollbar-width:thin] overflow-auto overscroll-contain rounded-2xl border border-zinc-200/70 bg-zinc-50/70 dark:border-white/10 dark:bg-black/30',
+          'relative max-h-[min(46vh,520px)] overflow-auto overscroll-contain rounded-2xl border border-zinc-200/70 bg-zinc-50/70 dark:border-white/10 dark:bg-black/30',
           panning && 'cursor-grabbing [&_*]:!cursor-grabbing',
         )}
       >

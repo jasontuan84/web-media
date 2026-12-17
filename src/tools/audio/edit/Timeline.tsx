@@ -437,7 +437,7 @@ export function Timeline({
   return (
     <div
       ref={scrollRef}
-      className="relative max-h-[min(70vh,640px)] [scrollbar-width:thin] overflow-auto overscroll-x-contain rounded-2xl border border-zinc-200/70 bg-zinc-50/70 dark:border-white/10 dark:bg-black/30"
+      className="relative max-h-[min(70vh,640px)] overflow-auto overscroll-x-contain rounded-2xl border border-zinc-200/70 bg-zinc-50/70 dark:border-white/10 dark:bg-black/30"
     >
       <div
         ref={contentRef}

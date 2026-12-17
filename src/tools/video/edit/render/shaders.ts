@@ -15,12 +15,28 @@ void main() {
   v_uv = a_pos * u_flip + 0.5;
 }`
 
-/** Samples a picture and runs the color filter. */
+/**
+ * Samples a picture, removes its background (chroma key or AI mask), then
+ * runs the color filter. u_view (preview only): 0 result, 1 matte (the
+ * kept opacity in grey), 2 original (no removal).
+ */
 export const clipFragment = `#version 300 es
 precision highp float;
 in vec2 v_uv;
 uniform sampler2D u_tex;
 uniform float u_opacity;
+uniform int u_removal;
+uniform int u_view;
+uniform vec3 u_keyColor;
+uniform int u_keyChannel;
+uniform float u_similarity;
+uniform float u_smoothness;
+uniform float u_spill;
+uniform sampler2D u_maskA;
+uniform sampler2D u_maskB;
+uniform float u_maskMix;
+uniform float u_maskEdge;
+uniform float u_maskSoft;
 uniform bool u_filter;
 uniform float u_brightness;
 uniform float u_contrast;
@@ -43,9 +59,38 @@ vec3 hueRotate(vec3 c, float a) {
   return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca);
 }
 
+vec2 chromaOf(vec3 c) {
+  return vec2(dot(c, vec3(-0.168736, -0.331264, 0.5)), dot(c, vec3(0.5, -0.418688, -0.081312)));
+}
+
 void main() {
   vec4 tex = texture(u_tex, v_uv);
   vec3 c = tex.rgb;
+  float keep = 1.0;
+  int removal = u_view == 2 ? 0 : u_removal;
+  if (removal == 1) {
+    float d = length(chromaOf(c) - chromaOf(u_keyColor)) * 2.0;
+    float lo = u_similarity * 0.5;
+    keep = smoothstep(lo, lo + u_smoothness * 0.5 + 0.001, d);
+    // Spill: the screen's channel may not exceed the other two.
+    float limit = u_keyChannel == 1 ? max(c.r, c.b) : u_keyChannel == 2 ? max(c.r, c.g) : max(c.g, c.b);
+    vec3 fixedC = c;
+    if (u_keyChannel == 0) fixedC.r = min(c.r, limit);
+    else if (u_keyChannel == 1) fixedC.g = min(c.g, limit);
+    else fixedC.b = min(c.b, limit);
+    c = mix(c, fixedC, u_spill);
+  } else if (removal == 2) {
+    float m = mix(texture(u_maskA, v_uv).r, texture(u_maskB, v_uv).r, u_maskMix);
+    float center = 0.5 - u_maskEdge * 0.4;
+    float width = 0.02 + u_maskSoft * 0.5;
+    keep = smoothstep(center - width * 0.5, center + width * 0.5, m);
+  }
+  if (u_view == 1 && u_removal != 0) {
+    float k = keep * tex.a;
+    outColor = vec4(vec3(k), 1.0);
+    return;
+  }
+  tex.a *= keep;
   if (u_filter) {
     c += u_brightness;
     c = (c - 0.5) * u_contrast + 0.5;
@@ -218,4 +263,14 @@ void main() {
   }
   else o = mix(a, b, p);
   outColor = o;
+}`
+
+/** Grey checkerboard behind the pictures, to show what is transparent (preview only). */
+export const checkerFragment = `#version 300 es
+precision highp float;
+out vec4 outColor;
+void main() {
+  vec2 cell = floor(gl_FragCoord.xy / 12.0);
+  float on = mod(cell.x + cell.y, 2.0);
+  outColor = vec4(vec3(mix(0.24, 0.32, on)), 1.0);
 }`

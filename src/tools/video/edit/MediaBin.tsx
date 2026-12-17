@@ -85,7 +85,7 @@ export function MediaBin({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 [scrollbar-width:thin] space-y-2 overflow-y-auto p-3">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
         {loading.map((name) => (
           <div
             key={name}

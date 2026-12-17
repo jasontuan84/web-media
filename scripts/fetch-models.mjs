@@ -1,5 +1,5 @@
 /**
- * Downloads the AI models the site serves itself into public/models and
+ * Downloads the AI models the site serves itself (vocal separation, background removal) into public/models and
  * verifies their SHA-256. Models are too large for git: run `pnpm models`
  * after cloning and before building.
  */
@@ -26,6 +26,13 @@ const models = [
     url: 'https://huggingface.co/StemSplitio/htdemucs-onnx/resolve/main/htdemucs_fp16weights.onnx',
     size: 165612636,
     sha256: 'd05c269d0178d2a72ad484b10b11dd370193fc923201c3b27a99f848745db70a',
+  },
+  {
+    // MODNet portrait matting (Apache-2.0, ZHKKKe/MODNet), ONNX export by Xenova, pinned revision.
+    file: 'modnet.onnx',
+    url: 'https://huggingface.co/Xenova/modnet/resolve/fa2fa546052fba4c08921230a26cc69a333fca12/onnx/model.onnx',
+    size: 25888640,
+    sha256: '07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9',
   },
 ]
 

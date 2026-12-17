@@ -15,7 +15,7 @@ import type { Source } from '../../../audio/edit/sources'
 import type { MediaItem } from '../media'
 import { seekVideo } from '../media'
 import { audioView, projectDuration, type VClip, type VProject } from '../project'
-import { Compositor } from '../render/compositor'
+import { Compositor, type FrameScene } from '../render/compositor'
 import { VideoPool } from '../render/videoPool'
 import { layerClips, layersAt } from '../scene'
 import { frameSize, type ProjectSettings, type SizePreset } from '../settings'
@@ -29,7 +29,7 @@ import {
   toAnnexB,
 } from './h264'
 
-export type ExportStage = 'audio' | 'video' | 'mux'
+export type ExportStage = 'masks' | 'audio' | 'video' | 'mux'
 
 export interface ExportProgress {
   stage: ExportStage
@@ -79,7 +79,9 @@ async function pickConfig(
   )
 }
 
-const tick = () => new Promise((r) => setTimeout(r, 0))
+const tick = () => new Promise((r) => setTimeout(r, 4))
+/** How long the encoder may hold frames without taking more before the export fails. */
+const ENCODER_STALL_MS = 15_000
 
 export async function exportVideo({
   project,
@@ -91,6 +93,7 @@ export async function exportVideo({
   title,
   signal,
   onProgress,
+  maskOf,
 }: {
   project: VProject
   media: Map<string, MediaItem>
@@ -101,6 +104,8 @@ export async function exportVideo({
   title: string
   signal: AbortSignal
   onProgress: (p: ExportProgress) => void
+  /** AI background masks (all made before the export starts). */
+  maskOf?: FrameScene['maskOf']
 }): Promise<Blob> {
   if (!canExportVideo()) {
     throw new ExportError('This browser cannot encode video. Try Chrome, Edge or Safari.')
@@ -194,6 +199,7 @@ export async function exportVideo({
           const item = media.get(clip.sourceId)
           return item ? { width: item.width, height: item.height } : undefined
         },
+        maskOf,
       })
       const videoFrame = new VideoFrame(canvas, {
         timestamp: Math.round((n * 1_000_000) / fps),
@@ -201,7 +207,18 @@ export async function exportVideo({
       })
       encoder.encode(videoFrame, { keyFrame: n % (fps * 2) === 0 })
       videoFrame.close()
-      while (encoder.encodeQueueSize > 4) await tick()
+      // Back-pressure, but never forever: an encoder that stops taking frames is an error.
+      const waitStart = performance.now()
+      while (encoder.encodeQueueSize > 4) {
+        if (failure) throw failure
+        signal.throwIfAborted()
+        if (performance.now() - waitStart > ENCODER_STALL_MS) {
+          throw new ExportError(
+            'The video encoder stopped responding. Close other tabs that play video and try again.',
+          )
+        }
+        await tick()
+      }
       if (n % 5 === 0 || n === frames - 1) {
         const seconds = (performance.now() - started) / 1000
         onProgress({

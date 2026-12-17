@@ -12,6 +12,7 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { ModelCard } from '@/components/ModelCard'
 import { FileDropArea } from '@/components/tool/FileDropArea'
 import { Button } from '@/components/ui/Button'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
@@ -25,6 +26,7 @@ import {
   cancelDownload,
   checkModel,
   installModel,
+  MODEL,
   removeModel,
   useModelState,
 } from '@/wasm/separator/client'
@@ -33,7 +35,6 @@ import { SourceCard } from '../split/SourceCard'
 import { formatTime } from '../split/split'
 import { acceptAttribute, useSplitSource } from '../split/useSplitSource'
 import { KeyCard } from './KeyCard'
-import { ModelCard } from './ModelCard'
 import {
   defaultSettings,
   estimateSeconds,
@@ -283,7 +284,11 @@ export default function VocalIsolatorTool() {
           {settings.engine === 'ai' ? (
             <>
               <ModelCard
+                model={MODEL}
                 state={model}
+                privacy="Your audio never leaves your device."
+                cachedNote="AI model saved on this device. It loads when you split."
+                skipLabel="Skip, use Fast"
                 onInstall={() => installModel().catch(() => undefined)}
                 onCancel={cancelDownload}
                 onRemove={() => void removeModel()}

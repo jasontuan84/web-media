@@ -128,6 +128,22 @@ export const ClipView = memo(function ClipView({
           {clip.filter.preset !== 'original' && (
             <span className="rounded bg-black/40 px-1 font-medium">{filter.name}</span>
           )}
+          {clip.background?.mode === 'chroma' && (
+            <span
+              className="rounded bg-emerald-500/70 px-1 font-medium"
+              title="Green screen removed"
+            >
+              Key
+            </span>
+          )}
+          {clip.background?.mode === 'ai' && (
+            <span
+              className="rounded bg-gradient-to-r from-violet-500/80 to-fuchsia-500/80 px-1 font-medium"
+              title="Background removed with AI"
+            >
+              AI cutout
+            </span>
+          )}
           {clip.detachAudio && (
             <span className="rounded bg-black/40 px-1 font-medium">no sound</span>
           )}
