@@ -1,165 +1,165 @@
-# Phân tích: Video Extract (tách audio và ảnh keyframe từ video)
+# Analysis: Video Extract (pull audio and keyframe images from a video)
 
-Ngày: 2026-12-17. Trạng thái: đã làm, code ở `src/tools/video/extract/`.
+Date: 2026-12-17. Status: done, code in `src/tools/video/extract/`.
 
-Mockup tương tác: https://claude.ai/artifact/FhcRxZiXwAyNiXCt7MD5jQ
+Interactive mockup: https://claude.ai/artifact/FhcRxZiXwAyNiXCt7MD5jQ
 
-## Ý tưởng
+## Idea
 
-Người dùng chọn hoặc kéo thả một video. Tool tự động:
+The user picks or drops a video. The tool automatically:
 
-- Tách audio của video, cho nghe thử và lưu (giữ nguyên hoặc đổi định dạng).
-- Tách các ảnh keyframe, hiện thành lưới ảnh, cho chọn nhiều ảnh và lưu.
-- Có khung preview video, đồng bộ với lưới ảnh.
+- Extracts the video's audio, lets the user preview and save it (as is or in another format).
+- Extracts keyframe images, shows them in a grid, lets the user select several and save them.
+- Shows a video preview, kept in sync with the image grid.
 
-## Kết luận
+## Conclusion
 
-Làm được hoàn toàn bằng những gì đã có: ffmpeg.wasm (`src/wasm/ffmpeg`), `TrackRow` và `Waveform` của Vocal Isolator, `formats.ts` của Audio Converter, `zipFiles` và `downloadBlob`. Không cần model AI, không cần tải thêm gì ngoài lõi ffmpeg (~32 MB, đã cache nếu từng mở tool khác).
+Fully doable with what already exists: ffmpeg.wasm (`src/wasm/ffmpeg`), `TrackRow` and `Waveform` from the Vocal Isolator, `formats.ts` from the Audio Converter, `zipFiles` and `downloadBlob`. No AI model, nothing to download beyond the ffmpeg core (~32 MB, already cached if another tool was opened before).
 
-## Kỹ thuật
+## Technical approach
 
-| Phần | Cách làm | Ghi chú |
+| Part | Approach | Notes |
 | --- | --- | --- |
-| Đọc thông tin video | `probe.ts` có sẵn: độ phân giải, codec, fps, thời lượng, có audio hay không | Mount file bằng WORKERFS (`mount: true`), video lớn không tốn RAM gấp đôi |
-| Audio | **Original**: `-vn -c:a copy` sang container hợp (AAC → `.m4a`, Opus → `.webm`/`.ogg`, MP3 → `.mp3`). Gần như tức thì, không giảm chất lượng. **MP3 / WAV / FLAC**: encode lại, dùng lại `formats.ts` | Video không có audio: block audio hiện trạng thái trống, không báo lỗi |
-| Keyframe (mặc định) | `-skip_frame nokey -ss S -t D -i in -vf showinfo -fps_mode passthrough -c:v libwebp -quality 92 -f image2pipe out.webp`. Chỉ giải mã I-frame nên nhanh. Mọi ảnh của một đoạn nằm trong một file (luồng WebP), tách bằng độ dài trong header RIFF. Lấy thời gian từng ảnh từ log `showinfo` (`pts_time`) | Video quay điện thoại thường có keyframe 1 đến 2 giây một lần: 3 phút có thể ra 100 đến 180 ảnh |
-| Đổi cảnh (tuỳ chọn) | `-vf "select='gt(scene,0.3)',showinfo"`. Phải giải mã mọi frame, chậm hơn nhiều trong WASM | Nên scale nhỏ trước khi so (`scale=320:-1`) rồi lấy ảnh đủ độ phân giải sau theo thời gian |
-| Mỗi N giây (tuỳ chọn) | `-vf "fps=1/N"` hoặc nhiều lệnh `-ss t -frames:v 1` (seek nhanh) | Dễ đoán số ảnh trước |
-| Ẩn ảnh gần giống | Tính dHash (8x8) của mỗi thumbnail trên canvas, ẩn ảnh có khoảng cách Hamming nhỏ với ảnh trước | Cảnh tĩnh sinh nhiều keyframe giống nhau; bật mặc định, hiện số ảnh đã ẩn |
-| Lưu ảnh | Trích ra WebP chất lượng 92. Khi lưu, đổi sang JPG hoặc PNG bằng `OffscreenCanvas.convertToBlob`; WebP lưu nguyên bản | Lưu 1 ảnh: tải thẳng. Nhiều ảnh: `zipFiles` (đã level 0, hợp với ảnh nén sẵn) |
-| Tên file | `{tên video} - 00m42s000.jpg`, `{tên video}.m4a`, zip `{tên video} - frames.zip` | Sắp xếp theo tên là đúng thứ tự thời gian |
+| Read video info | Existing `probe.ts`: resolution, codec, fps, duration, whether there is audio | Mount the file with WORKERFS (`mount: true`) so large videos do not double RAM usage |
+| Audio | **Original**: `-vn -c:a copy` into a matching container (AAC → `.m4a`, Opus → `.webm`/`.ogg`, MP3 → `.mp3`). Nearly instant, no quality loss. **MP3 / WAV / FLAC**: re-encode, reusing `formats.ts` | Video without audio: the audio block shows an empty state, not an error |
+| Keyframes (default) | `-skip_frame nokey -ss S -t D -i in -vf showinfo -fps_mode passthrough -c:v libwebp -quality 92 -f image2pipe out.webp`. Only I-frames are decoded, so it is fast. All images of a chunk land in one file (a WebP stream), split using the length in each RIFF header. Each image's time comes from the `showinfo` log (`pts_time`) | Phone videos usually have a keyframe every 1 to 2 seconds: 3 minutes can yield 100 to 180 images |
+| Scene change (optional) | `-vf "select='gt(scene,0.3)',showinfo"`. Must decode every frame, much slower in WASM | Scale down before comparing (`scale=320:-1`), then grab full-resolution images by timestamp afterwards |
+| Every N seconds (optional) | `-vf "fps=1/N"` or several `-ss t -frames:v 1` commands (fast seek) | Image count is easy to predict |
+| Hide near-duplicates | Compute a dHash (8x8) of each thumbnail on a canvas, hide images with a small Hamming distance to the previous one | Static scenes produce many similar keyframes; on by default, shows how many were hidden |
+| Save images | Extracted as WebP at quality 92. On save, convert to JPG or PNG with `OffscreenCanvas.convertToBlob`; WebP is saved as is | One image: direct download. Several: `zipFiles` (already level 0, suits pre-compressed images) |
+| File names | `{video name} - 00m42s000.jpg`, `{video name}.m4a`, zip `{video name} - frames.zip` | Sorting by name gives chronological order |
 
-### Hiện kết quả dần dần
+### Progressive results
 
-`engine.run` chỉ trả file khi lệnh xong. Với video dài, lưới ảnh sẽ trống rất lâu. Đề xuất chia video thành các đoạn khoảng 30 giây (`-ss start -t 30` trước `-i`), chạy lần lượt, đoạn nào xong thì ảnh của đoạn đó hiện ngay. Lợi ích:
+`engine.run` only returns files once the command finishes. For long videos the image grid would stay empty for a long time. Proposal: split the video into chunks of about 30 seconds (`-ss start -t 30` before `-i`), run them in sequence, and show each chunk's images as soon as it finishes. Benefits:
 
-- Người dùng thấy ảnh sau vài giây, có thể bắt đầu chọn trong lúc tool vẫn chạy.
-- Thanh tiến trình chính xác (đoạn 4/8).
-- Huỷ được giữa chừng mà vẫn giữ ảnh đã có.
-- Bộ nhớ FS của ffmpeg được dọn sau mỗi đoạn.
+- The user sees images within seconds and can start selecting while the tool is still running.
+- Accurate progress bar (chunk 4/8).
+- Can be cancelled midway while keeping the images already extracted.
+- ffmpeg's FS memory is cleaned up after each chunk.
 
-Thứ tự chạy: audio (Original, nhanh) trước, rồi keyframe. Audio xong sớm nên block audio dùng được ngay.
+Order: audio first (Original, fast), then keyframes. Audio finishes early, so the audio block is usable right away.
 
-### Giới hạn và an toàn bộ nhớ
+### Limits and memory safety
 
-- Giới hạn 300 ảnh. Vượt quá: dừng, báo "Video có hơn 300 keyframe, hãy dùng Mỗi N giây" và gợi ý N.
-- Video 4K: ảnh JPEG khoảng 1 đến 2 MB một ảnh. Lưới hiện thumbnail (`createImageBitmap` với `resizeWidth`) thay vì ảnh gốc để cuộn mượt; giữ Blob gốc để lưu.
-- Thu hồi mọi `URL.createObjectURL` khi đổi video hoặc rời trang.
-- Codec ffmpeg.wasm không giải mã được (ví dụ một số AV1, ProRes): báo lỗi rõ ràng kèm codec, gợi ý chuyển định dạng.
+- Limit of 300 images. Beyond that: stop and report "This video has more than 300 keyframes, use Every N seconds", suggesting a value for N.
+- 4K video: JPEG images are about 1 to 2 MB each. The grid shows thumbnails (`createImageBitmap` with `resizeWidth`) instead of originals for smooth scrolling; the original Blob is kept for saving.
+- Revoke every `URL.createObjectURL` when the video changes or the page is left.
+- Codecs ffmpeg.wasm cannot decode (for example some AV1, ProRes): show a clear error naming the codec and suggest converting.
 
 ## UI/UX
 
-### Bố cục (desktop)
+### Layout (desktop)
 
 ```
 ┌───────────────────────────────────────┬────────────────────┐
-│ Preview video 16:9                    │ AUDIO              │
+│ Video preview 16:9                    │ AUDIO              │
 │ [▶]                                   │ ▶ ▁▃▅▇▅▃ waveform  │
-│ ──|──|──|──●──|──|──|── (tick keyframe)│ Original|MP3|WAV|FLAC
+│ ──|──|──|──●──|──|──|── (keyframe ticks)│ Original|MP3|WAV|FLAC
 │ 00:42.0 / 03:42.5                     │ [Save audio 3.4 MB]│
-│ trip.mp4  3840×2160 · H.264 · 29.97fps│ CÁCH LẤY FRAME     │
+│ trip.mp4  3840×2160 · H.264 · 29.97fps│ FRAME MODE         │
 │                       [Replace video] │ ◉ Keyframes        │
-│                                       │ ○ Đổi cảnh ○ N giây│
-│                                       │ ☑ Ẩn ảnh gần giống │
+│                                       │ ○ Scene ○ N seconds│
+│                                       │ ☑ Hide similar     │
 ├───────────────────────────────────────┴────────────────────┤
 │ FRAMES 48   [Select all]   Shift+click · ⌘A · Enter   S M L │
 │ ┌────┐┌────┐┌────┐┌────┐┌────┐                             │
-│ │☑   ││☐   ││☑NOW││☐   ││☐   │  timestamp ở góc dưới mỗi ảnh│
+│ │☑   ││☐   ││☑NOW││☐   ││☐   │  timestamp in each corner   │
 │ └────┘└────┘└────┘└────┘└────┘                             │
 └────────────────────────────────────────────────────────────┘
         ┌─ 12 selected · ~5 MB  Clear  JPG|PNG|WebP [Save 12 images (.zip)] ─┐
-        (thanh hành động dính đáy màn hình, chỉ nổi bật khi có ảnh được chọn)
+        (action bar sticks to the bottom of the screen, highlighted only when images are selected)
 ```
 
-Lý do: video là trung tâm nên chiếm cột lớn; audio là một kết quả duy nhất nên gọn ở cột phải, ngang tầm mắt; ảnh là kết quả nhiều nhất nên có cả chiều rộng màn hình. Nút lưu ảnh nằm ở thanh dính đáy để người dùng không phải cuộn lên sau khi chọn ở cuối lưới.
+Rationale: the video is the centerpiece, so it gets the large column; audio is a single result, so it sits compactly in the right column at eye level; images are the largest result set, so they get the full screen width. The image save button lives in a sticky bottom bar so the user does not have to scroll back up after selecting at the end of the grid.
 
-### Luồng
+### Flow
 
-1. **Trống**: `FileDropArea` "Drop a video", gợi ý MP4, MOV, WebM, MKV. Kéo thả cả trang (giống các tool khác). Nhận file từ trang chủ qua `takePendingFile`.
-2. **Bắt đầu ngay, không hỏi**: thả video là chạy luôn với mặc định (Keyframes, Original). Đổi chế độ thì chạy lại. Không bắt người dùng chọn cấu hình trước khi thấy kết quả.
-3. **Đang xử lý**: video preview hiện ngay (dùng `<video>` với object URL, không cần chờ ffmpeg). Block audio hiện skeleton rồi chuyển sang waveform. Lưới ảnh hiện ô skeleton có shimmer, ảnh thật lấp dần theo đoạn. Một dòng trạng thái: "Đang lấy keyframe, 34 ảnh, đoạn 3/8" kèm nút Huỷ.
-4. **Xong**: thông báo nhỏ "48 keyframe, đã ẩn 6 ảnh gần giống".
+1. **Empty**: `FileDropArea` "Drop a video", hinting MP4, MOV, WebM, MKV. Page-wide drag and drop (like the other tools). Receives a file from the home page via `takePendingFile`.
+2. **Start immediately, no questions**: dropping a video runs right away with the defaults (Keyframes, Original). Changing the mode reruns. The user is never asked to configure before seeing results.
+3. **Processing**: the video preview appears immediately (`<video>` with an object URL, no need to wait for ffmpeg). The audio block shows a skeleton, then the waveform. The image grid shows shimmering skeleton tiles, filled in chunk by chunk. A status line: "Extracting keyframes, 34 images, chunk 3/8" with a Cancel button.
+4. **Done**: a small notice "48 keyframes, 6 similar images hidden".
 
-### Đồng bộ video và ảnh
+### Video and image sync
 
-- Click (hoặc Enter) vào ảnh: video tua đến thời điểm đó. Double click: mở lightbox.
-- Thanh tua của video có vạch đánh dấu vị trí mỗi keyframe; click vạch thì tua đến đó.
-- Khi video chạy, ảnh gần nhất trước thời điểm hiện tại có nhãn "NOW" và lưới tự cuộn đến nếu nó nằm ngoài màn hình (tắt khi người dùng đang tự cuộn).
-- Chỉ một nguồn phát tại một thời điểm: phát audio thì video dừng và ngược lại (dùng `player` chung).
+- Click (or Enter) on an image: the video seeks to that time. Double click: open the lightbox.
+- The video's seek bar has a tick for each keyframe; clicking a tick seeks there.
+- While the video plays, the closest image before the current time gets a "NOW" label and the grid scrolls to it if it is off screen (disabled while the user is scrolling manually).
+- Only one source plays at a time: playing audio pauses the video and vice versa (shared `player`).
 
-### Chọn ảnh
+### Selecting images
 
-- Ô checkbox luôn hiện ở góc ảnh (không chỉ khi hover), vì trên điện thoại không có hover.
-- Click ảnh: chọn hoặc bỏ chọn. Shift+click: chọn cả dải. ⌘/Ctrl+A: chọn tất cả. Esc: bỏ chọn.
-- Ảnh được chọn có viền tím đậm và checkbox đặc; khác biệt bằng cả độ sáng, không chỉ màu.
-- Nút "Select all" đổi thành "Clear selection" khi đã chọn hết.
-- Lightbox: ảnh lớn, mũi tên trái phải chuyển ảnh, Space chọn hoặc bỏ chọn, có nút "Save this image".
-- Cỡ thumbnail S, M, L để người dùng tự chọn mật độ.
+- The checkbox is always visible in the image corner (not only on hover), since phones have no hover.
+- Click an image: select or deselect. Shift+click: select a range. ⌘/Ctrl+A: select all. Esc: deselect.
+- Selected images get a bold purple border and a filled checkbox; the difference shows in brightness too, not only color.
+- The "Select all" button becomes "Clear selection" once everything is selected.
+- Lightbox: large image, left/right arrows to switch images, Space to select or deselect, a "Save this image" button.
+- Thumbnail sizes S, M, L so users can pick the density.
 
-### Thanh lưu ảnh
+### Save bar
 
-- "12 selected · about 5 MB", nút Clear, chọn định dạng JPG, PNG, WebP, nút chính đổi chữ theo số lượng: "Select frames to save" (mờ), "Save 1 image", "Save 12 images (.zip)".
-- Dung lượng ước tính đổi theo định dạng, để người dùng biết PNG nặng hơn nhiều.
+- "12 selected · about 5 MB", a Clear button, a JPG, PNG, WebP format picker, and a main button whose label follows the count: "Select frames to save" (disabled), "Save 1 image", "Save 12 images (.zip)".
+- The estimated size changes with the format, so users can see that PNG is much heavier.
 
-### Block audio
+### Audio block
 
-- Dùng lại `TrackRow`: nút phát, waveform click để tua.
-- Thông tin nguồn: codec, sample rate, kênh, thời lượng.
-- Chọn định dạng: Original (mặc định, ghi "No re-encode"), MP3, WAV, FLAC; nút lưu hiện dung lượng ước tính.
-- Nút mở trong Audio Editor (`AddToEditorButton` có sẵn).
-- Video không có tiếng: "Video này không có audio", block thu gọn.
+- Reuses `TrackRow`: play button, click-to-seek waveform.
+- Source info: codec, sample rate, channels, duration.
+- Format picker: Original (default, labeled "No re-encode"), MP3, WAV, FLAC; the save button shows the estimated size.
+- Button to open in the Audio Editor (existing `AddToEditorButton`).
+- Silent video: "This video has no audio", block collapsed.
 
-### Điện thoại
+### Phone
 
-- Xếp dọc: video, audio, cách lấy frame, lưới ảnh.
-- Lưới 2 đến 3 cột; thanh lưu ảnh cố định đáy màn hình, rộng hết chiều ngang.
-- Vùng chạm tối thiểu 44px cho checkbox (ô nhìn thấy 22px, vùng bấm lớn hơn).
+- Stacked vertically: video, audio, frame mode, image grid.
+- 2 to 3 column grid; the save bar is fixed to the bottom of the screen, full width.
+- Minimum 44px touch target for checkboxes (22px visible box, larger hit area).
 
-### Khả năng truy cập
+### Accessibility
 
-- Lưới ảnh là `listbox` với `aria-multiselectable`, mỗi ảnh là `option` có `aria-selected` và nhãn "Frame tại 00:42".
-- Di chuyển bằng phím mũi tên trong lưới, Space chọn, Enter mở.
-- Thông báo trạng thái (`role="status"`) cho tiến trình và số ảnh đã chọn.
-- Tôn trọng `prefers-reduced-motion` cho shimmer và tự cuộn.
+- The image grid is a `listbox` with `aria-multiselectable`, each image an `option` with `aria-selected` and the label "Frame at 00:42".
+- Arrow keys move within the grid, Space selects, Enter opens.
+- Status announcements (`role="status"`) for progress and the selected count.
+- Respect `prefers-reduced-motion` for the shimmer and auto-scroll.
 
-## Cấu trúc code đề xuất
+## Proposed code structure
 
-Theo cách các tool audio đang làm:
+Following the pattern of the audio tools:
 
 ```
 src/tools/video/extract/
-  VideoExtractTool.tsx     bố cục, trạng thái chung
-  useVideoSource.ts        nhận file, probe, object URL video
-  useAudioTrack.ts         tách audio, đổi định dạng, peaks cho waveform
-  useKeyframes.ts          chạy theo đoạn, huỷ, giới hạn 300 ảnh
-  keyframes.ts             dựng lệnh ffmpeg, đọc pts_time từ log (có test)
-  dedupe.ts                dHash, lọc ảnh gần giống (có test)
-  VideoPreview.tsx         <video> + thanh tua có vạch keyframe
-  AudioCard.tsx            bọc TrackRow + chọn định dạng
-  FrameGrid.tsx            lưới, chọn, phím tắt
+  VideoExtractTool.tsx     layout, shared state
+  useVideoSource.ts        receive file, probe, video object URL
+  useAudioTrack.ts         extract audio, convert format, peaks for the waveform
+  useKeyframes.ts          run chunk by chunk, cancel, 300 image limit
+  keyframes.ts             build ffmpeg commands, read pts_time from the log (tested)
+  dedupe.ts                dHash, near-duplicate filtering (tested)
+  VideoPreview.tsx         <video> + seek bar with keyframe ticks
+  AudioCard.tsx            wraps TrackRow + format picker
+  FrameGrid.tsx            grid, selection, shortcuts
   FrameLightbox.tsx
-  SaveBar.tsx              thanh lưu dính đáy
+  SaveBar.tsx              sticky save bar
 ```
 
-Thêm vào `registry.ts` với `category: 'video'`, `accepts: ['video/*']`, icon `Film` hoặc `Images`, keywords: `extract audio`, `keyframe`, `frames`, `screenshot`, `thumbnail`, `mp4`.
+Add to `registry.ts` with `category: 'video'`, `accepts: ['video/*']`, icon `Film` or `Images`, keywords: `extract audio`, `keyframe`, `frames`, `screenshot`, `thumbnail`, `mp4`.
 
-## Ghi chú khi làm
+## Implementation notes
 
-- **Bộ mã hoá JPEG (mjpeg) bị treo trong bản ffmpeg.wasm đang dùng** (FFmpeg 5.1), kể cả khi chỉ xuất 1 ảnh. PNG, BMP và libwebp chạy bình thường. Chọn libwebp vì nhanh (khoảng 200 ms cho 9 ảnh 640×360) và nhỏ hơn PNG rất nhiều.
-- Đoạn không có frame nào (ví dụ chế độ Đổi cảnh trên đoạn tĩnh) làm ffmpeg thoát với mã lỗi. Code nhận ra trường hợp này qua log (`isEmptyChunkFailure`) và coi là kết quả rỗng.
-- `engine.run` cần biết trước tên file đầu ra, nên file đầu ra được tạo sẵn (rỗng) như một input để luôn đọc được.
-- Ngưỡng ảnh gần giống: 3 bit trên 64 (dHash 9×8). Ngưỡng 5 ẩn quá nhiều trên video thử.
-- Đã kiểm tra trong Chrome thật: keyframe, đổi cảnh (bắt đúng 3 cảnh ở 0s, 25s, 50s), mỗi N giây, timestamp khớp qua các đoạn, lưu zip, lưu 1 ảnh PNG, lưu audio M4A và MP3.
+- **The JPEG encoder (mjpeg) hangs in the ffmpeg.wasm build in use** (FFmpeg 5.1), even when writing a single image. PNG, BMP and libwebp work fine. libwebp was chosen because it is fast (about 200 ms for 9 images at 640×360) and much smaller than PNG.
+- A chunk with no frames (for example Scene mode on a static section) makes ffmpeg exit with an error code. The code detects this case from the log (`isEmptyChunkFailure`) and treats it as an empty result.
+- `engine.run` needs to know the output file name in advance, so the output file is pre-created (empty) as an input so it can always be read.
+- Near-duplicate threshold: 3 bits out of 64 (dHash 9×8). A threshold of 5 hid too many images on the test video.
+- Verified in real Chrome: keyframes, scene change (correctly caught 3 scenes at 0s, 25s, 50s), every N seconds, timestamps consistent across chunks, zip save, single PNG save, M4A and MP3 audio save.
 
-## Rủi ro
+## Risks
 
-- **Tốc độ chế độ Đổi cảnh** trong WASM: video 1080p 3 phút có thể mất vài phút. Vì vậy Keyframes là mặc định, Đổi cảnh ghi rõ "Slower".
-- **Số keyframe khó đoán**: video từ màn hình hoặc nén mạnh có thể có rất ít keyframe (10 giây một ảnh), video quay điện thoại thì rất nhiều. Giới hạn 300 và bộ lọc ảnh gần giống giải quyết phần lớn.
-- **Video rất lớn** (vài GB): WORKERFS tránh copy, nhưng audio WAV đầu ra vẫn nằm trong RAM. Cảnh báo khi WAV ước tính trên 1 GB.
-- **Codec không hỗ trợ**: trình duyệt có thể phát được (preview chạy) nhưng ffmpeg.wasm không giải mã được. Cần báo lỗi riêng cho trường hợp này.
+- **Scene mode speed** in WASM: a 3-minute 1080p video can take several minutes. That is why Keyframes is the default and Scene is clearly labeled "Slower".
+- **Unpredictable keyframe count**: screen recordings or heavily compressed videos can have very few keyframes (one every 10 seconds), phone videos a great many. The 300 limit and the near-duplicate filter handle most cases.
+- **Very large videos** (several GB): WORKERFS avoids copying, but WAV audio output still lives in RAM. Warn when the estimated WAV exceeds 1 GB.
+- **Unsupported codecs**: the browser may play the video (preview works) while ffmpeg.wasm cannot decode it. This case needs its own error message.
 
-## Bước tiếp theo đề xuất
+## Proposed next steps
 
-1. Duyệt mockup, chốt bố cục và các chế độ.
-2. Làm `keyframes.ts` + test đọc `pts_time` trước (phần rủi ro nhất), thử trên vài video thật: điện thoại, màn hình, 4K.
-3. Dựng tool đầy đủ theo cấu trúc trên.
+1. Review the mockup, settle the layout and modes.
+2. Build `keyframes.ts` + tests for reading `pts_time` first (the riskiest part), and try it on a few real videos: phone, screen recording, 4K.
+3. Build the full tool following the structure above.
