@@ -11,11 +11,13 @@ import { type Rgb, rgbToHex } from './background'
 import { effectUniforms, newEffect } from './effects'
 import type { FilterSettings } from './filters'
 import { cssFont, useFontsVersion } from './fonts'
+import { animate, animateAt, editAt } from './keyframes'
 import { MaskOverlay } from './MaskOverlay'
 import type { BlendMode } from './mask'
 import type { MediaItem } from './media'
+import { PenOverlay } from './PenOverlay'
 import { sampleColor } from './pixels'
-import { textClip, updateClip, type VClip, type VProject } from './project'
+import { textClip, type VClip, type VProject } from './project'
 import {
   Compositor,
   type InspectView,
@@ -419,7 +421,9 @@ export function Preview({
   // biome-ignore lint/correctness/useExhaustiveDependencies: fontsVersion is a trigger
   const selected = useMemo(() => {
     if (project.selection.length !== 1) return null
-    const clip = project.clips.find((c) => c.id === project.selection[0])
+    const raw = project.clips.find((c) => c.id === project.selection[0])
+    // The clip as it is at the playhead: keyframed values move the box.
+    const clip = raw && animateAt(raw, time)
     const channel = clip && project.tracks.find((t) => t.id === clip.trackId)
     if (!clip || clip.kind === 'audio' || clip.kind === 'effect' || !channel?.visible) return null
     if (clip.kind === 'text' && clip.text) {
@@ -428,7 +432,7 @@ export function Preview({
     const item = media.get(clip.sourceId)
     if (!item?.width) return null
     return { clip, size: { width: item.width, height: item.height }, natural: false }
-  }, [project, media, frame, fontsVersion])
+  }, [project, media, frame, fontsVersion, time])
   const onScreen =
     selected &&
     !playing &&
@@ -438,6 +442,24 @@ export function Preview({
     ? boxOf(selected.clip.transform, selected.size, frame, selected.natural)
     : null
   const [dragging, setDragging] = useState(false)
+  /** The path the clip's center follows when its position is keyframed. */
+  const motion = useMemo(() => {
+    if (!selected) return null
+    const raw = project.clips.find((c) => c.id === selected.clip.id)
+    const keys = raw?.keys?.position
+    if (!raw || !keys || keys.length < 2) return null
+    const at = (ct: number) => {
+      const t = animate(raw, ct).transform
+      return { x: (frame.width / 2 + t.x) * scale, y: (frame.height / 2 + t.y) * scale }
+    }
+    const a = keys[0].t
+    const b = keys[keys.length - 1].t
+    const steps = 96
+    const line = Array.from({ length: steps + 1 }, (_, i) => at(a + ((b - a) * i) / steps))
+      .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+      .join(' ')
+    return { line, keys: keys.map((k) => at(k.t)) }
+  }, [selected, project.clips, frame, scale])
   /** The project before a mask drag, for its single undo step. */
   const maskBase = useRef<VProject | null>(null)
   const editingClip =
@@ -486,7 +508,7 @@ export function Preview({
           const deg = (Math.atan2(at.y - b0.cy, at.x - b0.cx) * 180) / Math.PI + 90
           next = { ...t0, rotation: normalizeAngle(e.shiftKey ? snapAngle(deg) : deg) }
         }
-        last = updateClip(base, selected.clip.id, { transform: next })
+        last = editAt(base, selected.clip.id, { transform: next }, time)
         onPreview(last)
       },
       () => {
@@ -669,35 +691,106 @@ export function Preview({
             onDone={() => onEditText(null)}
           />
         )}
-        {onScreen && box && maskEdit && selected?.clip.mask?.kind === 'shape' && (
-          <MaskOverlay
-            box={box}
-            scale={scale}
-            shape={selected.clip.mask.shape}
-            invert={selected.clip.mask.invert}
-            framePoint={framePoint}
-            onChange={(shape, done) => {
-              const clip = selected.clip
-              const mask = clip.mask
-              if (!mask) return
-              maskBase.current ??= project
-              const next = updateClip(maskBase.current, clip.id, { mask: { ...mask, shape } })
-              if (done) {
-                const base = maskBase.current
-                maskBase.current = null
-                onCommit(next, base)
-              } else onPreview(next)
-            }}
-            onInvert={() => {
-              const mask = selected.clip.mask
-              if (!mask) return
-              onCommit(
-                updateClip(project, selected.clip.id, { mask: { ...mask, invert: !mask.invert } }),
-                project,
-              )
-            }}
-          />
+        {onScreen && motion && !maskEdit && (
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-visible"
+            width={display.width}
+            height={display.height}
+          >
+            <polyline
+              points={motion.line}
+              fill="none"
+              stroke="rgb(255 255 255 / 0.9)"
+              strokeWidth="1.5"
+              strokeDasharray="4 4"
+              style={{ filter: 'drop-shadow(0 0 1.5px rgb(0 0 0 / 0.8))' }}
+            />
+            {motion.keys.map((k) => (
+              <rect
+                key={`${k.x},${k.y}`}
+                x={k.x - 4}
+                y={k.y - 4}
+                width={8}
+                height={8}
+                transform={`rotate(45 ${k.x} ${k.y})`}
+                fill="rgb(168 85 247)"
+                stroke="white"
+                strokeWidth="1.5"
+              />
+            ))}
+          </svg>
         )}
+        {onScreen &&
+          box &&
+          maskEdit &&
+          selected?.clip.mask?.kind === 'shape' &&
+          selected.clip.mask.shape.shape === 'pen' && (
+            <PenOverlay
+              box={box}
+              scale={scale}
+              width={display.width}
+              height={display.height}
+              path={selected.clip.mask.shape.path ?? []}
+              invert={selected.clip.mask.invert}
+              framePoint={framePoint}
+              onChange={(path, done) => {
+                const clip = selected.clip
+                const mask = clip.mask
+                if (!mask) return
+                maskBase.current ??= project
+                const next = editAt(
+                  maskBase.current,
+                  clip.id,
+                  { mask: { ...mask, shape: { ...mask.shape, path } } },
+                  time,
+                )
+                if (done) {
+                  const base = maskBase.current
+                  maskBase.current = null
+                  onCommit(next, base)
+                } else onPreview(next)
+              }}
+            />
+          )}
+        {onScreen &&
+          box &&
+          maskEdit &&
+          selected?.clip.mask?.kind === 'shape' &&
+          selected.clip.mask.shape.shape !== 'pen' && (
+            <MaskOverlay
+              box={box}
+              scale={scale}
+              shape={selected.clip.mask.shape}
+              invert={selected.clip.mask.invert}
+              framePoint={framePoint}
+              onChange={(shape, done) => {
+                const clip = selected.clip
+                const mask = clip.mask
+                if (!mask) return
+                maskBase.current ??= project
+                const next = editAt(maskBase.current, clip.id, { mask: { ...mask, shape } }, time)
+                if (done) {
+                  const base = maskBase.current
+                  maskBase.current = null
+                  onCommit(next, base)
+                } else onPreview(next)
+              }}
+              onInvert={() => {
+                const mask = selected.clip.mask
+                if (!mask) return
+                onCommit(
+                  editAt(
+                    project,
+                    selected.clip.id,
+                    { mask: { ...mask, invert: !mask.invert } },
+                    time,
+                  ),
+                  project,
+                )
+              }}
+            />
+          )}
         {onScreen &&
           box &&
           !editingClip &&

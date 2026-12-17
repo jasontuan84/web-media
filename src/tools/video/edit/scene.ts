@@ -5,6 +5,7 @@
  * Pure and unit-tested.
  */
 import { type EffectUniforms, effectUniforms } from './effects'
+import { animateAt } from './keyframes'
 import { type BlendMode, matteChannels, matteTime } from './mask'
 import { type ClipKind, clipEnd, nextClip, type VClip, type VProject } from './project'
 import { type TextFrame, textFrame } from './text'
@@ -92,7 +93,9 @@ function matteOf(clip: VClip, t: number, durationOf: MediaDurations): ClipLayer[
   }
 }
 
-const side = (clip: VClip, t: number, durationOf: MediaDurations): ClipLayer => {
+const side = (raw: VClip, t: number, durationOf: MediaDurations): ClipLayer => {
+  // Keyframed values as they are at this moment.
+  const clip = animateAt(raw, t)
   const matte = matteOf(clip, t, durationOf)
   return {
     clip,

@@ -30,6 +30,7 @@ import {
   filterPresets,
   noAdjustments,
 } from './filters'
+import { Diamond, type KeyControls, KeyframeBar } from './KeyframeControls'
 import { MaskPanel } from './MaskPanel'
 import type { BlendMode } from './mask'
 import type { MediaItem } from './media'
@@ -105,6 +106,8 @@ interface Props {
   onEffectsToChannel: () => void
   text: TextControls
   layer: LayerControls
+  /** Keyframes at the playhead, or null with no single picture clip. */
+  keys: KeyControls | null
 }
 
 /** What the blend and mask controls need from the editor. */
@@ -162,6 +165,7 @@ export function Inspector({
   onEffectsToChannel,
   text,
   layer,
+  keys,
 }: Props) {
   const isText = clip?.kind === 'text' && !!clip.text
   const picture = clip && clip.kind !== 'audio' && clip.kind !== 'effect'
@@ -271,6 +275,7 @@ export function Inspector({
             frame={frame}
             natural={isText}
             onChange={(t, live) => onClip({ transform: t }, live)}
+            keys={keys}
           />
         )}
         {current === 'transform' && clip && picture && (
@@ -282,6 +287,7 @@ export function Inspector({
             }
             onBlend={(blend) => onClip({ blend })}
             onHover={layer.onBlendHover}
+            opacityKey={<Diamond keys={keys} track="opacity" label="opacity" />}
             onApplyToChannel={layer.onLayerToChannel}
           />
         )}
@@ -293,6 +299,7 @@ export function Inspector({
             media={layer.media}
             channelAbove={layer.channelAbove}
             isText={isText}
+            keys={keys}
           />
         )}
         {current === 'filter' && clip && media && (
@@ -352,6 +359,7 @@ function TransformPanel({
   frame,
   natural,
   onChange,
+  keys,
 }: {
   clip: VClip
   item: MediaItem | undefined
@@ -359,12 +367,18 @@ function TransformPanel({
   /** Text: drawn at its own size, so Fit and Fill mean nothing. */
   natural: boolean
   onChange: (t: Transform, live: boolean) => void
+  keys: KeyControls | null
 }) {
   const t = clip.transform
   const set = (patch: Partial<Transform>, live = false) => onChange({ ...t, ...patch }, live)
   const fill = item?.width ? fillScale(item, frame) : 1
   return (
     <>
+      <KeyframeBar
+        keys={keys}
+        tracks={['position', 'scale', 'rotation', 'opacity']}
+        what="transform"
+      />
       <Section title={natural ? 'Place' : 'Fit'}>
         <div className="grid grid-cols-3 gap-2">
           {(natural
@@ -390,7 +404,7 @@ function TransformPanel({
           ))}
         </div>
       </Section>
-      <Section title="Position">
+      <Section title="Position" action={<Diamond keys={keys} track="position" label="position" />}>
         <div className="grid grid-cols-2 gap-2">
           <NumberField label="X" value={t.x} onChange={(x) => set({ x })} />
           <NumberField label="Y" value={t.y} onChange={(y) => set({ y })} />
@@ -405,6 +419,7 @@ function TransformPanel({
         format={(v) => `${Math.round(v * 100)}%`}
         reset={1}
         onChange={(scale, live) => set({ scale }, live)}
+        keyframe={<Diamond keys={keys} track="scale" label="scale" />}
       />
       <Slider
         label="Rotation"
@@ -415,6 +430,7 @@ function TransformPanel({
         unit="°"
         reset={0}
         onChange={(rotation, live) => set({ rotation }, live)}
+        keyframe={<Diamond keys={keys} track="rotation" label="rotation" />}
       />
       <div className="flex gap-2">
         <button

@@ -15,6 +15,7 @@ import {
   newEffect,
 } from './effects'
 import { defaultFilter, type FilterSettings } from './filters'
+import type { ClipKeys } from './keyframes'
 import type { BlendMode, ClipMask } from './mask'
 import { clampText, type TextData, textLabel, wordsOf } from './text'
 import { identityTransform, type Transform } from './transform'
@@ -51,6 +52,8 @@ export interface VClip extends A.Clip {
   blend?: BlendMode
   /** What part of the clip shows (all of it when absent). */
   mask?: ClipMask
+  /** Animated transform and mask values. */
+  keys?: ClipKeys
 }
 
 export interface VProject {
@@ -477,6 +480,7 @@ export type ClipPatch = Partial<
     | 'text'
     | 'blend'
     | 'mask'
+    | 'keys'
   >
 >
 

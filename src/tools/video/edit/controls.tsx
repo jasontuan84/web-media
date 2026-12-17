@@ -1,5 +1,5 @@
 /** Small form controls shared by the Inspector's panels. */
-import type { ReactNode } from 'react'
+import { type ReactNode, useId } from 'react'
 
 export function Slider({
   label,
@@ -11,6 +11,7 @@ export function Slider({
   format,
   reset,
   onChange,
+  keyframe,
 }: {
   label: string
   value: number
@@ -21,16 +22,23 @@ export function Slider({
   format?: (v: number) => string
   reset?: number
   onChange: (value: number, live: boolean) => void
+  /** A keyframe button shown by the value (see Diamond). */
+  keyframe?: ReactNode
 }) {
+  const id = useId()
   return (
-    <label className="block" title={reset !== undefined ? 'Double click to reset' : undefined}>
-      <span className="mb-1 flex justify-between text-xs">
-        <span className="text-zinc-600 dark:text-zinc-300">{label}</span>
-        <span className="font-mono text-zinc-500 tabular-nums dark:text-zinc-400">
+    <div className="block" title={reset !== undefined ? 'Double click to reset' : undefined}>
+      <span className="mb-1 flex items-center justify-between gap-1 text-xs">
+        <label htmlFor={id} className="text-zinc-600 dark:text-zinc-300">
+          {label}
+        </label>
+        <span className="ml-auto font-mono text-zinc-500 tabular-nums dark:text-zinc-400">
           {format ? format(value) : `${Math.round(value * 100) / 100}${unit}`}
         </span>
+        {keyframe}
       </span>
       <input
+        id={id}
         type="range"
         min={min}
         max={max}
@@ -40,7 +48,7 @@ export function Slider({
         onDoubleClick={() => reset !== undefined && onChange(reset, false)}
         className="h-1 w-full cursor-pointer accent-purple-500"
       />
-    </label>
+    </div>
   )
 }
 

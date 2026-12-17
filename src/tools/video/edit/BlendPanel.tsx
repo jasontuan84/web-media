@@ -1,5 +1,5 @@
 import { Check, ChevronDown } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/cn'
 import { Section, Slider } from './controls'
 import { type BlendMode, blendById, blendGroups, blendModes } from './mask'
@@ -12,6 +12,8 @@ interface Props {
   /** Tries a mode on the preview while it is hovered; null when the pointer leaves. */
   onHover: (blend: BlendMode | null) => void
   onApplyToChannel: () => void
+  /** Keyframe button of the opacity. */
+  opacityKey?: ReactNode
 }
 
 /** Opacity and blend mode, side by side as in every layer panel. */
@@ -22,6 +24,7 @@ export function BlendPanel({
   onBlend,
   onHover,
   onApplyToChannel,
+  opacityKey,
 }: Props) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -70,6 +73,7 @@ export function BlendPanel({
         format={(v) => `${Math.round(v * 100)}%`}
         reset={1}
         onChange={onOpacity}
+        keyframe={opacityKey}
       />
       <div ref={ref} className="relative">
         <span className="mb-1 block text-xs text-zinc-600 dark:text-zinc-300">Blend</span>

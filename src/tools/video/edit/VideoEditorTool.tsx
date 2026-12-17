@@ -49,6 +49,23 @@ import { canExportVideo, ExportError, type ExportProgress, exportVideo } from '.
 import { videoFileName } from './export/h264'
 import type { FilterSettings } from './filters'
 import { Inspector, type InspectorTab } from './Inspector'
+import type { KeyControls } from './KeyframeControls'
+import {
+  animateAt,
+  clearKeys,
+  contentTimeIn,
+  easeAtTime,
+  editAt,
+  type KeyTrack,
+  keyTimes,
+  mapClip,
+  removeKeysAt,
+  setEaseAt,
+  stepKey,
+  timelineTime,
+  toggleKey,
+  trackState,
+} from './keyframes'
 import { MediaBin } from './MediaBin'
 import { type BlendMode, defaultMask } from './mask'
 import { MaskAnalyzer, useMaskVersion } from './matting'
@@ -1192,6 +1209,57 @@ export default function VideoEditorTool() {
     }
   }
 
+  /* Keyframes, at the playhead. */
+
+  const shownClip = useMemo(() => (clip ? animateAt(clip, position) : null), [clip, position])
+  const keyControls = useMemo((): KeyControls | null => {
+    if (!clip || clip.kind === 'audio' || clip.kind === 'effect') return null
+    const ct = contentTimeIn(clip, position)
+    const inside = position >= clip.start - 1e-6 && position <= clipEnd(clip) + 1e-6
+    const change = (update: (c: VClip) => VClip) =>
+      commit(mapClip(historyRef.current.present, clip.id, update))
+    // Tracks that can hold a keyframe now: mask ones need a shape mask (and an outline for the path).
+    const usable = (track: KeyTrack) => {
+      if (!track.startsWith('mask.')) return true
+      if (clip.mask?.kind !== 'shape') return false
+      if (track === 'mask.path') return (clip.mask.shape.path?.length ?? 0) >= 3
+      return true
+    }
+    return {
+      inside,
+      state: (track) => trackState(clip, track, ct),
+      toggle: (track) => usable(track) && change((c) => toggleKey(c, track, ct)),
+      toggleAll: (tracks) => {
+        const here = tracks.filter((t) => trackState(clip, t, ct) === 'on')
+        const list = here.length ? here : tracks.filter(usable)
+        change((c) => list.reduce((acc, t) => toggleKey(acc, t, ct), c))
+      },
+      step: (dir, tracks) => {
+        const next = stepKey(clip, ct, dir, tracks)
+        if (next !== null) seek(timelineTime(clip, next))
+      },
+      canStep: (dir, tracks) => stepKey(clip, ct, dir, tracks) !== null,
+      count: (tracks) => keyTimes(clip, tracks).length,
+      ease: easeAtTime(clip, ct),
+      setEase: (ease) => change((c) => setEaseAt(c, ct, ease)),
+      removeHere: () => change((c) => removeKeysAt(c, ct)),
+      clear: (tracks) => change((c) => clearKeys(c, ct, tracks)),
+    }
+  }, [clip, position, commit, seek])
+
+  /** Shift+K: keyframes for every value of the open tab (mask tab: the mask's). */
+  const toggleTabKeys = useCallback(() => {
+    if (!keyControls?.inside || !clip) return
+    const pen = clip.mask?.shape.shape === 'pen'
+    const tracks: KeyTrack[] =
+      tab === 'mask'
+        ? pen
+          ? ['mask.path', 'mask.feather', 'mask.expand']
+          : ['mask.position', 'mask.size', 'mask.rotation', 'mask.feather', 'mask.expand']
+        : ['position', 'scale', 'rotation', 'opacity']
+    keyControls.toggleAll(tracks)
+  }, [keyControls, clip, tab])
+
   /* Keyboard. */
 
   useEffect(() => {
@@ -1211,6 +1279,11 @@ export default function VideoEditorTool() {
         if (!action) return
         event.preventDefault()
         action()
+        return
+      }
+      if (key === 'k' && event.shiftKey) {
+        event.preventDefault()
+        toggleTabKeys()
         return
       }
       const nudge = event.shiftKey ? 1 : 1 / settings.fps
@@ -1251,6 +1324,7 @@ export default function VideoEditorTool() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [
+    toggleTabKeys,
     dialog,
     undo,
     redo,
@@ -1577,15 +1651,30 @@ export default function VideoEditorTool() {
         <Inspector
           tab={tab}
           onTab={setTab}
-          clip={clip}
+          clip={shownClip}
           many={selected.length}
           channel={channel}
           item={clip ? allMedia.get(clip.sourceId) : undefined}
           frame={frame}
           cut={cut}
-          onClip={(patch: ClipPatch, live) =>
-            clip && edit((p) => updateClip(p, clip.id, patch), live)
-          }
+          onClip={(patch: ClipPatch, live) => {
+            if (!clip) return
+            // Transform and mask go through keyframes: animated values get one at the playhead.
+            const { transform, mask, ...rest } = patch
+            edit((p) => {
+              let q = p
+              if (transform || mask) {
+                q = editAt(
+                  q,
+                  clip.id,
+                  { ...(transform && { transform }), ...(mask && { mask }) },
+                  position,
+                )
+              }
+              return Object.keys(rest).length ? updateClip(q, clip.id, rest) : q
+            }, live)
+          }}
+          keys={keyControls}
           onChannel={(patch, live) => channel && changeChannel(channel.id, patch, live)}
           onFilterHover={setFilterHover}
           onFilterAll={() => {

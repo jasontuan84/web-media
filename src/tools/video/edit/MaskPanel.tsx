@@ -1,8 +1,10 @@
-import { FlipHorizontal, ImageIcon, Layers, Shapes, Video, X } from 'lucide-react'
+import { Eraser, FlipHorizontal, ImageIcon, Layers, Shapes, Video, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { cn } from '@/lib/cn'
 import { Section, Slider } from './controls'
 import { dragged } from './dnd'
+import { Diamond, type KeyControls, KeyframeBar } from './KeyframeControls'
+import type { KeyTrack } from './keyframes'
 import {
   type ClipMask,
   defaultMask,
@@ -25,6 +27,7 @@ interface Props {
   channelAbove: string | null
   /** The clip is text: shapes only make sense on its box. */
   isText: boolean
+  keys: KeyControls | null
 }
 
 /** Small drawings of the shapes, for the tiles. */
@@ -61,6 +64,14 @@ function ShapeIcon({ shape }: { shape: MaskShape }) {
       <path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z" {...common} />
     ),
     polygon: <path d="M12 4l7 4v8l-7 4-7-4V8z" {...common} />,
+    pen: (
+      <>
+        <path d="M5 17C5 9 11 5 19 6" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        <circle cx="5" cy="17" r="1.8" fill="currentColor" />
+        <circle cx="19" cy="6" r="1.8" fill="currentColor" />
+        <path d="M5 17 10 10" stroke="currentColor" strokeWidth="1" strokeDasharray="1.5 1.5" />
+      </>
+    ),
   }
   return (
     <svg viewBox="0 0 24 24" className="size-6" aria-hidden="true">
@@ -133,13 +144,28 @@ function InvertSwitch({ on, onToggle }: { on: boolean; onToggle: (on: boolean) =
 const pct = (v: number) => `${Math.round(v * 100)}%`
 
 /** The Mask tab: hide part of a clip with a shape, a picture, or the channel above. */
-export function MaskPanel({ mask, onChange, media, channelAbove, isText }: Props) {
+export function MaskPanel({ mask, onChange, media, channelAbove, isText, keys }: Props) {
   const m = mask ?? defaultMask
   const set = (patch: Partial<ClipMask>, live = false) => onChange({ ...m, ...patch }, live)
   const setShape = (patch: Partial<ShapeMask>, live = false) =>
     set({ shape: { ...m.shape, ...patch } }, live)
   const setMedia = (patch: Partial<MediaMask>, live = false) =>
     set({ media: { ...m.media, ...patch } }, live)
+  const pen = m.shape.shape === 'pen'
+  const points = m.shape.path?.length ?? 0
+  const keyTracks: KeyTrack[] = pen
+    ? ['mask.path', 'mask.feather', 'mask.expand']
+    : [
+        'mask.position',
+        'mask.size',
+        'mask.rotation',
+        'mask.feather',
+        ...(m.shape.shape === 'rounded' ? (['mask.roundness'] as const) : []),
+        'mask.expand',
+      ]
+  const diamond = (track: KeyTrack, label: string) => (
+    <Diamond keys={keys} track={track} label={label} />
+  )
 
   const kinds: {
     id: MaskKind
@@ -202,8 +228,9 @@ export function MaskPanel({ mask, onChange, media, channelAbove, isText }: Props
 
       {m.kind === 'shape' && (
         <>
+          <KeyframeBar keys={keys} tracks={keyTracks} what="mask" />
           <Section title="Shape">
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
               {maskShapes.map((s) => (
                 <button
                   key={s.id}
@@ -223,10 +250,46 @@ export function MaskPanel({ mask, onChange, media, channelAbove, isText }: Props
                 </button>
               ))}
             </div>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              Drag the magenta outline on the preview: inside moves it, the corners size it, the top
-              handle turns it, the ring softens the edge.
-            </p>
+            {pen ? (
+              <div className="space-y-2 rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/[0.06] p-2.5 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-300">
+                <p className="flex items-center justify-between gap-2 font-semibold text-fuchsia-700 dark:text-fuchsia-300">
+                  {points >= 3 ? `Pen outline · ${points} points` : 'Draw on the preview'}
+                  {diamond('mask.path', 'outline')}
+                </p>
+                {points >= 3 ? (
+                  <ul className="list-disc space-y-0.5 pl-4">
+                    <li>Drag a point or a handle; drag inside to move it all</li>
+                    <li>
+                      Click a line to add a point; double click a point for a curve or a corner
+                    </li>
+                    <li>
+                      Select a point and press Delete to remove it; Alt breaks a curve's handles
+                    </li>
+                  </ul>
+                ) : (
+                  <ul className="list-disc space-y-0.5 pl-4">
+                    <li>Click to place points; drag while placing for a curve</li>
+                    <li>Click the first point, or press Enter, to close the outline</li>
+                    <li>Backspace removes the last point, Esc stops</li>
+                  </ul>
+                )}
+                {points > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShape({ path: [] })}
+                    className="flex items-center gap-1.5 font-semibold text-fuchsia-700 hover:underline dark:text-fuchsia-300"
+                  >
+                    <Eraser className="size-3.5" aria-hidden="true" />
+                    Redraw the outline
+                  </button>
+                )}
+              </div>
+            ) : (
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Drag the magenta outline on the preview: inside moves it, the corners size it, the
+                top handle turns it, the ring softens the edge.
+              </p>
+            )}
           </Section>
           <Section title="Edge and size">
             <Slider
@@ -238,6 +301,7 @@ export function MaskPanel({ mask, onChange, media, channelAbove, isText }: Props
               format={pct}
               reset={0.08}
               onChange={(feather, live) => setShape({ feather }, live)}
+              keyframe={diamond('mask.feather', 'feather')}
             />
             {m.shape.shape === 'rounded' && (
               <Slider
@@ -249,6 +313,7 @@ export function MaskPanel({ mask, onChange, media, channelAbove, isText }: Props
                 format={pct}
                 reset={0.2}
                 onChange={(roundness, live) => setShape({ roundness }, live)}
+                keyframe={diamond('mask.roundness', 'roundness')}
               />
             )}
             {(m.shape.shape === 'star' || m.shape.shape === 'polygon') && (
@@ -271,8 +336,9 @@ export function MaskPanel({ mask, onChange, media, channelAbove, isText }: Props
               format={(v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`}
               reset={0}
               onChange={(expand, live) => setShape({ expand }, live)}
+              keyframe={diamond('mask.expand', 'expand')}
             />
-            <div className="grid grid-cols-2 gap-3">
+            <div className={cn('grid grid-cols-2 gap-3', pen && 'hidden')}>
               {m.shape.shape !== 'line' && (
                 <>
                   {m.shape.shape !== 'mirror' && (
@@ -285,6 +351,7 @@ export function MaskPanel({ mask, onChange, media, channelAbove, isText }: Props
                       format={pct}
                       reset={0.6}
                       onChange={(width, live) => setShape({ width }, live)}
+                      keyframe={diamond('mask.size', 'size')}
                     />
                   )}
                   <Slider
@@ -296,6 +363,7 @@ export function MaskPanel({ mask, onChange, media, channelAbove, isText }: Props
                     format={pct}
                     reset={m.shape.shape === 'mirror' ? 0.4 : 0.6}
                     onChange={(height, live) => setShape({ height }, live)}
+                    keyframe={diamond('mask.size', 'size')}
                   />
                 </>
               )}
@@ -308,16 +376,18 @@ export function MaskPanel({ mask, onChange, media, channelAbove, isText }: Props
                 unit="°"
                 reset={0}
                 onChange={(rotation, live) => setShape({ rotation }, live)}
+                keyframe={diamond('mask.rotation', 'rotation')}
               />
-              <button
-                type="button"
-                onClick={() =>
-                  set({ shape: { ...shapeDefaults(m.shape.shape, { ...m.shape, x: 0, y: 0 }) } })
-                }
-                className="self-end rounded-lg border border-zinc-200 py-1.5 text-xs font-semibold hover:border-purple-300 dark:border-white/10"
-              >
-                Center
-              </button>
+              <div className="flex items-end gap-1">
+                <button
+                  type="button"
+                  onClick={() => setShape({ x: 0, y: 0 })}
+                  className="flex-1 rounded-lg border border-zinc-200 py-1.5 text-xs font-semibold hover:border-purple-300 dark:border-white/10"
+                >
+                  Center
+                </button>
+                <span className="pb-1">{diamond('mask.position', 'position')}</span>
+              </div>
             </div>
           </Section>
           <InvertSwitch on={m.invert} onToggle={(invert) => set({ invert })} />

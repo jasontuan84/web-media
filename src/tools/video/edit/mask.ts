@@ -122,7 +122,20 @@ export const blendById = (id: BlendMode | undefined): BlendDef =>
 export type MaskKind = 'none' | 'shape' | 'media' | 'channel'
 
 export type MaskShape =
-  'rectangle' | 'rounded' | 'ellipse' | 'line' | 'mirror' | 'heart' | 'star' | 'polygon'
+  'rectangle' | 'rounded' | 'ellipse' | 'line' | 'mirror' | 'heart' | 'star' | 'polygon' | 'pen'
+
+/**
+ * A point of a pen mask, in the clip's box: 0 is the center, ±0.5 the edges.
+ * Its handles are offsets from the point; both 0 make a sharp corner.
+ */
+export interface PathPoint {
+  x: number
+  y: number
+  inX: number
+  inY: number
+  outX: number
+  outY: number
+}
 
 export interface ShapeMask {
   shape: MaskShape
@@ -142,6 +155,8 @@ export interface ShapeMask {
   expand: number
   /** Sides of a polygon, points of a star. */
   points: number
+  /** Pen masks: the closed outline (needs 3 points or more). */
+  path?: PathPoint[]
 }
 
 export type MatteUse = 'luma' | 'alpha'
@@ -206,7 +221,85 @@ export const maskShapes: { id: MaskShape; name: string; code: number }[] = [
   { id: 'heart', name: 'Heart', code: 5 },
   { id: 'star', name: 'Star', code: 6 },
   { id: 'polygon', name: 'Polygon', code: 7 },
+  { id: 'pen', name: 'Pen', code: 8 },
 ]
+
+/** A pen mask with a closed outline to draw: three points or more. */
+export const penReady = (s: ShapeMask) => s.shape === 'pen' && (s.path?.length ?? 0) >= 3
+
+/** A point with no handles: a sharp corner. */
+export const cornerPoint = (x: number, y: number): PathPoint => ({
+  x,
+  y,
+  inX: 0,
+  inY: 0,
+  outX: 0,
+  outY: 0,
+})
+
+/** Cubic Bezier between two path points, at u in 0..1. */
+export function segmentAt(a: PathPoint, b: PathPoint, u: number): { x: number; y: number } {
+  const p1 = { x: a.x + a.outX, y: a.y + a.outY }
+  const p2 = { x: b.x + b.inX, y: b.y + b.inY }
+  const v = 1 - u
+  const k0 = v * v * v
+  const k1 = 3 * v * v * u
+  const k2 = 3 * v * u * u
+  const k3 = u * u * u
+  return {
+    x: k0 * a.x + k1 * p1.x + k2 * p2.x + k3 * b.x,
+    y: k0 * a.y + k1 * p1.y + k2 * p2.y + k3 * b.y,
+  }
+}
+
+/**
+ * Puts a point on the segment after `index`, at u, without changing the
+ * outline (de Casteljau split).
+ */
+export function insertPoint(path: PathPoint[], index: number, u: number): PathPoint[] {
+  const a = path[index]
+  const b = path[(index + 1) % path.length]
+  const lerp = (p: { x: number; y: number }, q: { x: number; y: number }) => ({
+    x: p.x + (q.x - p.x) * u,
+    y: p.y + (q.y - p.y) * u,
+  })
+  const p0 = { x: a.x, y: a.y }
+  const p1 = { x: a.x + a.outX, y: a.y + a.outY }
+  const p2 = { x: b.x + b.inX, y: b.y + b.inY }
+  const p3 = { x: b.x, y: b.y }
+  const q0 = lerp(p0, p1)
+  const q1 = lerp(p1, p2)
+  const q2 = lerp(p2, p3)
+  const r0 = lerp(q0, q1)
+  const r1 = lerp(q1, q2)
+  const m = lerp(r0, r1)
+  const next = path.map((p) => ({ ...p }))
+  next[index] = { ...a, outX: q0.x - a.x, outY: q0.y - a.y }
+  const bi = (index + 1) % path.length
+  next[bi] = { ...next[bi], inX: q2.x - b.x, inY: q2.y - b.y }
+  const point: PathPoint = {
+    x: m.x,
+    y: m.y,
+    inX: r0.x - m.x,
+    inY: r0.y - m.y,
+    outX: r1.x - m.x,
+    outY: r1.y - m.y,
+  }
+  next.splice(index + 1, 0, point)
+  return next
+}
+
+/** Corner points become smooth (handles along their neighbors), smooth ones become corners. */
+export function toggleSmooth(path: PathPoint[], index: number): PathPoint[] {
+  const p = path[index]
+  const sharp = p.inX === 0 && p.inY === 0 && p.outX === 0 && p.outY === 0
+  if (!sharp) return path.map((q, i) => (i === index ? cornerPoint(q.x, q.y) : q))
+  const prev = path[(index - 1 + path.length) % path.length]
+  const next = path[(index + 1) % path.length]
+  const dx = (next.x - prev.x) / 6
+  const dy = (next.y - prev.y) / 6
+  return path.map((q, i) => (i === index ? { ...q, inX: -dx, inY: -dy, outX: dx, outY: dy } : q))
+}
 
 export const shapeCode = (s: MaskShape) => maskShapes.find((m) => m.id === s)?.code ?? 0
 
@@ -251,6 +344,7 @@ export function clampMask(m: ClipMask): ClipMask {
 export function maskLabel(clip: VClip): string | null {
   const m = clip.mask
   if (!m || m.kind === 'none') return null
+  if (m.kind === 'shape' && m.shape.shape === 'pen') return penReady(m.shape) ? 'Pen' : null
   if (m.kind === 'shape') return maskShapes.find((s) => s.id === m.shape.shape)?.name ?? 'Mask'
   if (m.kind === 'media') return m.media.mediaId ? 'Media mask' : null
   return 'Track matte'

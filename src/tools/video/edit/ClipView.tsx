@@ -4,6 +4,7 @@ import { cn } from '@/lib/cn'
 import { drawWave } from '../../audio/edit/drawWave'
 import { formatTime } from '../../audio/split/split'
 import { presetById } from './filters'
+import { hasKeys } from './keyframes'
 import { blendById, maskLabel } from './mask'
 import type { MediaItem } from './media'
 import type { VClip } from './project'
@@ -158,6 +159,14 @@ export const ClipView = memo(function ClipView({
               title="Clip effects"
             >
               FX {clip.effects.filter((fx) => fx.enabled).length}
+            </span>
+          )}
+          {hasKeys(clip) && (
+            <span
+              className="rounded bg-purple-600/80 px-1 font-medium"
+              title="Animated with keyframes"
+            >
+              ◆
             </span>
           )}
           {clip.blend && clip.blend !== 'normal' && (

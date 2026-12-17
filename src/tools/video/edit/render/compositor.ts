@@ -13,6 +13,7 @@ import { type ClipLayer, type Layer, layerClips, type PictureLayer } from '../sc
 import type { BackgroundKind } from '../settings'
 import { pointScale } from '../text'
 import { boxOf, fillScale, identityTransform, quadMatrix, type Size } from '../transform'
+import { PenMasks } from './penRaster'
 import {
   blendFragment,
   blurFragment,
@@ -101,6 +102,8 @@ export class Compositor {
   private blank: WebGLTexture
   private quad: WebGLVertexArrayObject
   private textures = new Map<PictureSource, WebGLTexture>()
+  private pens = new PenMasks()
+  private penTextures = new Map<HTMLCanvasElement, WebGLTexture>()
   private targets: Partial<Record<TargetKey, Target>> = {}
   readonly canvas: HTMLCanvasElement | OffscreenCanvas
 
@@ -277,6 +280,28 @@ export class Compositor {
     return tex
   }
 
+  /** The texture of a pen mask canvas, uploaded again when it changed. */
+  private penTexture(canvas: HTMLCanvasElement, changed: boolean): WebGLTexture {
+    const gl = this.gl
+    let tex = this.penTextures.get(canvas)
+    const fresh = !tex
+    if (!tex) {
+      tex = gl.createTexture() as WebGLTexture
+      gl.bindTexture(gl.TEXTURE_2D, tex)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      this.penTextures.set(canvas, tex)
+    }
+    if (fresh || changed) {
+      gl.activeTexture(gl.TEXTURE3)
+      gl.bindTexture(gl.TEXTURE_2D, tex)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas)
+    }
+    return tex
+  }
+
   /** Drops the texture of a source that is gone. */
   forget(source: PictureSource) {
     const tex = this.textures.get(source)
@@ -357,7 +382,18 @@ export class Compositor {
     const m = layer.clip.mask
     let kind = 0
     let matte = this.blank
-    if (!cover && m?.kind === 'shape') {
+    const pen =
+      !cover && m?.kind === 'shape' && m.shape.shape === 'pen'
+        ? this.pens.get(layer.clip.id, m.shape, box)
+        : null
+    if (pen) {
+      // Pen outline: drawn into a canvas, used like an alpha matte.
+      kind = 2
+      matte = this.penTexture(pen.raster.canvas, pen.changed)
+      gl.uniform2f(this.u(p, 'u_matteScale'), pen.raster.scale[0], pen.raster.scale[1])
+      gl.uniform1i(this.u(p, 'u_matteUse'), 1)
+      gl.uniform1f(this.u(p, 'u_matteContrast'), 0)
+    } else if (!cover && m?.kind === 'shape' && m.shape.shape !== 'pen') {
       kind = 1
       const s = m.shape
       gl.uniform1i(this.u(p, 'u_shape'), shapeCode(s.shape))
@@ -664,6 +700,9 @@ export class Compositor {
     const gl = this.gl
     for (const tex of this.textures.values()) gl.deleteTexture(tex)
     this.textures.clear()
+    for (const tex of this.penTextures.values()) gl.deleteTexture(tex)
+    this.penTextures.clear()
+    this.pens.clear(() => {})
     for (const tex of this.masks.values()) gl.deleteTexture(tex)
     this.masks.clear()
     gl.deleteTexture(this.blank)

@@ -19,6 +19,7 @@ import { ChannelLabel } from './ChannelLabel'
 import { type ClipGrip, ClipView } from './ClipView'
 import { type DragPayload, dragged } from './dnd'
 import { DEFAULT_EFFECT_DURATION, effectById } from './effects'
+import { hasKeys, mapClip } from './keyframes'
 import { matteChannels } from './mask'
 import type { MediaItem } from './media'
 import {
@@ -42,6 +43,7 @@ import {
   type VClip,
   type VProject,
 } from './project'
+import { TimelineKeys } from './TimelineKeys'
 import { DEFAULT_TEXT_DURATION, textPresetById } from './text'
 import { transitionById } from './transitions'
 
@@ -264,6 +266,11 @@ export function Timeline({
   const shown = dragView ?? project
   const { tracks, clips, selection, activeTrack } = shown
   const stencils = matteChannels(shown)
+  // The selected clip's keyframes show on the timeline (not while dragging).
+  const keyClip =
+    !dragView && selection.length === 1
+      ? clips.find((c) => c.id === selection[0] && hasKeys(c))
+      : undefined
   const duration = projectDuration(shown)
   const laneWidth = Math.max((duration + Math.max(10, duration * 0.25)) * pps, view.width)
   const tops = useMemo(() => {
@@ -1052,6 +1059,18 @@ export function Timeline({
                         onGrip={stableGrip}
                       />
                     ))}
+                    {keyClip?.trackId === channel.id && (
+                      <TimelineKeys
+                        clip={keyClip}
+                        pps={pps}
+                        height={rowH}
+                        time={time}
+                        onSeek={onSeek}
+                        onChange={(update) =>
+                          onCommit(mapClip(project, keyClip.id, update), project)
+                        }
+                      />
+                    )}
                     {cuts
                       .filter((c) => c.clip.trackId === channel.id && c.clip.transition)
                       .map(({ clip, at }) => {
