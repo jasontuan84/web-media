@@ -18,7 +18,12 @@ export function ToolPage() {
   const Icon = tool.icon
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+    <div
+      className={cn(
+        'mx-auto px-4 py-10 sm:px-6 sm:py-14',
+        tool.wide ? 'max-w-[1680px]' : 'max-w-6xl',
+      )}
+    >
       <nav
         aria-label="Breadcrumb"
         className="mb-8 flex items-center gap-1 text-sm text-zinc-500 dark:text-zinc-400"

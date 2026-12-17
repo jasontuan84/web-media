@@ -25,6 +25,8 @@ export interface ToolDefinition {
   /** Extra words that should match in search. */
   keywords?: string[]
   badge?: 'new' | 'beta'
+  /** Uses the full page width (editors with side panels). */
+  wide?: boolean
   /** Lazy-loaded so each tool (and its WASM) ships in its own chunk. */
   load: () => Promise<{ default: ComponentType }>
 }

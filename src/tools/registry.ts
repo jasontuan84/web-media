@@ -1,4 +1,11 @@
-import { ArrowRightLeft, AudioWaveform, Images, MicVocal, Scissors } from 'lucide-react'
+import {
+  ArrowRightLeft,
+  AudioWaveform,
+  Clapperboard,
+  Images,
+  MicVocal,
+  Scissors,
+} from 'lucide-react'
 import { acceptedMimeTypes } from './audio/convert/formats'
 import { categories } from './categories'
 import type { CategoryId, ToolDefinition } from './types'
@@ -106,6 +113,35 @@ export const tools: ToolDefinition[] = [
     ],
     badge: 'new',
     load: () => import('./video/extract/VideoExtractTool'),
+  },
+  {
+    slug: 'video-edit',
+    name: 'Video Editor',
+    description:
+      'Multichannel editor: cut, transform, filter and transition clips, then export HD or Full HD MP4.',
+    category: 'video',
+    icon: Clapperboard,
+    accepts: ['video/*', 'image/*', 'audio/*'],
+    keywords: [
+      'editor',
+      'timeline',
+      'tiktok',
+      'reels',
+      'shorts',
+      '9:16',
+      'filter',
+      'transition',
+      'transform',
+      'split',
+      'cut',
+      'montage',
+      'slideshow',
+      'mp4',
+      'export',
+    ],
+    badge: 'new',
+    wide: true,
+    load: () => import('./video/edit/VideoEditorTool'),
   },
 ]
 
