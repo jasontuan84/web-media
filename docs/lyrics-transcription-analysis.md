@@ -17,12 +17,12 @@ Most of it is doable, but not with the current model alone. HT-Demucs only separ
 
 ## Parts
 
-| Part | Approach | Feasibility |
-| --- | --- | --- |
-| Lyrics with start/end times | Add a **Whisper** model (MIT) run with transformers.js (Apache-2.0, ONNX, WebGPU or WASM), with word-level timestamps. Running it on the separated Vocals track is far more accurate than on the full mix. | Doable, but accuracy on Vietnamese sung lyrics is the biggest risk |
-| Chords (C, Am, F, G7…) | Use the chroma of the Music track (already in `key.ts`), plus beat tracking. Split the song by beat, then match against chord templates (major, minor, 7th…). Each chord is attached to the word being sung when it changes. | Doable, good for pop and ballads; weaker for jazz or complex harmony |
-| Melisma, sustain, vibrato | Vocal pitch already exists (YIN, step of about 46 ms). Combine it with per-word timing to see what the voice does within each word:<br>• moves across 2 or more notes → `[melisma on "nay"]`<br>• holds one note for long → `[sustain 2.5s on "ơi"]`<br>• oscillates steadily at 4 to 7 Hz → `[vibrato on "em"]` | Doable, but depends on accurate word timestamps |
-| Key, vocal range | Reuse `analyzeKey` from the Vocal Isolator. | Already available |
+| Part                        | Approach                                                                                                                                                                                                                                                                                                         | Feasibility                                                          |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Lyrics with start/end times | Add a **Whisper** model (MIT) run with transformers.js (Apache-2.0, ONNX, WebGPU or WASM), with word-level timestamps. Running it on the separated Vocals track is far more accurate than on the full mix.                                                                                                       | Doable, but accuracy on Vietnamese sung lyrics is the biggest risk   |
+| Chords (C, Am, F, G7…)      | Use the chroma of the Music track (already in `key.ts`), plus beat tracking. Split the song by beat, then match against chord templates (major, minor, 7th…). Each chord is attached to the word being sung when it changes.                                                                                     | Doable, good for pop and ballads; weaker for jazz or complex harmony |
+| Melisma, sustain, vibrato   | Vocal pitch already exists (YIN, step of about 46 ms). Combine it with per-word timing to see what the voice does within each word:<br>• moves across 2 or more notes → `[melisma on "nay"]`<br>• holds one note for long → `[sustain 2.5s on "ơi"]`<br>• oscillates steadily at 4 to 7 Hz → `[vibrato on "em"]` | Doable, but depends on accurate word timestamps                      |
+| Key, vocal range            | Reuse `analyzeKey` from the Vocal Isolator.                                                                                                                                                                                                                                                                      | Already available                                                    |
 
 ## Processing pipeline
 

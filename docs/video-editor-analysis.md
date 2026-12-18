@@ -25,13 +25,13 @@ Doable in the browser, but **not with ffmpeg.wasm as the render engine**. The si
 
 The editor should be built on three browser engines, with ffmpeg.wasm kept as a helper:
 
-| Job | Engine | Why |
-| --- | --- | --- |
-| Compositing (layers, transform, filters, transitions) | WebGL2 on a `<canvas>` | GPU, the same code path for preview and export |
-| Decoding and encoding video | WebCodecs (`VideoDecoder`, `VideoEncoder`) | Hardware accelerated, frame accurate |
-| Audio mix | Web Audio (the Audio Editor engine) | Already built and tested: `scheduleClips`, `renderMix`, fades, pan |
-| MP4 demux and mux | A small library (evaluate mediabunny or mp4box.js) | WebCodecs gives raw frames and chunks, not files |
-| Fallbacks | ffmpeg.wasm | Codecs WebCodecs cannot decode, audio extraction, AAC encode where `AudioEncoder` lacks it |
+| Job                                                   | Engine                                             | Why                                                                                        |
+| ----------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Compositing (layers, transform, filters, transitions) | WebGL2 on a `<canvas>`                             | GPU, the same code path for preview and export                                             |
+| Decoding and encoding video                           | WebCodecs (`VideoDecoder`, `VideoEncoder`)         | Hardware accelerated, frame accurate                                                       |
+| Audio mix                                             | Web Audio (the Audio Editor engine)                | Already built and tested: `scheduleClips`, `renderMix`, fades, pan                         |
+| MP4 demux and mux                                     | A small library (evaluate mediabunny or mp4box.js) | WebCodecs gives raw frames and chunks, not files                                           |
+| Fallbacks                                             | ffmpeg.wasm                                        | Codecs WebCodecs cannot decode, audio extraction, AAC encode where `AudioEncoder` lacks it |
 
 Everything reuses what exists: the Audio Editor's project model, history, snapping and timeline; Video Extract's keyframe and audio extraction; `probe.ts`, `zipFiles`, `FileDropArea`, `player`.
 
@@ -46,30 +46,39 @@ interface Channel {
   id: string
   name: string
   kind: ChannelKind
-  color: string        // user picked, shown on the label and clips
-  visible: boolean     // hidden channels are not drawn (video/image/text)
-  muted: boolean       // muted channels are not heard (video/audio)
-  locked: boolean      // clips cannot be moved or edited
-  volume: number       // linear gain, as in the Audio Editor
+  color: string // user picked, shown on the label and clips
+  visible: boolean // hidden channels are not drawn (video/image/text)
+  muted: boolean // muted channels are not heard (video/audio)
+  locked: boolean // clips cannot be moved or edited
+  volume: number // linear gain, as in the Audio Editor
   pan: number
 }
 
 interface Transform {
-  x: number; y: number          // center, in project pixels
-  scale: number; rotation: number
-  flipX: boolean; flipY: boolean
+  x: number
+  y: number // center, in project pixels
+  scale: number
+  rotation: number
+  flipX: boolean
+  flipY: boolean
   opacity: number
   crop: { l: number; t: number; r: number; b: number }
 }
 
 interface Clip {
-  id: string; channelId: string; sourceId: string
-  start: number; offset: number; duration: number   // seconds, as today
-  speed: number                                    // 0.25 to 4
-  transform?: Transform                            // video, image, text
+  id: string
+  channelId: string
+  sourceId: string
+  start: number
+  offset: number
+  duration: number // seconds, as today
+  speed: number // 0.25 to 4
+  transform?: Transform // video, image, text
   filter?: { id: FilterId; intensity: number; adjust: ColorAdjust }
   transitionOut?: { id: TransitionId; duration: number; easing: Easing }
-  gain: number; fadeIn: number; fadeOut: number     // audio, as today
+  gain: number
+  fadeIn: number
+  fadeOut: number // audio, as today
 }
 
 interface ProjectSettings {
@@ -115,23 +124,23 @@ One fragment shader with a set of parameters; each of the 30 filters is a preset
 
 The mockup previews them with CSS filters; the real ones run in the shader so preview and export match.
 
-| # | Filter | Group | # | Filter | Group |
-| --- | --- | --- | --- | --- | --- |
-| 1 | Original | Natural | 16 | B&W | Mono |
-| 2 | Vivid | Natural | 17 | Noir | Mono |
-| 3 | Bright | Natural | 18 | Silver | Mono |
-| 4 | Soft | Natural | 19 | Sepia | Mono |
-| 5 | Crisp | Natural | 20 | Vintage | Film |
-| 6 | Warm | Warm | 21 | Faded | Film |
-| 7 | Golden Hour | Warm | 22 | Matte | Film |
-| 8 | Sunset | Warm | 23 | Instant | Film |
-| 9 | Autumn | Warm | 24 | Cinematic | Film |
-| 10 | Rose | Warm | 25 | Teal & Orange | Film |
-| 11 | Cool | Cool | 26 | Dramatic | Creative |
-| 12 | Moonlight | Cool | 27 | Dreamy | Creative |
-| 13 | Winter | Cool | 28 | Pastel | Creative |
-| 14 | Emerald | Cool | 29 | Cross Process | Creative |
-| 15 | Lavender | Cool | 30 | Neon | Creative |
+| #   | Filter      | Group   | #   | Filter        | Group    |
+| --- | ----------- | ------- | --- | ------------- | -------- |
+| 1   | Original    | Natural | 16  | B&W           | Mono     |
+| 2   | Vivid       | Natural | 17  | Noir          | Mono     |
+| 3   | Bright      | Natural | 18  | Silver        | Mono     |
+| 4   | Soft        | Natural | 19  | Sepia         | Mono     |
+| 5   | Crisp       | Natural | 20  | Vintage       | Film     |
+| 6   | Warm        | Warm    | 21  | Faded         | Film     |
+| 7   | Golden Hour | Warm    | 22  | Matte         | Film     |
+| 8   | Sunset      | Warm    | 23  | Instant       | Film     |
+| 9   | Autumn      | Warm    | 24  | Cinematic     | Film     |
+| 10  | Rose        | Warm    | 25  | Teal & Orange | Film     |
+| 11  | Cool        | Cool    | 26  | Dramatic      | Creative |
+| 12  | Moonlight   | Cool    | 27  | Dreamy        | Creative |
+| 13  | Winter      | Cool    | 28  | Pastel        | Creative |
+| 14  | Emerald     | Cool    | 29  | Cross Process | Creative |
+| 15  | Lavender    | Cool    | 30  | Neon          | Creative |
 
 Besides the preset, the inspector has manual adjustments (brightness, contrast, saturation, temperature) that stack on top.
 
@@ -139,23 +148,23 @@ Besides the preset, the inspector has manual adjustments (brightness, contrast, 
 
 Each transition is a GLSL function `vec4 transition(vec2 uv, float progress)` mixing the outgoing and incoming textures, in the style of the gl-transitions collection (MIT). Audio gets a matching crossfade over the same window.
 
-| # | Transition | Group | # | Transition | Group |
-| --- | --- | --- | --- | --- | --- |
-| 1 | Cross Dissolve | Basic | 16 | Diagonal Wipe | Wipe |
-| 2 | Fade to Black | Basic | 17 | Clock Wipe | Wipe |
-| 3 | Fade to White | Basic | 18 | Blinds | Wipe |
-| 4 | Dip to Color | Basic | 19 | Barn Door | Wipe |
-| 5 | Flash | Basic | 20 | Circle Open | Shape |
-| 6 | Slide Left | Slide | 21 | Circle Close | Shape |
-| 7 | Slide Right | Slide | 22 | Diamond | Shape |
-| 8 | Slide Up | Slide | 23 | Heart | Shape |
-| 9 | Slide Down | Slide | 24 | Zoom In | Zoom & 3D |
-| 10 | Push Left | Slide | 25 | Zoom Out | Zoom & 3D |
-| 11 | Push Right | Slide | 26 | Spin | Zoom & 3D |
-| 12 | Wipe Left | Wipe | 27 | Flip | Zoom & 3D |
-| 13 | Wipe Right | Wipe | 28 | Cube | Zoom & 3D |
-| 14 | Wipe Up | Wipe | 29 | Blur | Effects |
-| 15 | Wipe Down | Wipe | 30 | Glitch | Effects |
+| #   | Transition     | Group | #   | Transition    | Group     |
+| --- | -------------- | ----- | --- | ------------- | --------- |
+| 1   | Cross Dissolve | Basic | 16  | Diagonal Wipe | Wipe      |
+| 2   | Fade to Black  | Basic | 17  | Clock Wipe    | Wipe      |
+| 3   | Fade to White  | Basic | 18  | Blinds        | Wipe      |
+| 4   | Dip to Color   | Basic | 19  | Barn Door     | Wipe      |
+| 5   | Flash          | Basic | 20  | Circle Open   | Shape     |
+| 6   | Slide Left     | Slide | 21  | Circle Close  | Shape     |
+| 7   | Slide Right    | Slide | 22  | Diamond       | Shape     |
+| 8   | Slide Up       | Slide | 23  | Heart         | Shape     |
+| 9   | Slide Down     | Slide | 24  | Zoom In       | Zoom & 3D |
+| 10  | Push Left      | Slide | 25  | Zoom Out      | Zoom & 3D |
+| 11  | Push Right     | Slide | 26  | Spin          | Zoom & 3D |
+| 12  | Wipe Left      | Wipe  | 27  | Flip          | Zoom & 3D |
+| 13  | Wipe Right     | Wipe  | 28  | Cube          | Zoom & 3D |
+| 14  | Wipe Up        | Wipe  | 29  | Blur          | Effects   |
+| 15  | Wipe Down      | Wipe  | 30  | Glitch        | Effects   |
 
 Settings per transition: duration (0.1 to 3 s, default 0.5 s), easing (ease in out, linear, ease in, ease out), "Apply to all cuts on this channel".
 
@@ -177,10 +186,10 @@ Deterministic, frame by frame, independent of the preview:
 3. Encode audio as AAC with `AudioEncoder` at the project bitrate (ffmpeg.wasm `aac` as a fallback where `AudioEncoder` lacks AAC).
 4. Mux into MP4 with `+faststart`-style layout, then download.
 
-| Resolution | 9:16 | 16:9 | 1:1 | Standard | High | Maximum |
-| --- | --- | --- | --- | --- | --- | --- |
-| HD 720p | 720×1280 | 1280×720 | 720×720 | 3 Mbps | 5 Mbps | 8 Mbps |
-| Full HD 1080p | 1080×1920 | 1920×1080 | 1080×1080 | 6 Mbps | 10 Mbps | 16 Mbps |
+| Resolution    | 9:16      | 16:9      | 1:1       | Standard | High    | Maximum |
+| ------------- | --------- | --------- | --------- | -------- | ------- | ------- |
+| HD 720p       | 720×1280  | 1280×720  | 720×720   | 3 Mbps   | 5 Mbps  | 8 Mbps  |
+| Full HD 1080p | 1080×1920 | 1920×1080 | 1080×1080 | 6 Mbps   | 10 Mbps | 16 Mbps |
 
 Odd sizes are rounded to even numbers (H.264 needs them). The dialog shows an estimated size from bitrate × duration, a progress view with frame count, fps and time left, and Cancel.
 
@@ -188,14 +197,14 @@ Browsers: WebCodecs H.264 encoding works in Chrome, Edge and Safari. Firefox sup
 
 ## Project settings
 
-| Ratio | Icon | Use | HD | Full HD |
-| --- | --- | --- | --- | --- |
+| Ratio              | Icon           | Use                   | HD       | Full HD   |
+| ------------------ | -------------- | --------------------- | -------- | --------- |
 | **9:16 (default)** | tall rectangle | TikTok, Reels, Shorts | 720×1280 | 1080×1920 |
-| 16:9 | wide rectangle | YouTube, landscape | 1280×720 | 1920×1080 |
-| 1:1 | square | Square post | 720×720 | 1080×1080 |
-| 4:5 | slightly tall | Instagram feed | 720×900 | 1080×1350 |
-| 4:3 | slightly wide | Classic | 960×720 | 1440×1080 |
-| 21:9 | very wide | Cinema | 1680×720 | 2520×1080 |
+| 16:9               | wide rectangle | YouTube, landscape    | 1280×720 | 1920×1080 |
+| 1:1                | square         | Square post           | 720×720  | 1080×1080 |
+| 4:5                | slightly tall  | Instagram feed        | 720×900  | 1080×1350 |
+| 4:3                | slightly wide  | Classic               | 960×720  | 1440×1080 |
+| 21:9               | very wide      | Cinema                | 1680×720 | 2520×1080 |
 
 Also: frame rate (24, 25, 30, 60; default 30), background when media does not fill the frame (black, blurred copy of the clip, solid color; default blurred copy, as on TikTok), audio bitrate (128, 192, 256, 320 kbps AAC; default 192) and sample rate (44.1 or 48 kHz; default 48). Changing the ratio keeps clips centered and never crops.
 
@@ -288,20 +297,20 @@ The editor needs width. Below 1024 px: the media bin and inspector become bottom
 
 ## Extra features proposed
 
-| Feature | Why |
-| --- | --- |
-| Text and title channel (fonts, color, stroke, background, animation in/out) | Almost every short video has captions or titles |
-| Keyframes for position, scale, rotation, opacity and volume | Ken Burns zooms, moving overlays, volume rides |
-| Clip speed 0.25x to 4x and freeze frame | Common in short-form edits |
-| Crop and blend modes (multiply, screen, overlay) | Overlays and logos |
-| Background fill: blurred copy, color, image | Fits 16:9 footage into 9:16 without black bars |
-| Magnetic main channel and ripple delete | Removing a clip closes the gap automatically |
-| Markers (M on the ruler), snapped to like cuts | Beat sync with music |
-| Auto-save to IndexedDB, media kept in OPFS | A reload does not lose the project |
-| Project file (.json plus media references) import/export | Move work between devices |
-| Captions from speech | Reuses the lyrics transcription analysis (Whisper) later |
-| Templates (intro, outro, lower third) | Faster start |
-| Proxy previews for 4K sources | Smooth preview on weak devices |
+| Feature                                                                     | Why                                                      |
+| --------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Text and title channel (fonts, color, stroke, background, animation in/out) | Almost every short video has captions or titles          |
+| Keyframes for position, scale, rotation, opacity and volume                 | Ken Burns zooms, moving overlays, volume rides           |
+| Clip speed 0.25x to 4x and freeze frame                                     | Common in short-form edits                               |
+| Crop and blend modes (multiply, screen, overlay)                            | Overlays and logos                                       |
+| Background fill: blurred copy, color, image                                 | Fits 16:9 footage into 9:16 without black bars           |
+| Magnetic main channel and ripple delete                                     | Removing a clip closes the gap automatically             |
+| Markers (M on the ruler), snapped to like cuts                              | Beat sync with music                                     |
+| Auto-save to IndexedDB, media kept in OPFS                                  | A reload does not lose the project                       |
+| Project file (.json plus media references) import/export                    | Move work between devices                                |
+| Captions from speech                                                        | Reuses the lyrics transcription analysis (Whisper) later |
+| Templates (intro, outro, lower third)                                       | Faster start                                             |
+| Proxy previews for 4K sources                                               | Smooth preview on weak devices                           |
 
 ## Proposed code structure
 
