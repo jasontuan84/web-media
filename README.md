@@ -4,7 +4,7 @@
 
 # WebMedia
 
-**Audio and video tools for creators, running 100% in the browser with WebAssembly.**
+**Audio, video and image tools for creators, running 100% in the browser with WebAssembly.**
 Your files never leave your device.
 
 [![Version](https://img.shields.io/badge/version-1.1.0-8b5cf6)](CHANGELOG.md)
@@ -37,29 +37,30 @@ Your files never leave your device.
 
 ## Overview
 
-| | |
-| --- | --- |
-| Version | **1.1.0** ([CHANGELOG](CHANGELOG.md)) |
-| Demo | [web-media.tuanquynh.com](https://web-media.tuanquynh.com/) |
-| Author | Jason Tuan · [tuanquynh.com](https://tuanquynh.com) · jasontuan.dev@gmail.com |
+|              |                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| Version      | **1.1.0** ([CHANGELOG](CHANGELOG.md))                                                       |
+| Demo         | [web-media.tuanquynh.com](https://web-media.tuanquynh.com/)                                 |
+| Author       | Jason Tuan · [tuanquynh.com](https://tuanquynh.com) · jasontuan.dev@gmail.com               |
 | Requirements | Node 24+, pnpm, a browser with WebAssembly support (recent Chrome, Edge, Firefox or Safari) |
 
 ## Features
 
 - **Private by design**: all processing happens locally in the browser. Nothing is uploaded to a server.
 - **Nothing to install**: open the page and start. Drop a file on the home page to see the tools that fit.
-- **WebAssembly power**: ffmpeg.wasm for encoding and decoding, onnxruntime-web (WebGPU or WASM) for AI.
+- **WebAssembly power**: ffmpeg.wasm for encoding and decoding, libheif and libavif for images, onnxruntime-web (WebGPU or WASM) for AI.
 - **Creator UI**: dark, light or system theme, aurora background, frosted glass, respects reduced motion.
 
-| Tool | Route | Category | Description |
-| --- | --- | --- | --- |
-| Audio Converter | `/tools/audio-convert` | Audio | Convert between MP3, M4A, WAV and FLAC in batches, pick the quality |
-| Audio Splitter | `/tools/audio-split` | Audio | Cut audio into parts at any point or by time range, works on videos too |
-| Vocal Isolator | `/tools/vocal-isolator` | Audio | Split a song into vocals and music with AI, detect its key and vocal range |
-| Audio Editor | `/tools/audio-edit` | Audio | Multitrack editor: arrange, split, trim, fade and mix audio, then export |
-| Video Converter | `/tools/video-convert` | Video | Convert between MP4, MOV, MKV, WebM, AVI and WMV in batches, repackage without loss when possible |
-| Video Extract | `/tools/video-extract` | Video | Pull the audio and keyframes out of a video, pick frames and save them all |
-| Video Editor | `/tools/video-edit` | Video | Multichannel editor: transform, filters, transitions, effects, text, captions, masks, keyframes, MP4 export |
+| Tool            | Route                   | Category | Description                                                                                                 |
+| --------------- | ----------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| Audio Converter | `/tools/audio-convert`  | Audio    | Convert between MP3, M4A, WAV and FLAC in batches, pick the quality                                         |
+| Audio Splitter  | `/tools/audio-split`    | Audio    | Cut audio into parts at any point or by time range, works on videos too                                     |
+| Vocal Isolator  | `/tools/vocal-isolator` | Audio    | Split a song into vocals and music with AI, detect its key and vocal range                                  |
+| Audio Editor    | `/tools/audio-edit`     | Audio    | Multitrack editor: arrange, split, trim, fade and mix audio, then export                                    |
+| Video Converter | `/tools/video-convert`  | Video    | Convert between MP4, MOV, MKV, WebM, AVI and WMV in batches, repackage without loss when possible           |
+| Video Extract   | `/tools/video-extract`  | Video    | Pull the audio and keyframes out of a video, pick frames and save them all                                  |
+| Video Editor    | `/tools/video-edit`     | Video    | Multichannel editor: transform, filters, transitions, effects, text, captions, masks, keyframes, MP4 export |
+| Image Converter | `/tools/image-convert`  | Images   | Convert between JPEG, PNG, GIF, WebP, AVIF and HEIC/HEIF in batches, resize, pick the quality               |
 
 ## Getting started
 
@@ -71,44 +72,49 @@ pnpm models       # optional: download the AI models (Demucs, MODNet, Whisper) i
 pnpm dev          # http://localhost:5173
 ```
 
-| Command          | What it does                                               |
-| ---------------- | ---------------------------------------------------------- |
-| `pnpm dev`       | Start the dev server with COOP/COEP headers                |
-| `pnpm build`     | Typecheck, then build for production into `dist/`          |
-| `pnpm preview`   | Serve the production build locally                         |
-| `pnpm typecheck` | Run TypeScript only                                        |
-| `pnpm check`     | Biome: lint, format, sort imports and Tailwind classes     |
-| `pnpm check:fix` | Apply every fix Biome can make                             |
-| `pnpm test`      | Run unit tests (Vitest)                                    |
+| Command          | What it does                                                          |
+| ---------------- | --------------------------------------------------------------------- |
+| `pnpm dev`       | Start the dev server with COOP/COEP headers                           |
+| `pnpm build`     | Typecheck, then build for production into `dist/`                     |
+| `pnpm preview`   | Serve the production build locally                                    |
+| `pnpm typecheck` | Run TypeScript only                                                   |
+| `pnpm check`     | Biome: lint, format, sort imports and Tailwind classes                |
+| `pnpm check:fix` | Apply every fix Biome can make                                        |
+| `pnpm test`      | Run unit tests (Vitest)                                               |
 | `pnpm models`    | Download the AI models into `public/models/` and verify their SHA-256 |
 
 ## Dependencies
 
 ### Runtime
 
-| Package | Version | Purpose |
-| --- | --- | --- |
-| `react`, `react-dom` | ^19.3.1 | UI |
-| `react-router` | ^8.5.4 | Routing, lazy loading per tool |
-| `@ffmpeg/ffmpeg` | ^0.12.15 | ffmpeg.wasm API running in a Web Worker |
-| `@ffmpeg/core` | ^0.12.10 | Single-thread ffmpeg WASM core, served from the same domain |
-| `@ffmpeg/util` | ^0.12.2 | File helpers for ffmpeg.wasm |
-| `onnxruntime-web` | ^1.31.1 | Runs the HT-Demucs model (WebGPU or WASM) |
-| `fflate` | ^0.8.4 | Zip packaging |
-| `lucide-react` | ^1.92.0 | Icons |
-| `clsx` | ^2.1.1 | Class name composition |
+| Package              | Version  | Purpose                                                            |
+| -------------------- | -------- | ------------------------------------------------------------------ |
+| `react`, `react-dom` | ^19.3.1  | UI                                                                 |
+| `react-router`       | ^8.5.4   | Routing, lazy loading per tool                                     |
+| `@ffmpeg/ffmpeg`     | ^0.12.15 | ffmpeg.wasm API running in a Web Worker                            |
+| `@ffmpeg/core`       | ^0.12.10 | Single-thread ffmpeg WASM core, served from the same domain        |
+| `@ffmpeg/core-mt`    | ^0.12.10 | Multi-threaded ffmpeg WASM core, used for HEIC encoding (libx265)  |
+| `@ffmpeg/util`       | ^0.12.2  | File helpers for ffmpeg.wasm                                       |
+| `onnxruntime-web`    | ^1.31.1  | Runs the HT-Demucs model (WebGPU or WASM)                          |
+| `fflate`             | ^0.8.4   | Zip packaging                                                      |
+| `libheif-js`         | ^1.23.7  | Decodes HEIC/HEIF where the browser cannot (everywhere but Safari) |
+| `@jsquash/avif`      | ^2.1.1   | AVIF encoding (libavif + aom), and AVIF decoding on older browsers |
+| `@jsquash/webp`      | ^1.5.0   | WebP encoding where the browser has no WebP encoder (Safari)       |
+| `gifenc`             | ^1.0.3   | GIF encoding with a 256-colour palette                             |
+| `lucide-react`       | ^1.92.0  | Icons                                                              |
+| `clsx`               | ^2.1.1   | Class name composition                                             |
 
 ### Development
 
-| Package | Version | Purpose |
-| --- | --- | --- |
-| `vite` | ^8.4.3 | Dev server and bundler |
-| `@vitejs/plugin-react` | ^6.3.1 | React plugin for Vite |
-| `typescript` | ~7.0.2 | Type checking |
-| `tailwindcss`, `@tailwindcss/vite` | ^4.3.5 | Styling (Tailwind v4, no config file needed) |
-| `@biomejs/biome` | ^2.6.11 | Lint and format, replacing ESLint and Prettier |
-| `vitest` | ^5.1.2 | Unit tests |
-| `@types/react`, `@types/react-dom`, `@types/node` | ^19.3 / ^26.6 | Type definitions |
+| Package                                           | Version       | Purpose                                        |
+| ------------------------------------------------- | ------------- | ---------------------------------------------- |
+| `vite`                                            | ^8.4.3        | Dev server and bundler                         |
+| `@vitejs/plugin-react`                            | ^6.3.1        | React plugin for Vite                          |
+| `typescript`                                      | ~7.0.2        | Type checking                                  |
+| `tailwindcss`, `@tailwindcss/vite`                | ^4.3.5        | Styling (Tailwind v4, no config file needed)   |
+| `@biomejs/biome`                                  | ^2.6.11       | Lint and format, replacing ESLint and Prettier |
+| `vitest`                                          | ^5.1.2        | Unit tests                                     |
+| `@types/react`, `@types/react-dom`, `@types/node` | ^19.3 / ^26.6 | Type definitions                               |
 
 The exact list lives in [`package.json`](package.json) and [`pnpm-lock.yaml`](pnpm-lock.yaml).
 
@@ -123,12 +129,12 @@ The exact list lives in [`package.json`](package.json) and [`pnpm-lock.yaml`](pn
 - Change settings after converting: files whose output would differ are flagged and reconverted on the next run.
 - Settings are remembered for next time (localStorage).
 
-| Output | Options                                      | Default      | ffmpeg                                        |
-| ------ | -------------------------------------------- | ------------ | --------------------------------------------- |
-| MP3    | 128 / 192 / 256 / 320 kbps CBR               | 192 kbps     | `libmp3lame`, ID3v2.3 tags                    |
-| M4A    | AAC 128 / 192 / 256 kbps, or ALAC lossless   | AAC 256 kbps | `aac` or `alac`, `ipod` muxer, `+faststart`   |
-| WAV    | 16-bit, 24-bit, 32-bit float                 | 16-bit       | `pcm_s16le`, `pcm_s24le`, `pcm_f32le`         |
-| FLAC   | 16-bit, 24-bit                               | 16-bit       | `flac`, compression level 5                   |
+| Output | Options                                    | Default      | ffmpeg                                      |
+| ------ | ------------------------------------------ | ------------ | ------------------------------------------- |
+| MP3    | 128 / 192 / 256 / 320 kbps CBR             | 192 kbps     | `libmp3lame`, ID3v2.3 tags                  |
+| M4A    | AAC 128 / 192 / 256 kbps, or ALAC lossless | AAC 256 kbps | `aac` or `alac`, `ipod` muxer, `+faststart` |
+| WAV    | 16-bit, 24-bit, 32-bit float               | 16-bit       | `pcm_s16le`, `pcm_s24le`, `pcm_f32le`       |
+| FLAC   | 16-bit, 24-bit                             | 16-bit       | `flac`, compression level 5                 |
 
 Advanced (all formats): sample rate (keep, 44.1 kHz, 48 kHz) and channels (keep, stereo, mono). The first audio stream is kept, text tags are copied, cover art is dropped.
 
@@ -181,20 +187,45 @@ Pure logic lives in `src/tools/audio/edit/project.ts` and `src/tools/audio/edit/
 - Results in MP4, WebM and H.264 MOV can be previewed in the page before downloading.
 - Settings are remembered for next time (localStorage).
 
-| Output | Video when re-encoding | Audio when re-encoding | Copied as is |
-| ------ | ---------------------- | ---------------------- | ------------ |
-| MP4    | H.264 (`libx264`, veryfast, CRF 28 / 23 / 18) | AAC 192 kbps | H.264, HEVC (tagged `hvc1`), AV1; AAC, MP3, AC-3, ALAC |
-| MOV    | H.264, or ProRes 422 (`prores`, 10-bit) | AAC 192 kbps, or PCM 16-bit with ProRes | H.264, HEVC, ProRes, MJPEG; AAC, MP3, ALAC, PCM |
-| MKV    | H.264 | AAC 192 kbps | Nearly everything: H.264, HEVC, AV1, VP8, VP9, MPEG-4, ProRes; Opus, Vorbis, FLAC, AC-3 |
-| WebM   | VP8 (`libvpx`, CRF 30 / 12 / 4) | Opus 128 kbps | VP8, VP9, AV1; Opus, Vorbis |
-| AVI    | MPEG-4 Part 2 tagged XviD (`mpeg4`, q 8 / 4 / 2) | MP3 192 kbps | MPEG-4, MJPEG; MP3, AC-3, PCM |
-| WMV    | WMV 8 (`wmv2`, q 8 / 4 / 2) | WMA v2 192 kbps | WMV 7/8/9, VC-1; WMA |
+| Output | Video when re-encoding                           | Audio when re-encoding                  | Copied as is                                                                            |
+| ------ | ------------------------------------------------ | --------------------------------------- | --------------------------------------------------------------------------------------- |
+| MP4    | H.264 (`libx264`, veryfast, CRF 28 / 23 / 18)    | AAC 192 kbps                            | H.264, HEVC (tagged `hvc1`), AV1; AAC, MP3, AC-3, ALAC                                  |
+| MOV    | H.264, or ProRes 422 (`prores`, 10-bit)          | AAC 192 kbps, or PCM 16-bit with ProRes | H.264, HEVC, ProRes, MJPEG; AAC, MP3, ALAC, PCM                                         |
+| MKV    | H.264                                            | AAC 192 kbps                            | Nearly everything: H.264, HEVC, AV1, VP8, VP9, MPEG-4, ProRes; Opus, Vorbis, FLAC, AC-3 |
+| WebM   | VP8 (`libvpx`, CRF 30 / 12 / 4)                  | Opus 128 kbps                           | VP8, VP9, AV1; Opus, Vorbis                                                             |
+| AVI    | MPEG-4 Part 2 tagged XviD (`mpeg4`, q 8 / 4 / 2) | MP3 192 kbps                            | MPEG-4, MJPEG; MP3, AC-3, PCM                                                           |
+| WMV    | WMV 8 (`wmv2`, q 8 / 4 / 2)                      | WMA v2 192 kbps                         | WMV 7/8/9, VC-1; WMA                                                                    |
 
 Advanced: mode (Fast copies when possible, Re-encode always re-encodes), resolution (original, 1080p, 720p, 480p: caps the short side, never upscales) and audio (keep or remove). The first video and first audio stream are kept with their text tags; subtitles and extra tracks are dropped.
 
 Speed on an M-series Mac, 30 seconds of 1080p H.264: Fast copy to MP4 under 1 second, re-encode to 720p MP4 about 1 minute, re-encode at 1080p about 1.5 minutes.
 
 Pure logic lives in `src/tools/video/convert/formats.ts` and is unit tested.
+
+### Image Converter
+
+- Accepts many images at once, like the other converters. Each image shows a thumbnail, its real format (read from the file's bytes, not its name), size, and whether it is transparent or animated.
+- Convert processes the list one image at a time in a Web Worker, with a stop button, the size change per file (for example `−63%`), a preview, and a zip download.
+- Settings are remembered for next time (localStorage). Changing them flags the images whose output would differ.
+
+| Output                    | Encoder                                                       | Quality (Small / Standard / High) | Transparency               |
+| ------------------------- | ------------------------------------------------------------- | --------------------------------- | -------------------------- |
+| JPEG (`.jpg` or `.jpeg`)  | Browser canvas                                                | 0.70 / 0.85 / 0.94                | Filled with white or black |
+| PNG                       | Browser canvas                                                | Lossless                          | Kept                       |
+| WebP                      | Browser canvas, `@jsquash/webp` on Safari                     | 0.70 / 0.82 / 0.92                | Kept                       |
+| AVIF                      | `@jsquash/avif` (libavif, aom, multi-threaded), speed 6       | 50 / 65 / 80                      | Kept                       |
+| HEIC (`.heic` or `.heif`) | `libx265` in `@ffmpeg/core-mt`, packed into HEIF by `heif.ts` | CRF 30 / 24 / 18                  | Filled with white or black |
+| GIF                       | `gifenc`, 256 colours chosen per image                        | Palette                           | One transparent colour     |
+
+Decoding: the browser first (`createImageBitmap`, which also turns photos upright from their EXIF orientation), then `libheif-js` for HEIC/HEIF outside Safari and `@jsquash/avif` for AVIF on older browsers. Every codec library is loaded on first use, so converting JPEG to PNG downloads none of them.
+
+HEIC output: ffmpeg.wasm has libx265 but no HEIF muxer, so `heif.ts` writes the container itself (ftyp, then meta with `hvcC`, `ispe`, `colr`, `pixi` and, for odd sizes, `clap`, then mdat). Colour is BT.601 full-range YUV tagged as sRGB, as iPhones write it. libx265 hangs in the single-thread core, so HEIC uses the multi-threaded one, with x265 limited to two pool threads: more threads than Emscripten's pre-started worker pool deadlock the encoder.
+
+Advanced: max size (original, 3840, 2560, 1920 or 1280 px on the longest side, never upscales) and the background colour for transparent areas in JPEG and HEIC. Metadata (EXIF, camera details, GPS location) is not copied. Animated GIF, WebP, APNG, AVIF and HEIF files are converted as their first frame.
+
+Speed in Chrome on an M-series Mac, three images including a 36-megapixel HEIC: to JPEG about 3 seconds, to AVIF about 7 seconds, to HEIC about 17 seconds.
+
+Pure logic lives in `src/tools/image/convert/formats.ts`, `heif.ts` and `gif.ts`, all unit tested. The HEIF test encodes with a native ffmpeg when one is installed and decodes the result with libheif.
 
 ### Video Extract
 
@@ -219,6 +250,7 @@ React UI  ──►  src/wasm (engine)  ──►  ffmpeg.wasm (in its own Web W
 ```
 
 - The UI never calls ffmpeg directly, only through `ffmpegEngine` or the `useFFmpeg()` hook.
+- `ffmpegThreadedEngine` is a second instance on `@ffmpeg/core-mt`, for encoders that need threads (libx265 for HEIC). It downloads only when a tool uses it. Its `.worker.js` is imported with `?url&no-inline`: inlined as a data URL, the worker could not import the core. Vite's dev server rewrites that worker and breaks it, so test threaded encodes with `pnpm build && pnpm preview`.
 - The engine loads the core (about 32 MB) only when a tool needs it. The home page never loads it.
 - Jobs run one after another in a queue, report progress and can be cancelled with an `AbortSignal`. Temporary in-memory files are deleted after each job.
 - Cancelling terminates the worker and creates a new one, because ffmpeg.wasm's `AbortSignal` only rejects the promise without stopping the encode.
@@ -243,7 +275,7 @@ Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-These enable `SharedArrayBuffer`, needed by the multi-threaded `@ffmpeg/core-mt` later on. As a consequence, every resource from another domain (fonts, images, scripts) must send CORS or CORP headers or it will be blocked. When changing the headers, update both places.
+These enable `SharedArrayBuffer`, needed by the multi-threaded `@ffmpeg/core-mt` (HEIC encoding) and the multi-threaded AVIF encoder. As a consequence, every resource from another domain (fonts, images, scripts) must send CORS or CORP headers or it will be blocked. When changing the headers, update both places.
 
 ### Custom WASM modules
 
@@ -258,9 +290,10 @@ src/
     ffmpeg/engine.ts      ffmpeg.wasm singleton: lazy load, queue, progress, FS cleanup
     ffmpeg/useFFmpeg.ts   React hook: status, progress, run()
     separator/            onnxruntime-web worker (Demucs, Fast), model download and cache
+    image/                Image worker (decode, resize, encode) and its main-thread client
   tools/
     types.ts              ToolDefinition, ToolCategory
-    categories.ts         Audio, Video
+    categories.ts         Audio, Video, Images
     registry.ts           Tool list, search, MIME filtering
     audio/convert/        Audio Converter: formats (pure logic), queue, UI
     audio/split/          Audio Splitter: split (pure logic), source, export, editor, UI
@@ -268,6 +301,7 @@ src/
     audio/edit/           Audio Editor: project, engine, mixdown, timeline, UI
     video/convert/        Video Converter: formats and stream plan (pure logic), queue, UI
     video/extract/        Video Extract: keyframes, dedupe, frame grid, UI
+    image/convert/        Image Converter: formats, HEIF muxer, GIF encoder (pure logic), queue, UI
   pages/
     home/                 Hero, DropZone, CategorySection, ToolCard
     tool/ToolPage.tsx     /tools/:slug route, lazy loads the tool component
@@ -311,19 +345,24 @@ The tool then appears on the home page, in search and at `/tools/<slug>`. Each t
 - The single-thread build is about 2 to 5 times slower than native ffmpeg.
 - The ffmpeg.wasm 0.12 core crashes when encoding VP9 ("memory access out of bounds" after the first frame), so the Video Converter encodes WebM as VP8. VP9 files are still copied as they are. The core cannot decode AV1 either: AV1 videos can only be repackaged.
 - The Vocal Isolator's AI is fairly slow on CPU (about 2 minutes for a 3-minute song). onnxruntime-web must run with graph optimization disabled to avoid running out of WASM memory.
+- The Image Converter decodes each image whole: very large images (over about 100 megapixels) can run out of memory, especially on phones. Use a smaller max size.
+- HEIC output needs cross-origin isolation (for `SharedArrayBuffer`) and downloads the multi-threaded ffmpeg core (about 32 MB) the first time.
 - Key detection is an estimate: it can confuse a major key with its relative minor (C major and A minor).
 
 ## License
 
 The project source code has no public license yet (all rights reserved by the author). Third-party licenses:
 
-| Component | License |
-| --- | --- |
-| HT-Demucs ONNX model (StemSplitio/htdemucs-onnx) | MIT |
-| onnxruntime-web | MIT |
-| `@ffmpeg/core` | GPL-2.0-or-later |
+| Component                                        | License          |
+| ------------------------------------------------ | ---------------- |
+| HT-Demucs ONNX model (StemSplitio/htdemucs-onnx) | MIT              |
+| onnxruntime-web                                  | MIT              |
+| `@ffmpeg/core`, `@ffmpeg/core-mt`                | GPL-2.0-or-later |
+| `libheif-js` (libheif, libde265)                 | LGPL-3.0         |
+| `@jsquash/avif`, `@jsquash/webp`                 | Apache-2.0       |
+| `gifenc`                                         | MIT              |
 
-`@ffmpeg/core` is licensed under GPL-2.0-or-later. Review this before releasing if the product is commercial or closed source.
+`@ffmpeg/core` and `@ffmpeg/core-mt` are licensed under GPL-2.0-or-later, and `libheif-js` under LGPL-3.0. Review this before releasing if the product is commercial or closed source.
 
 ## Author
 

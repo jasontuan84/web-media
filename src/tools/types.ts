@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 
-export type CategoryId = 'audio' | 'video'
+export type CategoryId = 'audio' | 'video' | 'image'
 
 export interface ToolCategory {
   id: CategoryId
@@ -10,6 +10,8 @@ export interface ToolCategory {
   icon: LucideIcon
   /** MIME patterns a file must match to be suggested this category. */
   accepts: string[]
+  /** Extensions that also count, for files the browser gives no MIME type (HEIC on Windows). */
+  extensions?: string[]
 }
 
 export interface ToolDefinition {

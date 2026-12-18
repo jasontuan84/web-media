@@ -1,6 +1,9 @@
 import wasmURL from '@ffmpeg/core/wasm?url'
 // Served from our own origin: no CDN, works offline and under COEP.
 import coreURL from '@ffmpeg/core?url'
+import mtWasmURL from '@ffmpeg/core-mt/wasm?url'
+import mtWorkerURL from '@ffmpeg/core-mt/worker?url&no-inline'
+import mtCoreURL from '@ffmpeg/core-mt?url'
 import { type FFFSType, FFmpeg } from '@ffmpeg/ffmpeg'
 import { fetchFile } from '@ffmpeg/util'
 
@@ -66,8 +69,20 @@ const LOG_TAIL = 20
  * The core (~32 MB) is only downloaded on the first `load()`, i.e. when a user
  * opens a tool that needs it, never on the homepage.
  */
+interface CoreURLs {
+  coreURL: string
+  wasmURL: string
+  workerURL?: string
+}
+
 class FFmpegEngine {
   private ffmpeg = new FFmpeg()
+  private readonly core: CoreURLs
+
+  constructor(core: CoreURLs) {
+    this.core = core
+  }
+
   private loading: Promise<void> | undefined
   private queue: Promise<unknown> = Promise.resolve()
   private listeners = new Set<(status: EngineStatus) => void>()
@@ -88,7 +103,7 @@ class FFmpegEngine {
     if (!this.loading) {
       this.setStatus('loading')
       this.loading = this.ffmpeg
-        .load({ coreURL, wasmURL })
+        .load(this.core)
         .then(() => this.setStatus('ready'))
         .catch((error: unknown) => {
           this.loading = undefined
@@ -242,4 +257,15 @@ class FFmpegEngine {
   }
 }
 
-export const ffmpegEngine = new FFmpegEngine()
+export const ffmpegEngine = new FFmpegEngine({ coreURL, wasmURL })
+
+/**
+ * The multi-threaded core, for encoders that cannot run without threads:
+ * libx265 hangs in the single-thread build. Needs cross-origin isolation
+ * (SharedArrayBuffer). A separate instance, so it only downloads when used.
+ */
+export const ffmpegThreadedEngine = new FFmpegEngine({
+  coreURL: mtCoreURL,
+  wasmURL: mtWasmURL,
+  workerURL: mtWorkerURL,
+})

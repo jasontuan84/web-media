@@ -21,4 +21,12 @@ export const accent: Record<
     text: 'text-fuchsia-600 dark:text-fuchsia-300',
     badge: 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-200',
   },
+  image: {
+    iconTile:
+      'bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-lg shadow-indigo-500/30 ring-white/20',
+    ring: 'ring-indigo-500/70',
+    glow: 'from-indigo-500/20',
+    text: 'text-indigo-600 dark:text-indigo-300',
+    badge: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-200',
+  },
 }

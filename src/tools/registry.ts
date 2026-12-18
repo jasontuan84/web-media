@@ -2,6 +2,7 @@ import {
   ArrowRightLeft,
   AudioWaveform,
   Clapperboard,
+  FileImage,
   FileVideo,
   Images,
   MicVocal,
@@ -9,6 +10,7 @@ import {
 } from 'lucide-react'
 import { acceptedMimeTypes } from './audio/convert/formats'
 import { categories } from './categories'
+import { acceptedMimeTypes as imageMimeTypes } from './image/convert/formats'
 import type { CategoryId, ToolDefinition } from './types'
 
 /**
@@ -172,6 +174,33 @@ export const tools: ToolDefinition[] = [
     wide: true,
     load: () => import('./video/edit/VideoEditorTool'),
   },
+  {
+    slug: 'image-convert',
+    name: 'Image Converter',
+    description:
+      'Convert between JPEG, PNG, GIF, WebP, AVIF and HEIC. Batch files, resize, pick the quality.',
+    category: 'image',
+    icon: FileImage,
+    accepts: imageMimeTypes,
+    keywords: [
+      'convert',
+      'format',
+      'jpg',
+      'jpeg',
+      'png',
+      'gif',
+      'webp',
+      'avif',
+      'heic',
+      'heif',
+      'iphone',
+      'photo',
+      'resize',
+      'compress',
+    ],
+    badge: 'new',
+    load: () => import('./image/convert/ImageConvertTool'),
+  },
 ]
 
 export function getTool(slug: string): ToolDefinition | undefined {
@@ -189,7 +218,10 @@ export function matchesMime(mime: string, patterns: string[]): boolean {
 }
 
 export function categoryForFile(file: File): CategoryId | undefined {
-  return Object.values(categories).find((c) => matchesMime(file.type, c.accepts))?.id
+  const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
+  return Object.values(categories).find(
+    (c) => matchesMime(file.type, c.accepts) || (!file.type && c.extensions?.includes(extension)),
+  )?.id
 }
 
 export function searchTools(query: string, list = tools): ToolDefinition[] {

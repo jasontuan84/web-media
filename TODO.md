@@ -44,6 +44,14 @@ Mark items `[x]` when done and record them in [CHANGELOG.md](CHANGELOG.md).
 - [ ] Video Editor masks: confirm image/video masks and an export with masks and blends in a desktop browser
 - [ ] (remaining video tools: waiting for the list)
 
+### Images
+
+- [x] Image Converter: JPEG (.jpg/.jpeg), PNG, GIF, WebP, AVIF, HEIC (.heic/.heif), quality, max size, background for transparency
+- [ ] Image Converter: confirm in Safari (native HEIC decode, WebP through `@jsquash/webp`) and Firefox, and on phones with large photos
+- [ ] Image Converter: keep animation (GIF, WebP, APNG), lossless WebP and AVIF, optional EXIF copy (without GPS)
+- [ ] Image Converter: try WebCodecs HEVC (hardware) before libx265 where the browser has an encoder
+- [ ] (more image tools: resize, compress, crop, remove background)
+
 ## Shared tool infrastructure
 
 - [x] File input component on tool pages (drag and drop, file picker, file handed over from the home page)
@@ -59,7 +67,7 @@ Mark items `[x]` when done and record them in [CHANGELOG.md](CHANGELOG.md).
 
 ## WebAssembly
 
-- [ ] Switch to `@ffmpeg/core-mt` when the browser has cross-origin isolation, keeping the single-thread build as a fallback
+- [ ] Switch to `@ffmpeg/core-mt` when the browser has cross-origin isolation, keeping the single-thread build as a fallback (already used for HEIC encoding through `ffmpegThreadedEngine`)
 - [ ] Build a slimmed-down ffmpeg with only the codecs in use, to reduce download size
 - [ ] Try WebCodecs for fast decode tasks (for example keyframe extraction)
 - [ ] Install Rust and `wasm-pack`, set up the `wasm/` folder for custom modules

@@ -28,9 +28,15 @@ export default defineConfig({
   },
   server: { headers: crossOriginIsolation },
   preview: { headers: crossOriginIsolation },
-  // ffmpeg.wasm spawns its own worker; pre-bundling breaks its worker URL.
+  // These spawn their own workers or load .wasm next to their JS; pre-bundling breaks those URLs.
   optimizeDeps: {
-    exclude: ['@ffmpeg/ffmpeg', '@ffmpeg/util', 'onnxruntime-web'],
+    exclude: [
+      '@ffmpeg/ffmpeg',
+      '@ffmpeg/util',
+      'onnxruntime-web',
+      '@jsquash/avif',
+      '@jsquash/webp',
+    ],
   },
   worker: { format: 'es' },
 })

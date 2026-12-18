@@ -3,6 +3,7 @@ export {
   type EngineStatus,
   FFmpegError,
   ffmpegEngine,
+  ffmpegThreadedEngine,
   type InputFile,
   type RunOptions,
   type RunResult,

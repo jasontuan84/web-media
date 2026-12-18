@@ -19,8 +19,8 @@ export function Hero() {
           Make your media <span className="text-gradient">shine</span>
         </h1>
         <p className="animate-fade-up mx-auto mt-6 max-w-xl text-lg text-pretty text-zinc-600 [animation-delay:120ms] dark:text-zinc-300">
-          Convert, split and extract audio and video right on your device. Fast, free and private,
-          with nothing to install.
+          Convert, split and extract audio, video and images right on your device. Fast, free and
+          private, with nothing to install.
         </p>
 
         <div className="animate-fade-up mx-auto mt-10 max-w-xl [animation-delay:180ms]">

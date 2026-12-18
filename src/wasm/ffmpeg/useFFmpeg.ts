@@ -1,8 +1,8 @@
 import { useCallback, useState, useSyncExternalStore } from 'react'
-import { ffmpegEngine, type InputFile, type RunResult } from './engine'
+import { type InputFile, type RunResult, ffmpegEngine as sharedEngine } from './engine'
 
-/** React binding for the shared ffmpeg engine: status, progress and a `run`. */
-export function useFFmpeg() {
+/** React binding for an ffmpeg engine (the shared one by default): status, progress and a `run`. */
+export function useFFmpeg(ffmpegEngine = sharedEngine) {
   const status = useSyncExternalStore(
     (onChange) => ffmpegEngine.subscribe(onChange),
     () => ffmpegEngine.status,
@@ -25,10 +25,10 @@ export function useFFmpeg() {
         setRunning(false)
       }
     },
-    [],
+    [ffmpegEngine],
   )
 
-  const load = useCallback(() => ffmpegEngine.load(), [])
+  const load = useCallback(() => ffmpegEngine.load(), [ffmpegEngine])
 
   return { status, progress, running, run, load }
 }

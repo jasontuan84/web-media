@@ -1,4 +1,4 @@
-import { FileAudio, FileVideo, Upload, X } from 'lucide-react'
+import { FileAudio, FileImage, FileVideo, Upload, X } from 'lucide-react'
 import { type DragEvent, useId, useState } from 'react'
 import { cn } from '@/lib/cn'
 import { formatBytes } from '@/lib/format'
@@ -35,7 +35,7 @@ export function DropZone() {
   }
 
   if (file && category) {
-    const Icon = category === 'audio' ? FileAudio : FileVideo
+    const Icon = { audio: FileAudio, video: FileVideo, image: FileImage }[category]
     return (
       <div className="animate-fade-up border-glow flex items-center gap-4 rounded-3xl border-2 p-4 text-left shadow-xl shadow-purple-500/20">
         <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-lg shadow-purple-500/30">
@@ -80,7 +80,7 @@ export function DropZone() {
         </span>
       </span>
       <span className="text-lg font-semibold">
-        {dragging ? 'Release to add your file' : 'Drop an audio or video file'}
+        {dragging ? 'Release to add your file' : 'Drop an audio, video or image file'}
       </span>
       <span className="text-sm text-zinc-500 dark:text-zinc-400">
         or{' '}
@@ -91,13 +91,13 @@ export function DropZone() {
       </span>
       {rejected && (
         <span role="alert" className="text-sm text-red-600 dark:text-red-400">
-          That file is not audio or video. Try another one.
+          That file is not audio, video or an image. Try another one.
         </span>
       )}
       <input
         id={inputId}
         type="file"
-        accept="audio/*,video/*"
+        accept="audio/*,video/*,image/*,.heic,.heif,.avif"
         className="sr-only"
         onChange={(event) => {
           accept(event.target.files?.[0])

@@ -8,6 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Images category, with the Image Converter tool (`/tools/image-convert`):
+  - Convert between JPEG, PNG, GIF, WebP, AVIF and HEIC/HEIF, many images at once, with a stop button and a zip download
+  - JPEG can be saved as `.jpg` or `.jpeg`, HEIC as `.heic` or `.heif`
+  - Reads HEIC/HEIF in every browser (libheif outside Safari) and AVIF on older browsers (libavif); the real format is read from the file's bytes
+  - Each image shows a thumbnail, size, transparency and animation, the size of the result and the change in percent, and a preview
+  - Quality (Small, Standard, High), and advanced max size (3840 to 1280 px, never upscales) and background colour for formats without transparency
+  - Photos are turned upright from their EXIF orientation; metadata such as GPS location is not copied
+  - HEIC is encoded with libx265 in the multi-threaded ffmpeg core and packed into a HEIF file by the app
+- `ffmpegThreadedEngine`: a second ffmpeg instance on `@ffmpeg/core-mt`, loaded only when used
+- Home page: drop an image to see the image tools; HEIC and AVIF files without a MIME type are recognised by their extension
+
 - Video Converter tool (`/tools/video-convert`):
   - Convert between MP4, MOV, MKV, WebM, AVI and WMV, many files at once, with a stop button and a zip download
   - Fast copy: streams the target container already takes are copied, not re-encoded, so MOV to MP4 or MP4 to MKV takes seconds and loses no quality; a failed copy falls back to a re-encode

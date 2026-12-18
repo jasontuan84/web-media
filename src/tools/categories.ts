@@ -1,4 +1,4 @@
-import { AudioLines, Clapperboard } from 'lucide-react'
+import { AudioLines, Clapperboard, Images } from 'lucide-react'
 import type { CategoryId, ToolCategory } from './types'
 
 export const categories: Record<CategoryId, ToolCategory> = {
@@ -16,6 +16,14 @@ export const categories: Record<CategoryId, ToolCategory> = {
     icon: Clapperboard,
     accepts: ['video/*'],
   },
+  image: {
+    id: 'image',
+    name: 'Images',
+    tagline: 'Convert photos and graphics between formats.',
+    icon: Images,
+    accepts: ['image/*'],
+    extensions: ['heic', 'heif', 'hif', 'avif', 'webp'],
+  },
 }
 
-export const categoryOrder: CategoryId[] = ['audio', 'video']
+export const categoryOrder: CategoryId[] = ['audio', 'video', 'image']
