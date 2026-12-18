@@ -57,6 +57,8 @@ Mark items `[x]` when done and record them in [CHANGELOG.md](CHANGELOG.md).
 - [ ] Prompt to Image: upload references once to fal storage instead of sending them with every request; reorder references by drag
 - [ ] Prompt to Image: check FLUX.2 Pro edit's real reference limit with a key (fal states none)
 - [ ] Prompt to Image: keep results across reloads (IndexedDB)
+- [x] Photo Remix: template plus person, outfit and setting swaps on FLUX.2 edit
+- [ ] Photo Remix: try the three-step setting swap with a real key (cut-out quality on hair, blend keeping the pose); tune the prompt for likeness, and compare FLUX.2 Pro with other fal edit models if faces drift
 - [ ] AI tools: remove background, upscale (fal)
 
 ## Shared tool infrastructure

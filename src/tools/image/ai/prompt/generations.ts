@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { refreshBalance } from '@/ai/fal/balance'
 import { FalError, fetchMedia, type QueueState, runQueued } from '@/ai/fal/client'
 import {
@@ -15,6 +15,8 @@ import type { PreparedReference } from './references'
 /** sending: the request (with any references) is on its way to fal and not yet in its queue. */
 export type SlotStatus = 'sending' | 'queued' | 'running' | 'done' | 'error' | 'cancelled'
 
+const PROMPT_TOOL = 'prompt-to-image'
+
 const ACTIVE: SlotStatus[] = ['sending', 'queued', 'running']
 
 export interface ImageSlot {
@@ -28,19 +30,32 @@ export interface ImageSlot {
   seed?: number
   /** fal's safety filter blanked this image. */
   flagged?: boolean
+  /** The step a multi-step run is on, e.g. "Step 2 of 3: cutting out". */
+  step?: string
   error?: string
 }
 
+/** A reference image as a run keeps it: with its own URL and, optionally, its role. */
+export type RunReference = PreparedReference & { url: string; role?: string }
+
 export interface Generation {
   id: string
+  /** The tool that started the run: each tool lists only its own. */
+  tool: string
   prompt: string
+  /** Shown instead of the prompt when the tool wrote the prompt itself. */
+  title?: string
+  /** What the tool needs to put the run back in its form. */
+  meta?: unknown
+  /** Makes each image in several requests instead of one (kept in memory only). */
+  runner?: SlotRunner
   options: PromptOptions
   size: SizePreset
   startedAt: number
   finishedAt?: number
   slots: ImageSlot[]
   /** Images sent with the prompt, kept to show them and to reuse the run. */
-  references: (PreparedReference & { url: string })[]
+  references: RunReference[]
 }
 
 interface FalImage {
@@ -108,27 +123,69 @@ async function fitToSize(blob: Blob, size: SizePreset, type: string): Promise<Bl
   }
 }
 
+export interface SlotContext {
+  /** Which image of the run: seeds count up from it. */
+  index: number
+  key: string
+  signal: AbortSignal
+  /** Pass to runQueued: shows the queue position and progress. */
+  onState: (state: QueueState) => void
+  /** Shows what the image is waiting for. */
+  step: (label: string) => void
+}
+
+export type SlotRunner = (context: SlotContext) => Promise<{
+  blob: Blob
+  seed?: number
+  flagged?: boolean
+}>
+
 async function runSlot(generation: Generation, index: number, key: string, signal: AbortSignal) {
-  const { id, prompt, options, size } = generation
+  const { id, prompt, options, size, title } = generation
   const onState = (state: QueueState) =>
     updateSlot(id, index, {
       status: state.status === 'IN_QUEUE' ? 'queued' : 'running',
       position: state.status === 'IN_QUEUE' ? state.position : undefined,
     })
+  const type = options.format === 'jpeg' ? 'image/jpeg' : 'image/png'
   try {
+    if (generation.runner) {
+      const result = await generation.runner({
+        index,
+        key,
+        signal,
+        onState,
+        step: (step) => updateSlot(id, index, { step }),
+      })
+      const blob = await fitToSize(result.blob, size, type)
+      updateSlot(id, index, {
+        status: 'done',
+        position: undefined,
+        step: undefined,
+        blob,
+        url: URL.createObjectURL(blob),
+        seed: result.seed,
+        name: fileNameFor(title ?? prompt, result.seed, options.format),
+        flagged: result.flagged,
+      })
+      return
+    }
     const result = await runQueued<FalResult>(
       endpointFor(options.model, generation.references.length),
-      buildInput(
-        prompt,
-        options,
-        index,
-        generation.references.map((r) => r.dataUrl),
-      ),
+      {
+        ...buildInput(
+          prompt,
+          options,
+          index,
+          generation.references.map((r) => r.dataUrl),
+        ),
+        // The run's size, which a tool may set outside the presets.
+        image_size: size.preset ?? { width: size.width, height: size.height },
+      },
       { key, signal, onState },
     )
     const image = result.images?.[0]
     if (!image) throw new FalError('server', 'fal.ai returned no image.')
-    const type = options.format === 'jpeg' ? 'image/jpeg' : 'image/png'
     const blob = await fitToSize(await fetchMedia(image.url, signal), size, type)
     updateSlot(id, index, {
       status: 'done',
@@ -136,7 +193,7 @@ async function runSlot(generation: Generation, index: number, key: string, signa
       blob,
       url: URL.createObjectURL(blob),
       seed: result.seed,
-      name: fileNameFor(prompt, result.seed, options.format),
+      name: fileNameFor(title ?? prompt, result.seed, options.format),
       flagged: result.has_nsfw_concepts?.[0] === true,
     })
   } catch (error) {
@@ -149,19 +206,34 @@ async function runSlot(generation: Generation, index: number, key: string, signa
   }
 }
 
+export interface RunExtras {
+  /** Defaults to Prompt to Image. */
+  tool?: string
+  title?: string
+  /** Overrides options.size, e.g. the shape of a template photo. */
+  size?: SizePreset
+  runner?: SlotRunner
+  meta?: unknown
+}
+
 /** Starts one run: one request per image, all at once. */
 export function generate(
   prompt: string,
   options: PromptOptions,
   key: string,
-  references: PreparedReference[] = [],
+  references: (PreparedReference & { role?: string })[] = [],
+  extras: RunExtras = {},
 ): string {
   const id = crypto.randomUUID()
   const generation: Generation = {
     id,
+    tool: extras.tool ?? PROMPT_TOOL,
     prompt: prompt.trim(),
+    title: extras.title,
+    meta: extras.meta,
+    runner: extras.runner,
     options,
-    size: sizes[options.size],
+    size: extras.size ?? sizes[options.size],
     startedAt: Date.now(),
     slots: Array.from({ length: options.count }, () => ({ status: 'sending' as const })),
     // Own URLs: the form's thumbnails may be removed while this run is listed.
@@ -200,9 +272,10 @@ export function remove(id: string) {
   emit()
 }
 
-export function clearAll() {
-  for (const generation of generations) release(generation)
-  generations = []
+/** Removes every run of one tool. */
+export function clearAll(tool = PROMPT_TOOL) {
+  for (const generation of generations) if (generation.tool === tool) release(generation)
+  generations = generations.filter((g) => g.tool !== tool)
   emit()
 }
 
@@ -220,6 +293,8 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
-export function useGenerations(): Generation[] {
-  return useSyncExternalStore(subscribe, () => generations)
+/** The runs of one tool, newest first. */
+export function useGenerations(tool = PROMPT_TOOL): Generation[] {
+  const all = useSyncExternalStore(subscribe, () => generations)
+  return useMemo(() => all.filter((g) => g.tool === tool), [all, tool])
 }

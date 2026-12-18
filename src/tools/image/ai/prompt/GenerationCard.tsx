@@ -12,9 +12,11 @@ import {
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/Button'
+import { type LightboxItem, openLightbox } from '@/components/ui/Lightbox'
 import { cn } from '@/lib/cn'
 import { downloadBlob } from '@/lib/download'
 import { formatBytes } from '@/lib/format'
+import { allowLeave } from '@/lib/leaveGuard'
 import { setPendingFiles } from '@/lib/pendingFile'
 import { cancel, type Generation, type ImageSlot, isRunning, remove } from './generations'
 import { models } from './options'
@@ -30,14 +32,45 @@ function useElapsed(start: number, end?: number) {
   return ((end ?? now) - start) / 1000
 }
 
+/** The finished images of a run, for the viewer. */
+function resultsOf(generation: Generation): LightboxItem[] {
+  const { size } = generation
+  return generation.slots.flatMap((slot) =>
+    slot.status === 'done' && slot.url && slot.blob
+      ? [
+          {
+            src: slot.url,
+            name: slot.name ?? 'image.png',
+            blob: slot.blob,
+            caption: `${size.width}×${size.height} · ${formatBytes(slot.blob.size)}${
+              slot.seed !== undefined ? ` · seed ${slot.seed}` : ''
+            }`,
+          },
+        ]
+      : [],
+  )
+}
+
+/** The images sent with a run, for the viewer. */
+function referencesOf(generation: Generation): LightboxItem[] {
+  return generation.references.map((reference, i) => ({
+    src: reference.url,
+    name: reference.name,
+    blob: reference.blob,
+    caption: reference.role ?? `Image ${i + 1}`,
+  }))
+}
+
 function SlotTile({
   slot,
   generation,
   onUseAsReference,
+  useAsReferenceLabel,
 }: {
   slot: ImageSlot
   generation: Generation
   onUseAsReference?: (blob: Blob, name: string) => void
+  useAsReferenceLabel?: string
 }) {
   const navigate = useNavigate()
   const { size } = generation
@@ -51,17 +84,32 @@ function SlotTile({
   if (slot.status === 'done' && slot.url && slot.blob) {
     const blob = slot.blob
     const name = slot.name ?? 'image.png'
+    // Opens on this image, with the run's other results one arrow away.
+    const view = () => {
+      const items = resultsOf(generation)
+      openLightbox(
+        items,
+        items.findIndex((item) => item.src === slot.url),
+      )
+    }
     return (
       <figure
         style={{ maxWidth: aspect.maxWidth }}
         className="group relative mx-auto w-full overflow-hidden rounded-2xl bg-zinc-900/5 dark:bg-black/30"
       >
-        <img
-          src={slot.url}
-          alt={generation.prompt}
-          style={aspect}
-          className="block w-full object-cover"
-        />
+        <button
+          type="button"
+          onClick={() => view()}
+          className="block w-full cursor-zoom-in"
+          title="View, zoom and download"
+        >
+          <img
+            src={slot.url}
+            alt={generation.title ?? generation.prompt}
+            style={aspect}
+            className="block w-full object-cover"
+          />
+        </button>
         {slot.flagged && (
           <p className="absolute inset-x-3 top-3 flex items-center gap-2 rounded-xl bg-black/70 px-3 py-2 text-xs text-amber-200 backdrop-blur">
             <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
@@ -74,25 +122,24 @@ function SlotTile({
             {slot.seed !== undefined && ` · seed ${slot.seed}`}
           </span>
           <span className="flex gap-1.5">
-            <a
-              href={slot.url}
-              target="_blank"
-              rel="noreferrer"
-              title="Open full size"
+            <button
+              type="button"
+              onClick={() => view()}
+              title="View, zoom and download"
               className="grid size-8 place-items-center rounded-lg bg-white/15 backdrop-blur transition hover:bg-white/30"
             >
               <Expand className="size-4" aria-hidden="true" />
-              <span className="sr-only">Open full size</span>
-            </a>
+              <span className="sr-only">View full size</span>
+            </button>
             {onUseAsReference && (
               <button
                 type="button"
-                title="Attach to the prompt, to edit this image further"
+                title={useAsReferenceLabel ?? 'Attach to the prompt, to edit this image further'}
                 onClick={() => onUseAsReference(blob, name)}
                 className="grid size-8 place-items-center rounded-lg bg-white/15 backdrop-blur transition hover:bg-white/30"
               >
                 <ImagePlus className="size-4" aria-hidden="true" />
-                <span className="sr-only">Use as reference image</span>
+                <span className="sr-only">{useAsReferenceLabel ?? 'Use as reference image'}</span>
               </button>
             )}
             <button
@@ -100,6 +147,7 @@ function SlotTile({
               title="Convert to JPEG, WebP, AVIF or HEIC, or resize"
               onClick={() => {
                 setPendingFiles([new File([blob], name, { type: blob.type })])
+                allowLeave()
                 navigate('/tools/image-convert')
               }}
               className="grid size-8 place-items-center rounded-lg bg-white/15 backdrop-blur transition hover:bg-white/30"
@@ -110,10 +158,11 @@ function SlotTile({
             <button
               type="button"
               onClick={() => downloadBlob(blob, name)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-semibold text-zinc-900 transition hover:bg-white/90"
+              title="Download"
+              className="grid size-8 place-items-center rounded-lg bg-white text-zinc-900 transition hover:bg-white/85"
             >
               <Download className="size-4" aria-hidden="true" />
-              Download
+              <span className="sr-only">Download</span>
             </button>
           </span>
         </figcaption>
@@ -157,6 +206,11 @@ function SlotTile({
               : 'Waiting for fal.ai…'
             : 'Generating…'}
       </p>
+      {slot.step && (
+        <p className="relative mt-1 text-xs text-purple-700/80 dark:text-purple-200/80">
+          {slot.step}
+        </p>
+      )}
     </div>
   )
 }
@@ -167,11 +221,19 @@ interface Props {
   onReuse: (generation: Generation) => void
   /** Attach a result to the prompt; missing when no more can be attached. */
   onUseAsReference?: (blob: Blob, name: string) => void
+  /** What the button does, when not "attach to the prompt". */
+  useAsReferenceLabel?: string
   /** The form is locked by a run: nothing may change it. */
   locked?: boolean
 }
 
-export function GenerationCard({ generation, onReuse, onUseAsReference, locked }: Props) {
+export function GenerationCard({
+  generation,
+  onReuse,
+  onUseAsReference,
+  useAsReferenceLabel,
+  locked,
+}: Props) {
   const running = isRunning(generation)
   const elapsed = useElapsed(generation.startedAt, generation.finishedAt)
   const { options, size, slots } = generation
@@ -181,25 +243,28 @@ export function GenerationCard({ generation, onReuse, onUseAsReference, locked }
     <article className="glass space-y-4 rounded-3xl p-4 sm:p-5" aria-busy={running}>
       <header className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 font-medium" title={generation.prompt}>
-            {generation.prompt}
+          <p className="line-clamp-2 font-medium" title={generation.title ?? generation.prompt}>
+            {generation.title ?? generation.prompt}
           </p>
           {generation.references.length > 0 && (
             <ul className="mt-2 flex gap-1.5" aria-label="Reference images">
               {generation.references.map((reference, i) => (
-                <li
-                  key={reference.url}
-                  title={`Image ${i + 1}: ${reference.name}`}
-                  className="relative size-9 overflow-hidden rounded-md ring-1 ring-zinc-200 dark:ring-white/10"
-                >
-                  <img
-                    src={reference.url}
-                    alt={reference.name}
-                    className="size-full object-cover"
-                  />
-                  <span className="absolute bottom-0 left-0 rounded-tr bg-black/60 px-1 text-[9px] font-bold text-white">
-                    {i + 1}
-                  </span>
+                <li key={reference.url}>
+                  <button
+                    type="button"
+                    onClick={() => openLightbox(referencesOf(generation), i)}
+                    title={`${reference.role ?? `Image ${i + 1}`}: ${reference.name}`}
+                    className="relative block size-9 cursor-zoom-in overflow-hidden rounded-md ring-1 ring-zinc-200 transition hover:ring-2 hover:ring-purple-400 dark:ring-white/10"
+                  >
+                    <img
+                      src={reference.url}
+                      alt={reference.name}
+                      className="size-full object-cover"
+                    />
+                    <span className="absolute bottom-0 left-0 rounded-tr bg-black/60 px-1 text-[9px] font-bold text-white">
+                      {i + 1}
+                    </span>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -263,6 +328,7 @@ export function GenerationCard({ generation, onReuse, onUseAsReference, locked }
             slot={slot}
             generation={generation}
             onUseAsReference={locked ? undefined : onUseAsReference}
+            useAsReferenceLabel={useAsReferenceLabel}
           />
         ))}
       </div>

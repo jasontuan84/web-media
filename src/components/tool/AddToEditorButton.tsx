@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { cn } from '@/lib/cn'
 import { EDITOR_PATH, sendToEditor } from '@/lib/editorInbox'
+import { allowLeave } from '@/lib/leaveGuard'
 
 type Item = { blob: Blob; name: string }
 
@@ -34,6 +35,7 @@ export function AddToEditorButton({
         setBusy(true)
         try {
           sendToEditor(...(await items()))
+          allowLeave()
           navigate(EDITOR_PATH)
         } finally {
           setBusy(false)

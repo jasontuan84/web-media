@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Settings page (gear in the header) with Appearance (Light, Dark, System) and AI Connect
 - AI Connect for fal.ai: paste a key, test it for free, then it is saved in this browser only; masked key, Test connection, Replace key and Remove key. The page states that the key never leaves the browser except in requests to fal.ai
 - fal.ai logo and balance in the header once connected, refreshed after each run and on focus (needs a key that can read billing)
+- In-page image viewer for AI results, attached images and remix slots: wheel, pinch and double-click zoom, drag to move, arrows and thumbnails between images, download and Esc; the Download button on results is now an icon
+- Every tool asks before leaving once you have done something in it: an in-app dialog for links (Stay is the default), the browser's warning on reload or close; pages left untouched change silently
+- Photo Remix (`/tools/photo-remix`), an AI tool shown once fal.ai is connected: a template photo plus an optional person, outfit and setting to swap in, and extra details. Everything not swapped, including pose, expression, camera angle and light, comes from the template. A new setting runs in three steps (swap, cut-out with BiRefNet and composite in the browser, then a blend with FLUX.2 edit), so the template's person, pose and camera survive. The tool writes the prompts, keeps the template's shape at 1K, HD or 2K, and shows where each part of the result comes from
 - Prompt to Image (`/tools/prompt-to-image`), the first AI image tool, shown only once fal.ai is connected:
   - Image size as aspect-ratio thumbnails with the price of each, TikTok 9:16 (1080×1920) by default, plus Full HD 16:9, four 2K sizes (longest side 2048) and fal's six presets
   - The form locks while a run is in progress; Generate shows "Sending…", then "Generating…"

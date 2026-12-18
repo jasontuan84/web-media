@@ -3,6 +3,7 @@ import { lazy, Suspense, useMemo } from 'react'
 import { Link, useParams } from 'react-router'
 import { useFalConnection } from '@/ai/fal/connection'
 import { AiGate } from '@/components/tool/AiGate'
+import { LeaveGuard } from '@/components/tool/LeaveGuard'
 import { accent } from '@/components/ui/accent'
 import { cn } from '@/lib/cn'
 import { categories } from '@/tools/categories'
@@ -61,9 +62,12 @@ export function ToolPage() {
       {tool.requires && !connection ? (
         <AiGate tool={tool} />
       ) : (
-        <Suspense fallback={<div className="glass h-72 animate-pulse rounded-3xl" />}>
-          <ToolComponent />
-        </Suspense>
+        // Keyed by tool: moving to another tool starts with nothing to lose.
+        <LeaveGuard key={tool.slug} toolName={tool.name}>
+          <Suspense fallback={<div className="glass h-72 animate-pulse rounded-3xl" />}>
+            <ToolComponent />
+          </Suspense>
+        </LeaveGuard>
       )}
     </div>
   )

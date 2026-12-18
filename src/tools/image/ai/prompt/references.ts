@@ -28,7 +28,7 @@ export const referenceAccept = 'image/*,.heic,.heif,.avif'
 /** Files over this size are refused before decoding. */
 export const REFERENCE_MAX_BYTES = 50 * 1024 * 1024
 
-function toDataUrl(blob: Blob): Promise<string> {
+export function toDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result))
@@ -43,9 +43,9 @@ function toDataUrl(blob: Blob): Promise<string> {
  * transparency. EXIF, camera details and GPS location are not copied, so they
  * never reach fal.
  */
-export async function prepareReference(file: File): Promise<PreparedReference> {
+export async function prepareReference(file: File, maxSide?: number): Promise<PreparedReference> {
   const info = await inspectImage(file)
-  const { width, height } = referenceSize(info.width, info.height)
+  const { width, height } = referenceSize(info.width, info.height, maxSide)
   const format = info.alpha ? 'png' : 'jpeg'
   const blob = await convertImage({
     file,

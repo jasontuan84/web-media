@@ -6,6 +6,7 @@ import {
   FileVideo,
   Images,
   MicVocal,
+  Replace,
   Scissors,
   WandSparkles,
 } from 'lucide-react'
@@ -231,6 +232,32 @@ export const tools: ToolDefinition[] = [
     badge: 'ai',
     requires: 'fal',
     load: () => import('./image/ai/prompt/PromptToImageTool'),
+  },
+  {
+    slug: 'photo-remix',
+    name: 'Photo Remix',
+    description:
+      'Keep a photo’s pose, expression and angle, and swap in a new person, outfit or setting. Runs on fal.ai with your key.',
+    category: 'image',
+    icon: Replace,
+    accepts: [],
+    keywords: [
+      'ai',
+      'swap',
+      'face',
+      'character',
+      'outfit',
+      'clothes',
+      'try on',
+      'background',
+      'setting',
+      'template',
+      'flux',
+      'fal',
+    ],
+    badge: 'ai',
+    requires: 'fal',
+    load: () => import('./image/ai/remix/PhotoRemixTool'),
   },
 ]
 

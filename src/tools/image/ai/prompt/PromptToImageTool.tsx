@@ -454,7 +454,7 @@ export default function PromptToImageTool() {
               <h2 className="text-sm font-semibold">
                 {generations.length} {generations.length === 1 ? 'run' : 'runs'}
               </h2>
-              <Button variant="ghost" size="sm" onClick={clearAll} disabled={locked}>
+              <Button variant="ghost" size="sm" onClick={() => clearAll()} disabled={locked}>
                 <Trash2 className="size-4" aria-hidden="true" />
                 Clear all
               </Button>

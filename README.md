@@ -245,9 +245,27 @@ Pure logic lives in `src/tools/image/convert/formats.ts`, `heif.ts` and `gif.ts`
 - **Price**: the price of one image and of the whole run, next to the Generate button. Reference images add their megapixels at the model's list input rate ($0.008, $0.012 or $0.015 per megapixel), for every image of the run. Prices come from fal's free estimator (`/v1/models/pricing/estimate` with `expand=account_pricing`), so they match the account's own prices; fal's list prices are shown until they load. A warning appears when the balance may not cover the run.
 - **Runs**: one fal queue request per image, all at once, with the queue position, an elapsed timer and a Stop button (which cancels on fal's side). Results stay while the page is open, even when leaving the tool; they are lost on reload.
 - **Locked while running**: once Generate is pressed, the prompt, references and settings are locked until the run finishes, fails or is stopped. The button reads "Sending…" until fal has the request in its queue, then "Generating…"; a note under it says to press Stop to change something.
-- **Each image**: download, open full size, or open in the Image Converter (to JPEG, WebP, AVIF, HEIC, or resize). The model rounds sides to a multiple of 16, so the Full HD sizes are cropped back to exactly 1080×1920 or 1920×1080 in the browser.
+- **Each image**: view, download (icon button), or open in the Image Converter (to JPEG, WebP, AVIF, HEIC, or resize). The model rounds sides to a multiple of 16, so the Full HD sizes are cropped back to exactly 1080×1920 or 1920×1080 in the browser.
 
 Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, request body, crop, file names); the fal client is in `src/ai/fal/`. Both are unit tested, the client with a mocked `fetch`.
+
+### Photo Remix
+
+`/tools/photo-remix`, shown only once fal.ai is connected. It recreates a template photo and swaps in only what you give it:
+
+- **1. Template photo** (required): the photo to recreate. Its composition, camera angle, lens, light, pose, gesture, gaze, facial expression and mood are always kept.
+- **2. Swap in** (each optional): **Person** (face, hair, skin tone and body shape), **Outfit** (clothes, shoes, accessories) and **Setting** (background and location). What is not swapped comes from the template. Each slot takes a click, a drop or a paste while focused.
+- **The result**: chips under the slots show where each part comes from (for example "Outfit ← Template", "Face, hair & body ← Person") and update as slots fill.
+- **3. Extra details** (optional): free text added to the end of the prompt, for what the images cannot say. With a template and only details, it works as a plain edit.
+- **Settings**: model (Pro by default, the best at likeness), 1 to 4 images, and resolution 1K, HD or 2K. The result keeps the template's shape: its longest side becomes 1024, 1536 or 2048, sides are multiples of 16 and at least 512.
+- **Steps**: sent together with a photo of a whole place, FLUX.2 composes a new picture and loses the template's person, pose and camera. So a remix runs in up to three steps per image, shown on the result card ("Step 2 of 3: cutting out the person"):
+  1. **Swap** (when a person or an outfit is set, or only details): FLUX.2 edit with the template as image 1, then the person and the outfit. The background of the template is kept.
+  2. **Cut out** (with a setting): BiRefNet on fal (`fal-ai/birefnet/v2`) removes the background of that result, and the browser lays the person over the setting, which is cropped to fill the frame. The person stays at exactly the same place, size and pose. The setting photo itself is never uploaded.
+  3. **Blend** (with a setting): FLUX.2 edit gets only that composite and matches light, colour, shadows, edges and depth of field.
+- The prompts are written by the tool (`src/tools/image/ai/remix/recipe.ts`, the steps in `pipeline.ts`, unit tested); the result card shows "Swap person and outfit" and the images by role. Images go up at 1536 px at most, re-encoded without EXIF or GPS.
+- **Price**: fal's list price per FLUX.2 step (its result plus the images sent to it, per megapixel); the cut-out costs a fraction of a cent and is left out.
+- **Runs**: the same result cards as Prompt to Image (the two tools list only their own runs). Reuse puts the images, details and settings back; a result can become the next template. The form locks while a run is in progress.
+- The page asks to use photos of people only with their consent; fal's safety checker applies.
 
 ### Video Extract
 
@@ -338,6 +356,27 @@ The gear in the header opens `/settings`:
 
 **Unlocking.** Tools with `requires: 'fal'` in the registry are hidden on the home page and in search until a key passes the test; they do not appear in the Images section at all. Settings lists what connecting unlocks. fal sends CORS headers on `api.fal.ai`, `queue.fal.run` and `fal.media`, so these calls work under the page's COEP policy.
 
+## Image viewer
+
+Results, the images attached to a prompt and the images of a remix (the template too) open in an in-page viewer instead of a new tab (`src/components/ui/Lightbox.tsx`, mounted once in the root layout and opened with `openLightbox(items, index)`):
+
+- **Zoom** with the mouse wheel or a trackpad pinch (towards the pointer), a double-click (2.5×, again to fit), the +/− buttons or keys, and two fingers on touch screens; up to 800%. **0** or the fit button goes back.
+- **Drag** to move a zoomed image; it cannot be dragged off screen.
+- **Browse** the other images of the same run or form with the arrows, ← and →, or the thumbnails; a counter and caption say which one it is ("2 / 4 · Person · 1536×1152").
+- **Download** from the toolbar; **Esc** or × closes it.
+
+In Photo Remix, clicking a filled slot opens the viewer; Replace and Remove sit next to it.
+
+## Leaving a tool
+
+Tool pages remember nothing: files, settings and results live in the page. Once you have done something in a tool (typed, picked, dropped or pasted a file, changed a setting, or arrived with files from another page), leaving asks first:
+
+- **Links inside the app** (header, logo, breadcrumb, Back): a dialog, "Leave Image Converter?", with **Stay on this page** focused (Enter and Escape stay) and **Leave**.
+- **Reload or closing the tab**: the browser's own warning. Browsers do not let a page word it.
+- Before any action, and when a tool hands its result on (Open in Image Converter, Add to editor), the page changes without asking.
+
+This is `src/components/tool/LeaveGuard.tsx`, wrapped around every tool by the tool page, so new tools are covered without changes.
+
 ## Project structure
 
 ```
@@ -360,6 +399,7 @@ src/
     video/extract/        Video Extract: keyframes, dedupe, frame grid, UI
     image/convert/        Image Converter: formats, HEIF muxer, GIF encoder (pure logic), queue, UI
     image/ai/prompt/      Prompt to Image: sizes, models, prices, runs, size picker, UI
+    image/ai/remix/       Photo Remix: prompt recipe, output size, image slots, UI
   ai/fal/                 fal.ai client (test, queue, media, balance, price estimate), key store
   sw.ts                   Service worker: precache, runtime cache, COOP/COEP, share target
   pwa/                    Install prompt, update and offline notices, opened and shared files

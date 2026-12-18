@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
+import { Lightbox } from '@/components/ui/Lightbox'
 import { PwaPrompts } from '@/pwa/PwaPrompts'
 import { Aurora } from './Aurora'
 import { Footer } from './Footer'
@@ -30,6 +31,7 @@ export function RootLayout() {
       </main>
       <Footer />
       <PwaPrompts />
+      <Lightbox />
     </div>
   )
 }

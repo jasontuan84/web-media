@@ -29,6 +29,11 @@ export function takePendingFile(): File | null {
   return takePendingFiles()[0] ?? null
 }
 
+/** Whether a tool opening now will find files waiting for it. */
+export function hasPendingFiles(): boolean {
+  return pending.length > 0
+}
+
 /** The first pending file, for the homepage. */
 export function usePendingFile(): File | null {
   return useSyncExternalStore(

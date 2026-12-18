@@ -1,5 +1,6 @@
 import { CircleAlert, ImagePlus, LoaderCircle, Plus, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { openLightbox } from '@/components/ui/Lightbox'
 import { cn } from '@/lib/cn'
 import { MAX_REFERENCES, referencesLeft } from './options'
 import {
@@ -175,9 +176,28 @@ export function ReferencePicker({ references, disabled }: Props) {
             )}
           >
             {item.thumbUrl && item.status !== 'error' && (
-              <img src={item.thumbUrl} alt={item.name} className="size-full object-cover" />
+              <button
+                type="button"
+                onClick={() => {
+                  const ready = items.filter((r) => r.status === 'ready' && r.thumbUrl)
+                  openLightbox(
+                    ready.map((r) => ({
+                      src: r.thumbUrl as string,
+                      name: r.name,
+                      blob: r.prepared?.blob,
+                      caption: `Image ${items.indexOf(r) + 1}${r.prepared ? ` · sent as ${r.prepared.width}×${r.prepared.height}` : ''}`,
+                    })),
+                    ready.indexOf(item),
+                  )
+                }}
+                disabled={item.status !== 'ready'}
+                title="View, zoom and download"
+                className="block size-full cursor-zoom-in"
+              >
+                <img src={item.thumbUrl} alt={item.name} className="size-full object-cover" />
+              </button>
             )}
-            <span className="absolute top-1 left-1 grid size-5 place-items-center rounded-md bg-black/60 text-[10px] font-bold text-white backdrop-blur">
+            <span className="pointer-events-none absolute top-1 left-1 grid size-5 place-items-center rounded-md bg-black/60 text-[10px] font-bold text-white backdrop-blur">
               {index + 1}
             </span>
             {item.status === 'preparing' && (
