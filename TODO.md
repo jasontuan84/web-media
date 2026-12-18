@@ -75,7 +75,8 @@ Mark items `[x]` when done and record them in [CHANGELOG.md](CHANGELOG.md).
 ## Quality
 
 - [x] Vitest for the pure logic of Audio Converter, zip and waveform
-- [ ] Vitest for `registry`, `format`, `capabilities`
+- [x] Vitest for `registry` (file matching, MIME from extensions)
+- [ ] Vitest for `format`, `capabilities`
 - [ ] Playwright for the main flows (drop a file, run a tool, download the result)
 - [ ] CI: Biome, typecheck, build and test on every PR (Azure DevOps Pipelines)
 - [ ] Accessibility (axe) and Lighthouse audits
@@ -83,6 +84,8 @@ Mark items `[x]` when done and record them in [CHANGELOG.md](CHANGELOG.md).
 ## Release
 
 - [ ] Choose a static host that supports COOP/COEP headers
-- [ ] Service Worker caching the ffmpeg core for offline use (PWA)
+- [x] PWA: manifest, icons, service worker with offline app shell and cached cores, install button, update notice, file handling, share target
+- [ ] PWA: confirm installation, "Open with" and sharing on real devices (Windows, macOS, Android, iOS), which headless tests cannot reach
+- [ ] PWA: screenshots in the manifest for the richer install dialog on Android and desktop
 - [ ] SEO: per-tool title, description and Open Graph tags
 - [ ] Privacy page

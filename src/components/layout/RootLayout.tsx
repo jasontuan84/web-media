@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
+import { PwaPrompts } from '@/pwa/PwaPrompts'
 import { Aurora } from './Aurora'
 import { Footer } from './Footer'
 import { Header } from './Header'
@@ -28,6 +29,7 @@ export function RootLayout() {
         <Outlet />
       </main>
       <Footer />
+      <PwaPrompts />
     </div>
   )
 }

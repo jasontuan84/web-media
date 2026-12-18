@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
 import { downloadBlob } from '@/lib/download'
 import { formatBytes } from '@/lib/format'
-import { takePendingFile } from '@/lib/pendingFile'
+import { takePendingFiles } from '@/lib/pendingFile'
 import { zipFiles } from '@/lib/zip'
 import { ffmpegThreadedEngine, useFFmpeg } from '@/wasm'
 import { FileRow } from './FileRow'
@@ -66,8 +66,8 @@ export default function ImageConvertTool() {
   }, [heic, load])
 
   useEffect(() => {
-    const file = takePendingFile()
-    if (file) add([file])
+    const files = takePendingFiles()
+    if (files.length) add(files)
   }, [add])
 
   const listDrop = useDropZone(add, { disabled: running })

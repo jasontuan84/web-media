@@ -1,5 +1,6 @@
 import { Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
+import { mimeOf } from '@/lib/mime'
 import { usePendingFile } from '@/lib/pendingFile'
 import { categories, categoryOrder } from '@/tools/categories'
 import { categoryForFile, searchTools, tools, toolsIn } from '@/tools/registry'
@@ -49,7 +50,7 @@ export function HomePage() {
               key={id}
               category={categories[id]}
               tools={searchTools(deferredQuery, toolsIn(id))}
-              fileType={file?.type}
+              fileType={file ? mimeOf(file) : undefined}
               highlighted={fileCategory === id}
               searching={searching}
             />

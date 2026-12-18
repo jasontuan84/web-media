@@ -29,6 +29,7 @@ Your files never leave your device.
 - [Dependencies](#dependencies)
 - [Tool details](#tool-details)
 - [Architecture](#architecture)
+- [Installable app (PWA)](#installable-app-pwa)
 - [Project structure](#project-structure)
 - [Adding a tool](#adding-a-tool)
 - [Limitations](#limitations)
@@ -48,6 +49,7 @@ Your files never leave your device.
 
 - **Private by design**: all processing happens locally in the browser. Nothing is uploaded to a server.
 - **Nothing to install**: open the page and start. Drop a file on the home page to see the tools that fit.
+- **Installable and offline**: install it as an app (PWA) from Chrome, Edge or Safari. It opens in its own window, works without a connection, and on desktop Chrome and Edge offers "Open with WebMedia" for media files.
 - **WebAssembly power**: ffmpeg.wasm for encoding and decoding, libheif and libavif for images, onnxruntime-web (WebGPU or WASM) for AI.
 - **Creator UI**: dark, light or system theme, aurora background, frosted glass, respects reduced motion.
 
@@ -72,16 +74,17 @@ pnpm models       # optional: download the AI models (Demucs, MODNet, Whisper) i
 pnpm dev          # http://localhost:5173
 ```
 
-| Command          | What it does                                                          |
-| ---------------- | --------------------------------------------------------------------- |
-| `pnpm dev`       | Start the dev server with COOP/COEP headers                           |
-| `pnpm build`     | Typecheck, then build for production into `dist/`                     |
-| `pnpm preview`   | Serve the production build locally                                    |
-| `pnpm typecheck` | Run TypeScript only                                                   |
-| `pnpm check`     | Biome: lint, format, sort imports and Tailwind classes                |
-| `pnpm check:fix` | Apply every fix Biome can make                                        |
-| `pnpm test`      | Run unit tests (Vitest)                                               |
-| `pnpm models`    | Download the AI models into `public/models/` and verify their SHA-256 |
+| Command                           | What it does                                                          |
+| --------------------------------- | --------------------------------------------------------------------- |
+| `pnpm dev`                        | Start the dev server with COOP/COEP headers                           |
+| `pnpm build`                      | Typecheck, then build for production into `dist/`                     |
+| `pnpm preview`                    | Serve the production build locally                                    |
+| `pnpm typecheck`                  | Run TypeScript only                                                   |
+| `pnpm check`                      | Biome: lint, format, sort imports and Tailwind classes                |
+| `pnpm check:fix`                  | Apply every fix Biome can make                                        |
+| `pnpm test`                       | Run unit tests (Vitest)                                               |
+| `pnpm models`                     | Download the AI models into `public/models/` and verify their SHA-256 |
+| `node scripts/generate-icons.mjs` | Render the PWA icons in `public/` from the logo, with headless Chrome |
 
 ## Dependencies
 
@@ -106,15 +109,17 @@ pnpm dev          # http://localhost:5173
 
 ### Development
 
-| Package                                           | Version       | Purpose                                        |
-| ------------------------------------------------- | ------------- | ---------------------------------------------- |
-| `vite`                                            | ^8.4.3        | Dev server and bundler                         |
-| `@vitejs/plugin-react`                            | ^6.3.1        | React plugin for Vite                          |
-| `typescript`                                      | ~7.0.2        | Type checking                                  |
-| `tailwindcss`, `@tailwindcss/vite`                | ^4.3.5        | Styling (Tailwind v4, no config file needed)   |
-| `@biomejs/biome`                                  | ^2.6.11       | Lint and format, replacing ESLint and Prettier |
-| `vitest`                                          | ^5.1.2        | Unit tests                                     |
-| `@types/react`, `@types/react-dom`, `@types/node` | ^19.3 / ^26.6 | Type definitions                               |
+| Package                                           | Version       | Purpose                                                 |
+| ------------------------------------------------- | ------------- | ------------------------------------------------------- |
+| `vite`                                            | ^8.4.3        | Dev server and bundler                                  |
+| `@vitejs/plugin-react`                            | ^6.3.1        | React plugin for Vite                                   |
+| `typescript`                                      | ~7.0.2        | Type checking                                           |
+| `tailwindcss`, `@tailwindcss/vite`                | ^4.3.5        | Styling (Tailwind v4, no config file needed)            |
+| `@biomejs/biome`                                  | ^2.6.11       | Lint and format, replacing ESLint and Prettier          |
+| `vitest`                                          | ^5.1.2        | Unit tests                                              |
+| `vite-plugin-pwa`                                 | ^2.0.0        | Web app manifest, service worker build and registration |
+| `workbox-*`                                       | ^7.4.1        | Precaching, routing and caching in the service worker   |
+| `@types/react`, `@types/react-dom`, `@types/node` | ^19.3 / ^26.6 | Type definitions                                        |
 
 The exact list lives in [`package.json`](package.json) and [`pnpm-lock.yaml`](pnpm-lock.yaml).
 
@@ -277,9 +282,31 @@ Cross-Origin-Embedder-Policy: require-corp
 
 These enable `SharedArrayBuffer`, needed by the multi-threaded `@ffmpeg/core-mt` (HEIC encoding) and the multi-threaded AVIF encoder. As a consequence, every resource from another domain (fonts, images, scripts) must send CORS or CORP headers or it will be blocked. When changing the headers, update both places.
 
+The service worker adds the same two headers to every response it serves, so the app stays cross-origin isolated offline, and also on a host that cannot set headers once the service worker is installed (not on the very first visit).
+
 ### Custom WASM modules
 
 When logic is needed that ffmpeg does not offer (for example silence detection), write it in Rust with `wasm-pack` in a `wasm/` folder at the repo root, build it into a package and wrap it in `src/wasm/`. This is not set up yet, see [TODO.md](TODO.md).
+
+## Installable app (PWA)
+
+`vite-plugin-pwa` builds the manifest and the service worker (`src/sw.ts`, Workbox, `injectManifest` mode). The service worker only runs in production builds: test it with `pnpm build && pnpm preview`.
+
+| Part                              | What it does                                                                                                                                                                                         |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App shell precache                | HTML, every JS chunk under 2 MB, CSS, `woff2` fonts and icons (about 3.5 MB) are cached at install: every tool's page opens offline                                                                  |
+| Runtime cache (`webmedia-assets`) | Hashed files under `/assets/` that are not precached (ffmpeg cores, codec `.wasm`, libheif) are cached on first use, cache-first, 90 days, at most 150 files. A tool used once keeps working offline |
+| AI models                         | Not handled by the service worker: `modelStore` keeps them in its own cache (`webmedia-models-v1`)                                                                                                   |
+| COOP/COEP                         | Added to every response the service worker serves (see [Cross-origin isolation](#cross-origin-isolation))                                                                                            |
+| Updates                           | A new version waits; a notice offers Reload, so a running conversion is never cut off. Open apps check for updates every hour                                                                        |
+| Install button                    | "Install app" in the header when the browser offers installation (Chrome, Edge, Android). On iOS: Share, then Add to Home Screen                                                                     |
+| Storage                           | The installed app asks for persistent storage (`navigator.storage.persist()`), so the browser does not evict cached cores and models                                                                 |
+| File handling                     | Desktop Chrome and Edge: "Open with WebMedia" for images, videos and audio files. Files land on `/open` through `launchQueue`                                                                        |
+| Share target                      | Android: share images, videos or audio to WebMedia. The service worker receives the POST on `/share-target`, keeps the files in the `webmedia-inbox` cache and opens `/open`                         |
+| `/open`                           | Goes straight to the tool when only one fits the files, otherwise lists the tools that take them all (same category first)                                                                           |
+| Shortcuts                         | Image Converter, Video Converter, Audio Converter and Video Editor from the app icon's menu                                                                                                          |
+
+`public/_headers` keeps `sw.js` and `manifest.webmanifest` from being cached by the host, so updates are seen at once. The file types the app opens live in `src/lib/mime.ts`, shared by the manifest and the tool matching.
 
 ## Project structure
 
@@ -302,19 +329,23 @@ src/
     video/convert/        Video Converter: formats and stream plan (pure logic), queue, UI
     video/extract/        Video Extract: keyframes, dedupe, frame grid, UI
     image/convert/        Image Converter: formats, HEIF muxer, GIF encoder (pure logic), queue, UI
+  sw.ts                   Service worker: precache, runtime cache, COOP/COEP, share target
+  pwa/                    Install prompt, update and offline notices, opened and shared files
   pages/
     home/                 Hero, DropZone, CategorySection, ToolCard
     tool/ToolPage.tsx     /tools/:slug route, lazy loads the tool component
+    OpenPage.tsx          /open: files opened with or shared to the installed app
     NotFoundPage.tsx
   components/layout/      Header, Footer, Logo, ThemeToggle, Aurora, RootLayout
   components/ui/          Button, Segmented, accent
   components/tool/        FileDropArea, page-wide file drop
   components/media/       Waveform
   hooks/useTheme.ts
-  lib/                    format, download, zip, media, probe, waveform, player, pendingFile
+  lib/                    format, download, zip, media, probe, waveform, player, pendingFile, mime
   lib/dsp/                FFT, WAV, overlapping chunks, center extraction, key detection
 scripts/fetch-models.mjs  Downloads the AI model into public/models
-public/_headers           COOP/COEP headers for Netlify and Cloudflare Pages
+scripts/generate-icons.mjs Renders the PWA icons from the logo
+public/_headers           COOP/COEP headers for Netlify and Cloudflare Pages, no-cache for sw.js
 ```
 
 ## Adding a tool

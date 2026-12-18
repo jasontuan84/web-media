@@ -8,6 +8,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Installable app (PWA):
+  - Manifest with icons (including a maskable icon for Android), theme colours and shortcuts to the main tools
+  - Service worker: the whole app shell is cached at install, so every tool's page opens offline; ffmpeg cores and codec files are cached the first time a tool uses them
+  - COOP/COEP headers added to cached responses, so threaded encoders (HEIC, AVIF) and the Vocal Isolator keep working offline
+  - "Install app" button in the header, an offline-ready notice, and a Reload notice when a new version is ready
+  - "Open with WebMedia" for images, videos and audio on desktop Chrome and Edge, and sharing files to the app on Android; an /open page picks the tool, or goes straight to it when only one fits
+  - The installed app asks for persistent storage so cached cores and models are not evicted
+- Files dropped on the home page, opened or shared reach converters and editors all at once, not only the first one
+
 - Images category, with the Image Converter tool (`/tools/image-convert`):
   - Convert between JPEG, PNG, GIF, WebP, AVIF and HEIC/HEIF, many images at once, with a stop button and a zip download
   - JPEG can be saved as `.jpg` or `.jpeg`, HEIC as `.heic` or `.heif`

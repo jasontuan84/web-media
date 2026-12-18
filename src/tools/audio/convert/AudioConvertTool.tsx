@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
 import { downloadBlob } from '@/lib/download'
 import { formatBytes } from '@/lib/format'
-import { takePendingFile } from '@/lib/pendingFile'
+import { takePendingFiles } from '@/lib/pendingFile'
 import { player } from '@/lib/player'
 import { zipFiles } from '@/lib/zip'
 import { useFFmpeg } from '@/wasm'
@@ -69,8 +69,8 @@ export default function AudioConvertTool() {
 
   // Pick up a file dropped on the homepage.
   useEffect(() => {
-    const file = takePendingFile()
-    if (file) add([file])
+    const files = takePendingFiles()
+    if (files.length) add(files)
   }, [add])
 
   const listDrop = useDropZone(add, { disabled: running })

@@ -8,6 +8,7 @@ import {
   MicVocal,
   Scissors,
 } from 'lucide-react'
+import { mimeOf } from '@/lib/mime'
 import { acceptedMimeTypes } from './audio/convert/formats'
 import { categories } from './categories'
 import { acceptedMimeTypes as imageMimeTypes } from './image/convert/formats'
@@ -30,6 +31,7 @@ import type { CategoryId, ToolDefinition } from './types'
 export const tools: ToolDefinition[] = [
   {
     slug: 'audio-convert',
+    multiple: true,
     name: 'Audio Converter',
     description: 'Convert between MP3, M4A, WAV and FLAC. Batch files, pick the quality.',
     category: 'audio',
@@ -73,6 +75,7 @@ export const tools: ToolDefinition[] = [
   },
   {
     slug: 'audio-edit',
+    multiple: true,
     name: 'Audio Editor',
     description: 'Multitrack editor: arrange, split, trim, fade and mix audio, then export.',
     category: 'audio',
@@ -119,6 +122,7 @@ export const tools: ToolDefinition[] = [
   },
   {
     slug: 'video-convert',
+    multiple: true,
     name: 'Video Converter',
     description:
       'Convert between MP4, MOV, MKV, WebM, AVI and WMV. Batch files, lossless when it can.',
@@ -147,6 +151,7 @@ export const tools: ToolDefinition[] = [
   },
   {
     slug: 'video-edit',
+    multiple: true,
     name: 'Video Editor',
     description:
       'Multichannel editor: cut, transform, filter and transition clips, then export HD or Full HD MP4.',
@@ -176,6 +181,7 @@ export const tools: ToolDefinition[] = [
   },
   {
     slug: 'image-convert',
+    multiple: true,
     name: 'Image Converter',
     description:
       'Convert between JPEG, PNG, GIF, WebP, AVIF and HEIC. Batch files, resize, pick the quality.',
@@ -218,10 +224,22 @@ export function matchesMime(mime: string, patterns: string[]): boolean {
 }
 
 export function categoryForFile(file: File): CategoryId | undefined {
-  const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
-  return Object.values(categories).find(
-    (c) => matchesMime(file.type, c.accepts) || (!file.type && c.extensions?.includes(extension)),
-  )?.id
+  const mime = mimeOf(file)
+  return Object.values(categories).find((c) => matchesMime(mime, c.accepts))?.id
+}
+
+/**
+ * Tools that take every one of these files: first those of the files' own
+ * category (images → image tools), then those that take many files.
+ */
+export function toolsForFiles(files: File[]): ToolDefinition[] {
+  const mimes = files.map(mimeOf)
+  const own = new Set(files.map(categoryForFile))
+  const rank = (tool: ToolDefinition) =>
+    (own.has(tool.category) ? 0 : 2) + (files.length > 1 && !tool.multiple ? 1 : 0)
+  return tools
+    .filter((tool) => mimes.every((mime) => matchesMime(mime, tool.accepts)))
+    .sort((a, b) => rank(a) - rank(b))
 }
 
 export function searchTools(query: string, list = tools): ToolDefinition[] {

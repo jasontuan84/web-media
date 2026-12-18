@@ -24,7 +24,7 @@ import { Kbd, ToolButton } from '@/components/ui/ToolButton'
 import { cn } from '@/lib/cn'
 import { downloadBlob } from '@/lib/download'
 import { takeEditorFiles } from '@/lib/editorInbox'
-import { takePendingFile } from '@/lib/pendingFile'
+import { takePendingFiles } from '@/lib/pendingFile'
 import { acceptAttribute } from '../split/useSplitSource'
 import { ExportPanel } from './ExportPanel'
 import { PlaybackEngine } from './engine'
@@ -281,8 +281,7 @@ export default function AudioEditorTool() {
   // Files sent from other tools ("Add to editor") or dropped on the homepage.
   useEffect(() => {
     const files = takeEditorFiles()
-    const pending = takePendingFile()
-    if (pending) files.push(pending)
+    files.push(...takePendingFiles())
     if (files.length) void addFiles(files)
   }, [addFiles])
 

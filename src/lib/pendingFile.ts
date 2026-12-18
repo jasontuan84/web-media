@@ -1,30 +1,41 @@
 import { useSyncExternalStore } from 'react'
 
 /**
- * The file a user dropped on the homepage. It is kept in memory (never
- * uploaded) so the tool they pick next can open with it already loaded.
+ * Files handed to the next tool: dropped on the homepage, opened with the
+ * installed app, or shared to it. They are kept in memory (never uploaded) so
+ * the tool the user picks next opens with them already loaded.
  */
-let pending: File | null = null
+let pending: File[] = []
 const listeners = new Set<() => void>()
 
-export function setPendingFile(file: File | null) {
-  pending = file
+export function setPendingFiles(files: File[]) {
+  pending = files
   for (const listener of listeners) listener()
 }
 
-/** Returns the pending file once and clears it, for a tool page to consume. */
-export function takePendingFile(): File | null {
-  const file = pending
-  setPendingFile(null)
-  return file
+export function setPendingFile(file: File | null) {
+  setPendingFiles(file ? [file] : [])
 }
 
+/** Returns every pending file once and clears them, for tools that take many. */
+export function takePendingFiles(): File[] {
+  const files = pending
+  setPendingFiles([])
+  return files
+}
+
+/** Returns the first pending file once and clears them all, for single-file tools. */
+export function takePendingFile(): File | null {
+  return takePendingFiles()[0] ?? null
+}
+
+/** The first pending file, for the homepage. */
 export function usePendingFile(): File | null {
   return useSyncExternalStore(
     (onChange) => {
       listeners.add(onChange)
       return () => listeners.delete(onChange)
     },
-    () => pending,
+    () => pending[0] ?? null,
   )
 }

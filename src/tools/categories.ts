@@ -22,7 +22,6 @@ export const categories: Record<CategoryId, ToolCategory> = {
     tagline: 'Convert photos and graphics between formats.',
     icon: Images,
     accepts: ['image/*'],
-    extensions: ['heic', 'heif', 'hif', 'avif', 'webp'],
   },
 }
 

@@ -2,6 +2,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router'
 import { RootLayout } from '@/components/layout/RootLayout'
 import { HomePage } from '@/pages/home/HomePage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { OpenPage } from '@/pages/OpenPage'
 import { ToolPage } from '@/pages/tool/ToolPage'
 
 const router = createBrowserRouter([
@@ -10,6 +11,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <HomePage /> },
       { path: 'tools/:slug', element: <ToolPage /> },
+      { path: 'open', element: <OpenPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

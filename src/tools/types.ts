@@ -10,8 +10,6 @@ export interface ToolCategory {
   icon: LucideIcon
   /** MIME patterns a file must match to be suggested this category. */
   accepts: string[]
-  /** Extensions that also count, for files the browser gives no MIME type (HEIC on Windows). */
-  extensions?: string[]
 }
 
 export interface ToolDefinition {
@@ -24,6 +22,8 @@ export interface ToolDefinition {
   icon: LucideIcon
   /** MIME patterns the tool takes, e.g. ['audio/*'] or ['video/mp4']. */
   accepts: string[]
+  /** Takes several files at once (converters, editors); others use the first. */
+  multiple?: boolean
   /** Extra words that should match in search. */
   keywords?: string[]
   badge?: 'new' | 'beta'
