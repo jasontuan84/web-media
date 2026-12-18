@@ -51,6 +51,13 @@ Mark items `[x]` when done and record them in [CHANGELOG.md](CHANGELOG.md).
 - [ ] Image Converter: keep animation (GIF, WebP, APNG), lossless WebP and AVIF, optional EXIF copy (without GPS)
 - [ ] Image Converter: try WebCodecs HEVC (hardware) before libx265 where the browser has an encoder
 - [ ] (more image tools: resize, compress, crop, remove background)
+- [x] Settings (theme, AI Connect) and Prompt to Image on fal.ai with prices and balance
+- [ ] Prompt to Image: run once with a real fal key (only mocked API calls and real CDN images were tested): check FLUX.2 Pro sizes, the 1080 rounding, and the estimator's prices against the bill
+- [x] Prompt to Image: reference images (up to 4) through the FLUX.2 edit endpoints
+- [ ] Prompt to Image: upload references once to fal storage instead of sending them with every request; reorder references by drag
+- [ ] Prompt to Image: check FLUX.2 Pro edit's real reference limit with a key (fal states none)
+- [ ] Prompt to Image: keep results across reloads (IndexedDB)
+- [ ] AI tools: remove background, upscale (fal)
 
 ## Shared tool infrastructure
 

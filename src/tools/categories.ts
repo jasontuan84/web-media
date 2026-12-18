@@ -19,10 +19,10 @@ export const categories: Record<CategoryId, ToolCategory> = {
   image: {
     id: 'image',
     name: 'Images',
-    tagline: 'Convert photos and graphics between formats.',
+    tagline: 'Convert photos and graphics, or create new ones with AI.',
     icon: Images,
     accepts: ['image/*'],
   },
 }
 
-export const categoryOrder: CategoryId[] = ['audio', 'video', 'image']
+export const categoryOrder: CategoryId[] = ['image', 'audio', 'video']

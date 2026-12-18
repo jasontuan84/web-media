@@ -1,5 +1,6 @@
 import { Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
+import { useFalConnection } from '@/ai/fal/connection'
 import { mimeOf } from '@/lib/mime'
 import { usePendingFile } from '@/lib/pendingFile'
 import { categories, categoryOrder } from '@/tools/categories'
@@ -13,6 +14,7 @@ export function HomePage() {
   const file = usePendingFile()
   const fileCategory = file ? categoryForFile(file) : undefined
   const searching = deferredQuery.trim().length > 0
+  const aiConnected = !!useFalConnection()
 
   return (
     <>
@@ -49,7 +51,7 @@ export function HomePage() {
             <CategorySection
               key={id}
               category={categories[id]}
-              tools={searchTools(deferredQuery, toolsIn(id))}
+              tools={searchTools(deferredQuery, toolsIn(id, aiConnected))}
               fileType={file ? mimeOf(file) : undefined}
               highlighted={fileCategory === id}
               searching={searching}

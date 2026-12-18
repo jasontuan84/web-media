@@ -11,7 +11,8 @@ export function Footer() {
         <div className="space-y-3">
           <Logo />
           <p className="max-w-sm text-sm text-zinc-500 dark:text-zinc-400">
-            Processing runs locally in your browser with WebAssembly. Nothing is uploaded.
+            Media tools run locally in your browser with WebAssembly: nothing is uploaded. AI tools,
+            once you connect them, run on fal.ai with your own key.
           </p>
         </div>
         <div className="space-y-2 text-sm sm:text-right">

@@ -30,6 +30,7 @@ Your files never leave your device.
 - [Tool details](#tool-details)
 - [Architecture](#architecture)
 - [Installable app (PWA)](#installable-app-pwa)
+- [Settings and AI Connect](#settings-and-ai-connect)
 - [Project structure](#project-structure)
 - [Adding a tool](#adding-a-tool)
 - [Limitations](#limitations)
@@ -47,11 +48,12 @@ Your files never leave your device.
 
 ## Features
 
-- **Private by design**: all processing happens locally in the browser. Nothing is uploaded to a server.
+- **Private by design**: media tools process everything locally in the browser. Nothing is uploaded to a server.
+- **Optional cloud AI**: connect your own fal.ai key in Settings to unlock AI image tools (Prompt to Image). They are the only tools that send anything out: the prompt, straight to fal.ai, billed to your fal account.
 - **Nothing to install**: open the page and start. Drop a file on the home page to see the tools that fit.
 - **Installable and offline**: install it as an app (PWA) from Chrome, Edge or Safari. It opens in its own window, works without a connection, and on desktop Chrome and Edge offers "Open with WebMedia" for media files.
 - **WebAssembly power**: ffmpeg.wasm for encoding and decoding, libheif and libavif for images, onnxruntime-web (WebGPU or WASM) for AI.
-- **Creator UI**: dark, light or system theme, aurora background, frosted glass, respects reduced motion.
+- **Creator UI**: dark, light or system theme (in Settings), aurora background, frosted glass, respects reduced motion.
 
 | Tool            | Route                   | Category | Description                                                                                                 |
 | --------------- | ----------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
@@ -232,6 +234,21 @@ Speed in Chrome on an M-series Mac, three images including a 36-megapixel HEIC: 
 
 Pure logic lives in `src/tools/image/convert/formats.ts`, `heif.ts` and `gif.ts`, all unit tested. The HEIF test encodes with a native ffmpeg when one is installed and decodes the result with libheif.
 
+### Prompt to Image
+
+`/tools/prompt-to-image`, in the Images category. Hidden until fal.ai is connected in Settings; the URL shows a "Connect fal.ai" screen until then.
+
+- **Prompt** with example prompts, a character count and Ctrl/⌘+Enter to generate.
+- **Reference images**: attach up to 4 images to edit, restyle or combine them ("put the cat from image 2 on the sofa in image 1"). Add them with the Add tile, by dropping them on the prompt card or by pasting into the prompt; a counter with four dots shows how many more fit (`2/4 · 2 more`, then `limit reached`), and extra files are left out with a notice. Each image is decoded in the image worker (HEIC and AVIF too), turned upright, scaled to 2048 px at most and re-encoded as JPEG (PNG when transparent), so EXIF, camera details and GPS location are not sent. With references, the run goes to the model's edit endpoint (`…/edit`) with the images as `image_urls` (data URIs), and each result can be attached again to keep editing. fal documents a limit of 4 for FLUX.2 Turbo and Standard edit; Pro states none, and the tool uses 4 for all.
+- **Image size** as thumbnails drawn at their real aspect ratio, each with its price per image: TikTok 9:16, 1080×1920 (default) and Full HD 16:9, 1920×1080; 2K with a longest side of 2048, the most FLUX.2 takes (9:16 1152×2048, 16:9 2048×1152, Square 2048×2048, Portrait 3:4 1536×2048); then fal's presets (Square HD 1024×1024, Landscape 4:3, Portrait 3:4, Wide 16:9, Tall 9:16, Square 512×512).
+- **Model**: FLUX.2 Turbo (`fal-ai/flux-2/turbo`, default), Standard (`fal-ai/flux-2`) or Pro (`fal-ai/flux-2-pro`); 1 to 4 images; advanced PNG or JPEG and a seed.
+- **Price**: the price of one image and of the whole run, next to the Generate button. Reference images add their megapixels at the model's list input rate ($0.008, $0.012 or $0.015 per megapixel), for every image of the run. Prices come from fal's free estimator (`/v1/models/pricing/estimate` with `expand=account_pricing`), so they match the account's own prices; fal's list prices are shown until they load. A warning appears when the balance may not cover the run.
+- **Runs**: one fal queue request per image, all at once, with the queue position, an elapsed timer and a Stop button (which cancels on fal's side). Results stay while the page is open, even when leaving the tool; they are lost on reload.
+- **Locked while running**: once Generate is pressed, the prompt, references and settings are locked until the run finishes, fails or is stopped. The button reads "Sending…" until fal has the request in its queue, then "Generating…"; a note under it says to press Stop to change something.
+- **Each image**: download, open full size, or open in the Image Converter (to JPEG, WebP, AVIF, HEIC, or resize). The model rounds sides to a multiple of 16, so the Full HD sizes are cropped back to exactly 1080×1920 or 1920×1080 in the browser.
+
+Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, request body, crop, file names); the fal client is in `src/ai/fal/`. Both are unit tested, the client with a mocked `fetch`.
+
 ### Video Extract
 
 - Pulls the audio track out of a video and extracts its keyframes.
@@ -308,6 +325,19 @@ When logic is needed that ffmpeg does not offer (for example silence detection),
 
 `public/_headers` keeps `sw.js` and `manifest.webmanifest` from being cached by the host, so updates are seen at once. The file types the app opens live in `src/lib/mime.ts`, shared by the manifest and the tool matching.
 
+## Settings and AI Connect
+
+The gear in the header opens `/settings`:
+
+- **Appearance**: Light, Dark or System theme, with previews. The choice is shared app-wide (`useTheme` is one store) and System follows the device live.
+- **AI Connect** (`/settings#ai`): paste a fal.ai key, then **Save and test**. The key is saved only once fal accepts it: the test lists one model (`GET https://api.fal.ai/v1/models?limit=1`), which is free. Once connected, the page shows the masked key, the balance and the tools it unlocks, with Test connection, Replace key and Remove key.
+
+**Where the key goes.** It is kept in `localStorage` (`webmedia:fal`) in this browser only. WebMedia has no server: the key is sent only to fal.ai, from the browser, over HTTPS, as `Authorization: Key …`, when testing, pricing, reading the balance or generating. The page says so above the field. Anyone with access to the browser profile can read `localStorage`, so the page also advises removing the key on shared computers.
+
+**Balance.** The header shows fal's logo and credit next to the gear, so each provider's credit stays recognisable once more are added (providers, with their logos and links, live in `src/ai/providers.tsx`) (`GET /v1/account/billing?expand=credits`), refreshed after each run and when the tab regains focus. Reading it needs a key with fal's `billing:usage:read` permission; with a key that can only run models, the chip shows "fal.ai" and Settings explains why. Prices work with any key.
+
+**Unlocking.** Tools with `requires: 'fal'` in the registry are hidden on the home page and in search until a key passes the test; they do not appear in the Images section at all. Settings lists what connecting unlocks. fal sends CORS headers on `api.fal.ai`, `queue.fal.run` and `fal.media`, so these calls work under the page's COEP policy.
+
 ## Project structure
 
 ```
@@ -329,16 +359,19 @@ src/
     video/convert/        Video Converter: formats and stream plan (pure logic), queue, UI
     video/extract/        Video Extract: keyframes, dedupe, frame grid, UI
     image/convert/        Image Converter: formats, HEIF muxer, GIF encoder (pure logic), queue, UI
+    image/ai/prompt/      Prompt to Image: sizes, models, prices, runs, size picker, UI
+  ai/fal/                 fal.ai client (test, queue, media, balance, price estimate), key store
   sw.ts                   Service worker: precache, runtime cache, COOP/COEP, share target
   pwa/                    Install prompt, update and offline notices, opened and shared files
   pages/
     home/                 Hero, DropZone, CategorySection, ToolCard
     tool/ToolPage.tsx     /tools/:slug route, lazy loads the tool component
     OpenPage.tsx          /open: files opened with or shared to the installed app
+    settings/             /settings: Appearance and AI Connect
     NotFoundPage.tsx
-  components/layout/      Header, Footer, Logo, ThemeToggle, Aurora, RootLayout
+  components/layout/      Header, Footer, Logo, FalBalance, Aurora, RootLayout
   components/ui/          Button, Segmented, accent
-  components/tool/        FileDropArea, page-wide file drop
+  components/tool/        FileDropArea, page-wide file drop, AiGate
   components/media/       Waveform
   hooks/useTheme.ts
   lib/                    format, download, zip, media, probe, waveform, player, pendingFile, mime
@@ -378,6 +411,7 @@ The tool then appears on the home page, in search and at `/tools/<slug>`. Each t
 - The Vocal Isolator's AI is fairly slow on CPU (about 2 minutes for a 3-minute song). onnxruntime-web must run with graph optimization disabled to avoid running out of WASM memory.
 - The Image Converter decodes each image whole: very large images (over about 100 megapixels) can run out of memory, especially on phones. Use a smaller max size.
 - HEIC output needs cross-origin isolation (for `SharedArrayBuffer`) and downloads the multi-threaded ffmpeg core (about 32 MB) the first time.
+- Prompt to Image needs a connection and a fal.ai account with credit. Reference images are sent with every request of a run (about 1 MB for four photos), rather than uploaded once. Prices shown are fal's estimates, not a price lock. Generated images are kept only until the page is reloaded.
 - Key detection is an estimate: it can confuse a major key with its relative minor (C major and A minor).
 
 ## License

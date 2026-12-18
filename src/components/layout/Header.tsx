@@ -1,9 +1,10 @@
-import { Download, ShieldCheck } from 'lucide-react'
+import { Download, Settings, ShieldCheck } from 'lucide-react'
 import { NavLink } from 'react-router'
+import { cn } from '@/lib/cn'
 import { promptInstall, useCanInstall } from '@/pwa/install'
 import { categories, categoryOrder } from '@/tools/categories'
+import { FalBalance } from './FalBalance'
 import { Logo } from './Logo'
-import { ThemeToggle } from './ThemeToggle'
 
 export function Header() {
   const canInstall = useCanInstall()
@@ -25,7 +26,7 @@ export function Header() {
             ))}
           </nav>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <span className="hidden items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 md:flex dark:text-emerald-300">
             <ShieldCheck className="size-3.5" aria-hidden="true" />
             Files stay on your device
@@ -35,13 +36,27 @@ export function Header() {
               type="button"
               onClick={() => void promptInstall()}
               title="Install WebMedia as an app: opens in its own window and works offline"
-              className="glass inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-purple-700 transition hover:bg-purple-500/10 dark:text-purple-200"
+              className="glass inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-purple-700 transition hover:bg-purple-500/10 sm:px-3 dark:text-purple-200"
             >
               <Download className="size-3.5" aria-hidden="true" />
-              Install app
+              <span className="max-sm:sr-only">Install app</span>
             </button>
           )}
-          <ThemeToggle />
+          <FalBalance />
+          <NavLink
+            to="/settings"
+            title="Settings: theme and AI Connect"
+            className={({ isActive }) =>
+              cn(
+                'glass grid size-9 place-items-center rounded-full text-zinc-600 transition hover:text-purple-700 dark:text-zinc-300 dark:hover:text-purple-200',
+                isActive &&
+                  'bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-md shadow-purple-500/40 dark:text-white',
+              )
+            }
+          >
+            <Settings className="size-4" aria-hidden="true" />
+            <span className="sr-only">Settings</span>
+          </NavLink>
         </div>
       </div>
     </header>

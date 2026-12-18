@@ -26,7 +26,12 @@ export interface ToolDefinition {
   multiple?: boolean
   /** Extra words that should match in search. */
   keywords?: string[]
-  badge?: 'new' | 'beta'
+  badge?: 'new' | 'beta' | 'ai'
+  /**
+   * Runs on a cloud AI service and stays hidden until it is connected in
+   * Settings. The only one so far is fal.ai.
+   */
+  requires?: 'fal'
   /** Uses the full page width (editors with side panels). */
   wide?: boolean
   /** Lazy-loaded so each tool (and its WASM) ships in its own chunk. */

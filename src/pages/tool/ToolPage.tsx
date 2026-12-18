@@ -1,6 +1,8 @@
 import { ChevronRight } from 'lucide-react'
 import { lazy, Suspense, useMemo } from 'react'
 import { Link, useParams } from 'react-router'
+import { useFalConnection } from '@/ai/fal/connection'
+import { AiGate } from '@/components/tool/AiGate'
 import { accent } from '@/components/ui/accent'
 import { cn } from '@/lib/cn'
 import { categories } from '@/tools/categories'
@@ -10,6 +12,7 @@ import { NotFoundPage } from '../NotFoundPage'
 export function ToolPage() {
   const { slug = '' } = useParams()
   const tool = getTool(slug)
+  const connection = useFalConnection()
   const ToolComponent = useMemo(() => (tool ? lazy(tool.load) : null), [tool])
 
   if (!tool || !ToolComponent) return <NotFoundPage />
@@ -55,9 +58,13 @@ export function ToolPage() {
           <p className="mt-1 text-zinc-600 dark:text-zinc-300">{tool.description}</p>
         </div>
       </header>
-      <Suspense fallback={<div className="glass h-72 animate-pulse rounded-3xl" />}>
-        <ToolComponent />
-      </Suspense>
+      {tool.requires && !connection ? (
+        <AiGate tool={tool} />
+      ) : (
+        <Suspense fallback={<div className="glass h-72 animate-pulse rounded-3xl" />}>
+          <ToolComponent />
+        </Suspense>
+      )}
     </div>
   )
 }

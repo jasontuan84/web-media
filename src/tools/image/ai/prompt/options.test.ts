@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildInput,
+  coverCrop,
+  defaultOptions,
+  endpointFor,
+  fileNameFor,
+  MAX_REFERENCES,
+  megapixels,
+  models,
+  referenceSize,
+  referencesCost,
+  referencesLeft,
+  sanitizeOptions,
+  sizeGroups,
+  sizes,
+} from './options'
+import { formatPrice, listPrice } from './prices'
+
+describe('sizes', () => {
+  it('defaults to 9:16 Full HD for TikTok', () => {
+    expect(defaultOptions.size).toBe('full_hd_portrait')
+    expect(sizes.full_hd_portrait).toMatchObject({ width: 1080, height: 1920, ratio: '9:16' })
+  })
+
+  it('stays within what FLUX.2 takes: 512 to 2048 a side', () => {
+    for (const size of Object.values(sizes)) {
+      expect(size.width).toBeGreaterThanOrEqual(512)
+      expect(size.height).toBeLessThanOrEqual(2048)
+    }
+  })
+
+  it('lists every size once in the picker', () => {
+    const ids = sizeGroups.flatMap((group) => group.ids)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(ids.sort()).toEqual(Object.keys(sizes).sort())
+  })
+})
+
+describe('buildInput', () => {
+  it('sends Full HD as width and height, presets by name', () => {
+    expect(buildInput('  a fox ', defaultOptions, 0)).toEqual({
+      prompt: 'a fox',
+      image_size: { width: 1080, height: 1920 },
+      output_format: 'png',
+    })
+    expect(buildInput('a fox', { ...defaultOptions, size: 'square_hd' }, 0).image_size).toBe(
+      'square_hd',
+    )
+  })
+
+  it('gives each image of a run the next seed', () => {
+    const options = { ...defaultOptions, seed: '41' }
+    expect(buildInput('x', options, 0).seed).toBe(41)
+    expect(buildInput('x', options, 2).seed).toBe(43)
+    expect(buildInput('x', defaultOptions, 1)).not.toHaveProperty('seed')
+  })
+})
+
+describe('sanitizeOptions', () => {
+  it('drops unknown or broken values', () => {
+    expect(sanitizeOptions(null)).toEqual(defaultOptions)
+    expect(
+      sanitizeOptions({ size: 'huge', model: 'x', count: 9, format: 'gif', seed: '12a' }),
+    ).toEqual(defaultOptions)
+    expect(
+      sanitizeOptions({ size: 'square', model: 'pro', count: 3, format: 'jpeg', seed: '7' }),
+    ).toEqual({ size: 'square', model: 'pro', count: 3, format: 'jpeg', seed: '7' })
+  })
+})
+
+describe('prices', () => {
+  it('follows fal list prices per megapixel', () => {
+    expect(megapixels(sizes.square_hd)).toBeCloseTo(1.048576)
+    expect(listPrice('turbo', 'full_hd')).toBeCloseTo(0.008 * 2.0736)
+    expect(listPrice('dev', 'square_hd')).toBeCloseTo(0.012 * 1.048576)
+    // Pro: $0.03 for the first megapixel, $0.015 for each further one, rounded up.
+    expect(models.pro.price(0.26)).toBeCloseTo(0.03)
+    expect(listPrice('pro', 'full_hd')).toBeCloseTo(0.06)
+  })
+
+  it('formats cents with enough digits to compare', () => {
+    expect(formatPrice(0.016589)).toBe('$0.017')
+    expect(formatPrice(0.0021)).toBe('$0.0021')
+    expect(formatPrice(0.06)).toBe('$0.060')
+    expect(formatPrice(0.24)).toBe('$0.24')
+  })
+})
+
+describe('coverCrop', () => {
+  it('crops the centre when the model rounds 1080 to 1088', () => {
+    const crop = coverCrop(1920, 1088, 1920, 1080)
+    expect(crop).toEqual({ x: 0, y: 4, width: 1920, height: 1080 })
+  })
+
+  it('scales when only the size differs', () => {
+    const crop = coverCrop(960, 540, 1920, 1080)
+    expect(crop).toEqual({ x: 0, y: 0, width: 960, height: 540 })
+  })
+})
+
+describe('fileNameFor', () => {
+  it('makes a short, safe name from the prompt', () => {
+    expect(fileNameFor('A Fox, in the Snow!', 1234, 'png')).toBe('a-fox-in-the-snow-1234.png')
+    expect(fileNameFor('Phở bò Hà Nội', undefined, 'jpeg')).toBe('pho-bo-ha-noi.jpg')
+    expect(fileNameFor('!!!', 1, 'png')).toBe('image-1.png')
+  })
+})
+
+describe('reference images', () => {
+  it('allows four, as fal documents for FLUX.2 edit', () => {
+    expect(MAX_REFERENCES).toBe(4)
+    expect(referencesLeft(0)).toBe(4)
+    expect(referencesLeft(3)).toBe(1)
+    expect(referencesLeft(6)).toBe(0)
+  })
+
+  it('switches to the edit endpoint once one is attached', () => {
+    expect(endpointFor('turbo', 0)).toBe('fal-ai/flux-2/turbo')
+    expect(endpointFor('turbo', 1)).toBe('fal-ai/flux-2/turbo/edit')
+    expect(endpointFor('dev', 2)).toBe('fal-ai/flux-2/edit')
+    expect(endpointFor('pro', 4)).toBe('fal-ai/flux-2-pro/edit')
+  })
+
+  it('sends them as image_urls, at most four', () => {
+    const urls = ['a', 'b', 'c', 'd', 'e']
+    expect(buildInput('x', defaultOptions, 0, urls).image_urls).toEqual(['a', 'b', 'c', 'd'])
+    expect(buildInput('x', defaultOptions, 0, [])).not.toHaveProperty('image_urls')
+  })
+
+  it('scales the longest side down to 2048, never up', () => {
+    expect(referenceSize(4032, 3024)).toEqual({ width: 2048, height: 1536 })
+    expect(referenceSize(3024, 4032)).toEqual({ width: 1536, height: 2048 })
+    expect(referenceSize(800, 600)).toEqual({ width: 800, height: 600 })
+  })
+
+  it('adds their megapixels at the model’s input rate', () => {
+    const refs = [
+      { width: 2000, height: 1000 },
+      { width: 1000, height: 1000 },
+    ]
+    expect(referencesCost('turbo', refs)).toBeCloseTo(0.008 * 3)
+    expect(referencesCost('pro', refs)).toBeCloseTo(0.015 * 3)
+    expect(referencesCost('dev', [])).toBe(0)
+  })
+})
+
+describe('2K sizes', () => {
+  it('use 2048 on the long side and sides fal keeps as they are', () => {
+    for (const id of ['2k_portrait', '2k_landscape', '2k_square', '2k_portrait_3_4'] as const) {
+      const { width, height } = sizes[id]
+      expect(Math.max(width, height)).toBe(2048)
+      expect(width % 16).toBe(0)
+      expect(height % 16).toBe(0)
+      expect(buildInput('x', { ...defaultOptions, size: id }, 0).image_size).toEqual({
+        width,
+        height,
+      })
+    }
+  })
+})

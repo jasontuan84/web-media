@@ -3,6 +3,7 @@ import { RootLayout } from '@/components/layout/RootLayout'
 import { HomePage } from '@/pages/home/HomePage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { OpenPage } from '@/pages/OpenPage'
+import { SettingsPage } from '@/pages/settings/SettingsPage'
 import { ToolPage } from '@/pages/tool/ToolPage'
 
 const router = createBrowserRouter([
@@ -12,6 +13,7 @@ const router = createBrowserRouter([
       { index: true, element: <HomePage /> },
       { path: 'tools/:slug', element: <ToolPage /> },
       { path: 'open', element: <OpenPage /> },
+      { path: 'settings', element: <SettingsPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

@@ -8,6 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Settings page (gear in the header) with Appearance (Light, Dark, System) and AI Connect
+- AI Connect for fal.ai: paste a key, test it for free, then it is saved in this browser only; masked key, Test connection, Replace key and Remove key. The page states that the key never leaves the browser except in requests to fal.ai
+- fal.ai logo and balance in the header once connected, refreshed after each run and on focus (needs a key that can read billing)
+- Prompt to Image (`/tools/prompt-to-image`), the first AI image tool, shown only once fal.ai is connected:
+  - Image size as aspect-ratio thumbnails with the price of each, TikTok 9:16 (1080×1920) by default, plus Full HD 16:9, four 2K sizes (longest side 2048) and fal's six presets
+  - The form locks while a run is in progress; Generate shows "Sending…", then "Generating…"
+  - FLUX.2 Turbo, Standard or Pro; 1 to 4 images; PNG or JPEG; seed
+  - Price per image and per run from fal's estimator at the account's own prices, and a warning when the balance may not cover a run
+  - Reference images: attach up to 4 (add, drop or paste) with a countdown, to edit or combine them through FLUX.2 edit; HEIC and AVIF work, images are scaled to 2048 px and sent without EXIF or GPS; a result can be attached again
+  - Queue position, timer and Stop; download, open full size, or open the result in the Image Converter
+
 - Installable app (PWA):
   - Manifest with icons (including a maskable icon for Android), theme colours and shortcuts to the main tools
   - Service worker: the whole app shell is cached at install, so every tool's page opens offline; ffmpeg cores and codec files are cached the first time a tool uses them
@@ -35,6 +46,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Quality (Small, Standard, High), H.264 or ProRes 422 for MOV, and advanced mode, resolution (1080p, 720p, 480p) and audio (keep or remove)
   - Preview of MP4, WebM and H.264 MOV results in the page
   - Clear errors for AV1 videos, which the ffmpeg.wasm core can only repackage
+
+### Changed
+
+- Home page and header list the categories as Images, Audio, Video
+- The theme switch moved from the header into Settings
+- The footer now says AI tools run on fal.ai
 
 ## 1.1.0 - 2026-12-17
 

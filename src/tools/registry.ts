@@ -7,6 +7,7 @@ import {
   Images,
   MicVocal,
   Scissors,
+  WandSparkles,
 } from 'lucide-react'
 import { mimeOf } from '@/lib/mime'
 import { acceptedMimeTypes } from './audio/convert/formats'
@@ -207,14 +208,48 @@ export const tools: ToolDefinition[] = [
     badge: 'new',
     load: () => import('./image/convert/ImageConvertTool'),
   },
+  {
+    slug: 'prompt-to-image',
+    name: 'Prompt to Image',
+    description:
+      'Describe a picture and AI draws it, from Full HD to square. Runs on fal.ai with your key.',
+    category: 'image',
+    icon: WandSparkles,
+    accepts: [],
+    keywords: [
+      'ai',
+      'generate',
+      'text to image',
+      'prompt',
+      'flux',
+      'fal',
+      'art',
+      'illustration',
+      'wallpaper',
+      'create',
+    ],
+    badge: 'ai',
+    requires: 'fal',
+    load: () => import('./image/ai/prompt/PromptToImageTool'),
+  },
 ]
 
 export function getTool(slug: string): ToolDefinition | undefined {
   return tools.find((tool) => tool.slug === slug)
 }
 
-export function toolsIn(category: CategoryId): ToolDefinition[] {
-  return tools.filter((tool) => tool.category === category)
+/** Whether a tool can be shown: AI tools only once their service is connected. */
+export function isAvailable(tool: ToolDefinition, aiConnected: boolean): boolean {
+  return !tool.requires || aiConnected
+}
+
+export function toolsIn(category: CategoryId, aiConnected = false): ToolDefinition[] {
+  return tools.filter((tool) => tool.category === category && isAvailable(tool, aiConnected))
+}
+
+/** Tools that unlock once an AI service is connected. */
+export function aiTools(category?: CategoryId): ToolDefinition[] {
+  return tools.filter((tool) => tool.requires && (!category || tool.category === category))
 }
 
 export function matchesMime(mime: string, patterns: string[]): boolean {
@@ -238,7 +273,9 @@ export function toolsForFiles(files: File[]): ToolDefinition[] {
   const rank = (tool: ToolDefinition) =>
     (own.has(tool.category) ? 0 : 2) + (files.length > 1 && !tool.multiple ? 1 : 0)
   return tools
-    .filter((tool) => mimes.every((mime) => matchesMime(mime, tool.accepts)))
+    .filter(
+      (tool) => tool.accepts.length > 0 && mimes.every((mime) => matchesMime(mime, tool.accepts)),
+    )
     .sort((a, b) => rank(a) - rank(b))
 }
 
