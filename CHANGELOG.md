@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Added
+
+- Video Converter tool (`/tools/video-convert`):
+  - Convert between MP4, MOV, MKV, WebM, AVI and WMV, many files at once, with a stop button and a zip download
+  - Fast copy: streams the target container already takes are copied, not re-encoded, so MOV to MP4 or MP4 to MKV takes seconds and loses no quality; a failed copy falls back to a re-encode
+  - Each file shows a poster frame, duration, codecs and resolution, and whether it will be copied or re-encoded
+  - Quality (Small, Standard, High), H.264 or ProRes 422 for MOV, and advanced mode, resolution (1080p, 720p, 480p) and audio (keep or remove)
+  - Preview of MP4, WebM and H.264 MOV results in the page
+  - Clear errors for AV1 videos, which the ffmpeg.wasm core can only repackage
+
 ## 1.1.0 - 2026-12-17
 
 ### Added

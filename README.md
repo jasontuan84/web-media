@@ -57,6 +57,7 @@ Your files never leave your device.
 | Audio Splitter | `/tools/audio-split` | Audio | Cut audio into parts at any point or by time range, works on videos too |
 | Vocal Isolator | `/tools/vocal-isolator` | Audio | Split a song into vocals and music with AI, detect its key and vocal range |
 | Audio Editor | `/tools/audio-edit` | Audio | Multitrack editor: arrange, split, trim, fade and mix audio, then export |
+| Video Converter | `/tools/video-convert` | Video | Convert between MP4, MOV, MKV, WebM, AVI and WMV in batches, repackage without loss when possible |
 | Video Extract | `/tools/video-extract` | Video | Pull the audio and keyframes out of a video, pick frames and save them all |
 | Video Editor | `/tools/video-edit` | Video | Multichannel editor: transform, filters, transitions, effects, text, captions, masks, keyframes, MP4 export |
 
@@ -172,6 +173,29 @@ Pure logic lives in `src/tools/audio/vocal/settings.ts` and `src/lib/dsp/` (FFT,
 
 Pure logic lives in `src/tools/audio/edit/project.ts` and `src/tools/audio/edit/mixdown.ts`, both unit tested.
 
+### Video Converter
+
+- Accepts many files at once, like the Audio Converter. Each file shows a poster frame, its duration, video codec, resolution and audio codec, read with ffmpeg.
+- **Fast copy**: when the target container takes the file's codecs as they are (MOV to MP4, MP4 to MKV, WebM to MKV), the streams are copied instead of re-encoded. This takes seconds, even for large files, and loses no quality. Each file is marked "Fast copy", "Audio re-encode" (only the audio changes) or "Re-encode" before converting.
+- If a copy fails (odd timestamps or headers), the file is re-encoded automatically.
+- Results in MP4, WebM and H.264 MOV can be previewed in the page before downloading.
+- Settings are remembered for next time (localStorage).
+
+| Output | Video when re-encoding | Audio when re-encoding | Copied as is |
+| ------ | ---------------------- | ---------------------- | ------------ |
+| MP4    | H.264 (`libx264`, veryfast, CRF 28 / 23 / 18) | AAC 192 kbps | H.264, HEVC (tagged `hvc1`), AV1; AAC, MP3, AC-3, ALAC |
+| MOV    | H.264, or ProRes 422 (`prores`, 10-bit) | AAC 192 kbps, or PCM 16-bit with ProRes | H.264, HEVC, ProRes, MJPEG; AAC, MP3, ALAC, PCM |
+| MKV    | H.264 | AAC 192 kbps | Nearly everything: H.264, HEVC, AV1, VP8, VP9, MPEG-4, ProRes; Opus, Vorbis, FLAC, AC-3 |
+| WebM   | VP8 (`libvpx`, CRF 30 / 12 / 4) | Opus 128 kbps | VP8, VP9, AV1; Opus, Vorbis |
+| AVI    | MPEG-4 Part 2 tagged XviD (`mpeg4`, q 8 / 4 / 2) | MP3 192 kbps | MPEG-4, MJPEG; MP3, AC-3, PCM |
+| WMV    | WMV 8 (`wmv2`, q 8 / 4 / 2) | WMA v2 192 kbps | WMV 7/8/9, VC-1; WMA |
+
+Advanced: mode (Fast copies when possible, Re-encode always re-encodes), resolution (original, 1080p, 720p, 480p: caps the short side, never upscales) and audio (keep or remove). The first video and first audio stream are kept with their text tags; subtitles and extra tracks are dropped.
+
+Speed on an M-series Mac, 30 seconds of 1080p H.264: Fast copy to MP4 under 1 second, re-encode to 720p MP4 about 1 minute, re-encode at 1080p about 1.5 minutes.
+
+Pure logic lives in `src/tools/video/convert/formats.ts` and is unit tested.
+
 ### Video Extract
 
 - Pulls the audio track out of a video and extracts its keyframes.
@@ -242,6 +266,7 @@ src/
     audio/split/          Audio Splitter: split (pure logic), source, export, editor, UI
     audio/vocal/          Vocal Isolator: settings (pure logic), processing, model card, key card, UI
     audio/edit/           Audio Editor: project, engine, mixdown, timeline, UI
+    video/convert/        Video Converter: formats and stream plan (pure logic), queue, UI
     video/extract/        Video Extract: keyframes, dedupe, frame grid, UI
   pages/
     home/                 Hero, DropZone, CategorySection, ToolCard
@@ -284,6 +309,7 @@ The tool then appears on the home page, in search and at `/tools/<slug>`. Each t
 
 - 32-bit WASM can address at most 4 GB of memory, and in practice a tab is only stable at 1 to 2 GB. Very large files can crash the tab.
 - The single-thread build is about 2 to 5 times slower than native ffmpeg.
+- The ffmpeg.wasm 0.12 core crashes when encoding VP9 ("memory access out of bounds" after the first frame), so the Video Converter encodes WebM as VP8. VP9 files are still copied as they are. The core cannot decode AV1 either: AV1 videos can only be repackaged.
 - The Vocal Isolator's AI is fairly slow on CPU (about 2 minutes for a 3-minute song). onnxruntime-web must run with graph optimization disabled to avoid running out of WASM memory.
 - Key detection is an estimate: it can confuse a major key with its relative minor (C major and A minor).
 

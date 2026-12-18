@@ -26,6 +26,9 @@ Mark items `[x]` when done and record them in [CHANGELOG.md](CHANGELOG.md).
 - [ ] Video Extract: warn when the estimated WAV output exceeds 1 GB
 - [ ] Video Extract: dedicated error when the browser can play a codec that ffmpeg.wasm cannot decode (some AV1, ProRes)
 - [ ] Video Extract: benchmark Scene mode on long 1080p and 4K videos, consider downscaling before scene detection
+- [x] Video Converter: MP4, MOV, MKV, WebM, AVI, WMV, fast copy when the codecs fit, quality, resolution, ProRes for MOV
+- [ ] Video Converter: encode WebM as VP9 once an ffmpeg.wasm core no longer crashes on it, and offer H.265 for MP4 and MKV
+- [ ] Video Converter: keep subtitle tracks when converting to MKV, trim before converting
 - [x] Video Editor: 31 effects as effect channels (adjustment layers) and per-clip effects (up to 3 per clip)
 - [ ] Video Editor effects: confirm a full export with effects in a desktop browser (the headless H.264 encoder stalls in automated tests)
 - [ ] Video Editor effects: keyframes for effect settings, and user presets
