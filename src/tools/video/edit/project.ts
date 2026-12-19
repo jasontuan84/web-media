@@ -43,6 +43,11 @@ export interface VClip extends A.Clip {
   /** A video clip whose sound moved to its own audio clip. */
   detachAudio: boolean
   /**
+   * With a speed other than 1, sound keeps its pitch (time-stretched) unless
+   * this is false; then it plays higher when faster, like a tape.
+   */
+  keepPitch?: boolean
+  /**
    * Effects: the one of an effect segment, or up to MAX_CLIP_EFFECTS stacked
    * on a picture clip, applied top to bottom of the list.
    */
@@ -194,6 +199,53 @@ export const removeChannel = (p: VProject, id: string) => v(A.removeTrack(p, id)
 /** One step up (-1) or down (1). The top channel is drawn in front. */
 export const moveChannel = (p: VProject, id: string, direction: -1 | 1) =>
   v(A.moveTrack(p, id, direction))
+
+/**
+ * Copies a channel with all its clips, right above it: the copy is drawn in
+ * front, and starts selected. A channel masked by the channel above (track
+ * matte) is copied together with that stencil, so the copy keeps its look.
+ */
+export function duplicateChannel(p: VProject, id: string): VProject {
+  const index = p.tracks.findIndex((t) => t.id === id)
+  if (index < 0) return p
+  const track = p.tracks[index]
+  const above = p.tracks[index - 1]
+  const matted =
+    track.kind === 'visual' &&
+    above?.kind === 'visual' &&
+    p.clips.some((c) => c.trackId === id && c.mask?.kind === 'channel')
+  const group = matted ? [above, track] : [track]
+  const ids = new Map(group.map((t) => [t.id, uid('ch')]))
+  const names = new Set(p.tracks.map((t) => t.name))
+  /** "Video 1 copy", then "Video 1 copy 2"...: a copy of a copy counts on. */
+  const copyName = (name: string) => {
+    const base = name.replace(/ copy(?: \d+)?$/, '')
+    let n = 1
+    let next = `${base} copy`
+    while (names.has(next)) next = `${base} copy ${++n}`
+    names.add(next)
+    return next
+  }
+  const copies: Channel[] = group.map((t) => ({
+    ...t,
+    id: ids.get(t.id) as string,
+    name: copyName(t.name),
+    solo: false,
+  }))
+  const clips = p.clips
+    .filter((c) => ids.has(c.trackId))
+    .map((c) => ({ ...c, id: uid('c'), trackId: ids.get(c.trackId) as string }))
+  const at = index - (matted ? 1 : 0)
+  const tracks = [...p.tracks.slice(0, at), ...copies, ...p.tracks.slice(at)]
+  const copyOf = ids.get(id) as string
+  return {
+    ...p,
+    tracks,
+    clips: [...p.clips, ...clips],
+    selection: clips.filter((c) => c.trackId === copyOf).map((c) => c.id),
+    activeTrack: copyOf,
+  }
+}
 
 /** Moves a channel to `index` in the list, for drag and drop. */
 export function reorderChannel(p: VProject, id: string, index: number): VProject {
@@ -524,6 +576,7 @@ export type ClipPatch = Partial<
     | 'mask'
     | 'keys'
     | 'color'
+    | 'keepPitch'
   >
 >
 
@@ -543,6 +596,59 @@ export function updateClip(p: VProject, id: string, patch: ClipPatch): VProject 
   if (Object.keys(picture).length === 0) return base
   return { ...base, clips: base.clips.map((c) => (c.id === id ? { ...c, ...picture } : c)) }
 }
+
+/* Speed. */
+
+/** Clips that can play faster or slower: those that play their own media. */
+export const hasSpeed = (c: Pick<VClip, 'kind'>) => c.kind === 'video' || c.kind === 'audio'
+
+/** Speeds offered as one click. */
+export const speedPresets = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
+
+/**
+ * Plays a clip at `speed`: it shows the same part of its media, so it gets
+ * shorter or longer on the timeline, and the clips after it on its channel
+ * move with its end. Fades scale with it; keyframes stay on their frames.
+ */
+export function setClipSpeed(p: VProject, id: string, speed: number): VProject {
+  const clip = p.clips.find((c) => c.id === id)
+  if (!clip || !hasSpeed(clip)) return p
+  const s = Math.min(A.MAX_SPEED, Math.max(A.MIN_SPEED, Math.round(speed * 100) / 100))
+  const old = A.speedOf(clip)
+  if (s === old) return p
+  const k = old / s
+  const duration = round(Math.max(MIN_CLIP, clip.duration * k))
+  const delta = duration - clip.duration
+  const end = clipEnd(clip)
+  return {
+    ...p,
+    clips: p.clips.map((c) => {
+      if (c.id === id) {
+        const fadeIn = round(Math.min(duration, c.fadeIn * k))
+        return {
+          ...c,
+          speed: s === 1 ? undefined : s,
+          duration,
+          fadeIn,
+          fadeOut: round(Math.min(duration - fadeIn, c.fadeOut * k)),
+          transition: c.transition && {
+            ...c.transition,
+            duration: Math.min(c.transition.duration, duration),
+          },
+        }
+      }
+      if (c.trackId === clip.trackId && c.start >= end - EPS)
+        return { ...c, start: round(Math.max(0, c.start + delta)) }
+      return c
+    }),
+  }
+}
+
+/** Key of a time-stretched copy of a source, for one speed. */
+export const stretchKey = (sourceId: string, speed: number) => `${sourceId}@${speed.toFixed(2)}`
+
+/** Whether a clip's sound needs a time-stretched copy of its source. */
+export const needsStretch = (c: VClip) => hasSpeed(c) && A.speedOf(c) !== 1 && c.keepPitch !== false
 
 /* Transitions. */
 
@@ -626,10 +732,18 @@ export function transitionCuts(p: VProject): { clip: VClip; at: number }[] {
  * clips that make sound (audio clips, and video clips that keep their sound).
  * Media without sound are simply absent from the sources map.
  */
-export function audioView(p: VProject): A.Project {
+export function audioView(p: VProject, has?: (sourceId: string) => boolean): A.Project {
   return {
     tracks: p.tracks,
-    clips: p.clips.filter((c) => c.kind === 'audio' || (c.kind === 'video' && !c.detachAudio)),
+    clips: p.clips
+      .filter((c) => c.kind === 'audio' || (c.kind === 'video' && !c.detachAudio))
+      .map((c) => {
+        // Kept pitch: the stretched copy, played at 1x, in its own (scaled) time.
+        if (!needsStretch(c) || !has) return c
+        const s = A.speedOf(c)
+        const key = stretchKey(c.sourceId, s)
+        return has(key) ? { ...c, sourceId: key, offset: c.offset / s, speed: undefined } : c
+      }),
     selection: [],
     activeTrack: null,
   }

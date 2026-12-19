@@ -1,6 +1,7 @@
 import {
   ChevronDown,
   ChevronUp,
+  CopyPlus,
   Eye,
   EyeOff,
   GripVertical,
@@ -29,6 +30,8 @@ interface Props {
   onChange: (patch: Partial<Omit<Channel, 'id' | 'kind'>>) => void
   onMove: (direction: -1 | 1) => void
   onRemove: () => void
+  /** Copies the channel with its clips, right above it. */
+  onDuplicate: () => void
   /** Starts a drag of the grip to reorder. */
   onGrip: (event: PointerEvent<HTMLElement>) => void
   /** Used as a stencil by the channel below: hidden, shown only through it. */
@@ -49,6 +52,7 @@ export function ChannelLabel({
   onChange,
   onMove,
   onRemove,
+  onDuplicate,
   onGrip,
   matte = false,
 }: Props) {
@@ -139,7 +143,7 @@ export function ChannelLabel({
           </div>
         )}
       </div>
-      <div className="min-w-0 flex-1 pl-1">
+      <div className="relative min-w-0 flex-1 pl-1">
         {renaming ? (
           <input
             // biome-ignore lint/a11y/noAutofocus: rename was asked for by a double click
@@ -164,6 +168,18 @@ export function ChannelLabel({
             className="block w-full truncate text-left text-xs font-semibold"
           >
             {channel.name}
+          </button>
+        )}
+        {/* Shown on hover over the name's end, so the row keeps room for the name. */}
+        {!renaming && (
+          <button
+            type="button"
+            aria-label={`Duplicate ${channel.name}`}
+            title="Duplicate channel and its clips (Ctrl Shift D)"
+            onClick={onDuplicate}
+            className="absolute top-1/2 right-0 grid size-[22px] -translate-y-1/2 place-items-center rounded-md bg-zinc-100 text-zinc-600 opacity-0 shadow-sm transition group-hover:opacity-100 hover:text-purple-600 focus-visible:opacity-100 pointer-coarse:opacity-100 dark:bg-[#2a1d4a] dark:text-zinc-300 dark:hover:text-purple-300"
+          >
+            <CopyPlus className="size-3" aria-hidden="true" />
           </button>
         )}
         <span className="flex min-w-0 items-center gap-1 text-[10px] text-zinc-500 dark:text-zinc-400">

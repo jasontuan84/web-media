@@ -63,7 +63,7 @@ Your files never leave your device.
 | Audio Editor    | `/tools/audio-edit`     | Audio    | Multitrack editor: arrange, split, trim, fade and mix audio, then export                                                          |
 | Video Converter | `/tools/video-convert`  | Video    | Convert between MP4, MOV, MKV, WebM, AVI and WMV in batches, repackage without loss when possible                                 |
 | Video Extract   | `/tools/video-extract`  | Video    | Pull the audio and keyframes out of a video, pick frames and save them all                                                        |
-| Video Editor    | `/tools/video-edit`     | Video    | Multichannel editor: transform, filters, Adjust color grading, transitions, effects, text, captions, masks, keyframes, MP4 export |
+| Video Editor    | `/tools/video-edit`     | Video    | Multichannel editor: transform, filters, Adjust color grading, clip speed, transitions, effects, text, captions, masks, keyframes, MP4 export |
 | Image Converter | `/tools/image-convert`  | Images   | Convert between JPEG, PNG, GIF, WebP, AVIF and HEIC/HEIF in batches, resize, pick the quality                                     |
 
 ## Getting started
@@ -278,6 +278,7 @@ Pure logic lives in `src/tools/video/extract/keyframes.ts` and `src/tools/video/
 
 - Multichannel timeline for video, image, audio, text and effect channels, with snapping, zoom and drag to reorder.
 - WebGL2 preview and export share one compositor: transform, 30 filters, 30 transitions, 31 effects, background removal (green screen or AI), masks (shapes, pen, image/video, track matte), 16 blend modes and keyframes.
+- Speed tab: play a video or audio clip from 0.25x to 4x; the clip gets shorter or longer and keeps the voice pitch (time-stretched in a worker) unless you turn that off.
 - Adjust tab for color grading, in the same shader as the export: Basic (light, white balance with an eyedropper, vibrance, clarity, dehaze, sharpen, vignette, grain), Curves (RGB, R, G, B), HSL for 8 color bands, shadow, midtone and highlight color wheels, and 3D `.cube` LUTs. Histogram, waveform and vectorscope, Auto, a Before / After split on the Preview, copy and paste, saved looks, and adjustment layers that grade every channel below them. Basic values take keyframes.
 - Text with 19 style presets and animations, captions from SRT/VTT or AI (Whisper), exported as SRT.
 - MP4 export with WebCodecs H.264, muxed by ffmpeg.wasm.

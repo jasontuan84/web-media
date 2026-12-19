@@ -69,7 +69,7 @@ export const ClipView = memo(function ClipView({
     const first = Math.floor(from / tileW)
     const last = Math.ceil(to / tileW)
     for (let i = first; i < last; i++) {
-      const t = clip.offset + (i * tileW + tileW / 2) / pps
+      const t = clip.offset + ((i * tileW + tileW / 2) / pps) * (clip.speed ?? 1)
       const index = Math.min(
         item.filmstrip.length - 1,
         Math.max(0, Math.floor((t / item.duration) * item.filmstrip.length)),
@@ -161,6 +161,11 @@ export const ClipView = memo(function ClipView({
               FX {clip.effects.filter((fx) => fx.enabled).length}
             </span>
           )}
+          {clip.speed && clip.speed !== 1 ? (
+            <span className="rounded bg-black/45 px-1 font-mono font-medium" title="Speed">
+              {clip.speed}×
+            </span>
+          ) : null}
           {hasKeys(clip) && (
             <span
               className="rounded bg-purple-600/80 px-1 font-medium"

@@ -27,7 +27,13 @@ export interface Clip {
   start: number
   /** Where in the source the clip begins, in seconds. */
   offset: number
+  /** Length on the timeline, in seconds. */
   duration: number
+  /**
+   * Playback speed (1 when absent): the clip plays duration × speed
+   * seconds of its source.
+   */
+  speed?: number
   /** Linear gain applied to the clip. */
   gain: number
   fadeIn: number
@@ -71,6 +77,18 @@ export const emptyProject = (): Project => ({
 })
 
 export const clipEnd = (clip: Clip) => clip.start + clip.duration
+
+/** Slowest and fastest playback speed of a clip. */
+export const MIN_SPEED = 0.25
+export const MAX_SPEED = 4
+
+export const speedOf = (clip: Pick<Clip, 'speed'>) => clip.speed ?? 1
+
+/** Source time (seconds into the media) at timeline time `t`. */
+export const sourceAt = (clip: Clip, t: number) => clip.offset + (t - clip.start) * speedOf(clip)
+
+/** Seconds of the source the clip plays. */
+export const sourceSpan = (clip: Clip) => clip.duration * speedOf(clip)
 
 /** End of the last clip: how long the mix is. */
 export const projectDuration = (project: Project) =>
@@ -260,12 +278,13 @@ export function trimClip(
       0,
       ...neighbours.filter((c) => clipEnd(c) <= clip.start + EPS).map(clipEnd),
     )
-    const low = Math.max(prevEnd, clip.start - clip.offset)
+    const speed = speedOf(clip)
+    const low = Math.max(prevEnd, clip.start - clip.offset / speed)
     const t = round(clamp(time, low, end - MIN_CLIP))
     next = {
       ...clip,
       start: t,
-      offset: round(clip.offset + (t - clip.start)),
+      offset: round(clip.offset + (t - clip.start) * speed),
       duration: round(end - t),
     }
   } else {
@@ -273,7 +292,7 @@ export function trimClip(
       Number.POSITIVE_INFINITY,
       ...neighbours.filter((c) => c.start >= end - EPS).map((c) => c.start),
     )
-    const high = Math.min(nextStart, clip.start + (sourceDuration - clip.offset))
+    const high = Math.min(nextStart, clip.start + (sourceDuration - clip.offset) / speedOf(clip))
     const t = round(clamp(time, clip.start + MIN_CLIP, high))
     next = { ...clip, duration: round(t - clip.start) }
   }
@@ -340,7 +359,7 @@ export function splitClips(
       ...c,
       id: uid('c'),
       start: t,
-      offset: round(c.offset + leftDuration),
+      offset: round(c.offset + leftDuration * speedOf(c)),
       duration: round(clipEnd(c) - t),
       fadeIn: 0,
       fadeOut: Math.min(c.fadeOut, round(clipEnd(c) - t)),

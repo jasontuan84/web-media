@@ -153,15 +153,20 @@ export function easeAt(ease: Easing, u: number): number {
 /* Time. */
 
 /** Content time of timeline time `t` for a clip. */
-export const contentTime = (clip: VClip, t: number) => clip.offset + (t - clip.start)
+export const contentTime = (clip: VClip, t: number) =>
+  clip.offset + (t - clip.start) * (clip.speed ?? 1)
 
 /** Timeline time of a keyframe's content time. */
-export const timelineTime = (clip: VClip, ct: number) => clip.start + (ct - clip.offset)
+export const timelineTime = (clip: VClip, ct: number) =>
+  clip.start + (ct - clip.offset) / (clip.speed ?? 1)
+
+/** Content time at the clip's end. */
+export const contentEnd = (clip: VClip) => clip.offset + clip.duration * (clip.speed ?? 1)
 
 /** Content time of `t`, kept inside the clip. */
 export function contentTimeIn(clip: VClip, t: number): number {
   const ct = contentTime(clip, t)
-  return Math.min(clip.offset + clip.duration, Math.max(clip.offset, ct))
+  return Math.min(contentEnd(clip), Math.max(clip.offset, ct))
 }
 
 /* Reading. */
@@ -299,7 +304,7 @@ export function applyEdit(clip: VClip, edited: VClip, ct: number): VClip {
 
 /** Moves every keyframe at `from` to `to` (content times, kept inside the clip). */
 export function moveKeys(clip: VClip, from: number, to: number): VClip {
-  const t = Math.min(clip.offset + clip.duration, Math.max(clip.offset, to))
+  const t = Math.min(contentEnd(clip), Math.max(clip.offset, to))
   let out = clip
   for (const [id, keys] of Object.entries(clip.keys ?? {}) as [KeyTrack, Keyframe[]][]) {
     const i = keyIndex(keys, from)

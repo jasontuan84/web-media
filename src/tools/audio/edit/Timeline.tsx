@@ -318,7 +318,8 @@ export function Timeline({
     const x0 = event.clientX
     const y0 = event.clientY
     const points = snapPoints(base, now(), [clip.id])
-    const sourceDuration = sources.get(clip.sourceId)?.duration ?? clip.offset + clip.duration
+    const sourceDuration =
+      sources.get(clip.sourceId)?.duration ?? clip.offset + clip.duration * (clip.speed ?? 1)
     let dragging = false
     let last = base
 

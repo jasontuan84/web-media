@@ -1,6 +1,14 @@
 import { useState } from 'react'
 import { cn } from '@/lib/cn'
-import { KEY_EPS, keyTimes, moveKeys, removeKeysAt, timelineTime } from './keyframes'
+import {
+  contentEnd,
+  contentTime,
+  KEY_EPS,
+  keyTimes,
+  moveKeys,
+  removeKeysAt,
+  timelineTime,
+} from './keyframes'
 import type { VClip } from './project'
 
 const SNAP_PX = 6
@@ -29,7 +37,7 @@ export function TimelineKeys({
 }) {
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null)
   const times = keyTimes(clip).filter(
-    (ct) => ct >= clip.offset - KEY_EPS && ct <= clip.offset + clip.duration + KEY_EPS,
+    (ct) => ct >= clip.offset - KEY_EPS && ct <= contentEnd(clip) + KEY_EPS,
   )
   return (
     <>
@@ -56,16 +64,17 @@ export function TimelineKeys({
               const target = e.currentTarget
               target.setPointerCapture(e.pointerId)
               const x0 = e.clientX
-              const playhead = clip.offset + (time - clip.start)
+              const playhead = contentTime(clip, time)
               let to = ct
               let moved = false
               const move = (ev: PointerEvent) => {
                 const dx = ev.clientX - x0
                 if (!moved && Math.abs(dx) < 3) return
                 moved = true
-                to = ct + dx / pps
-                if (!ev.altKey && Math.abs(to - playhead) * pps < SNAP_PX) to = playhead
-                to = Math.min(clip.offset + clip.duration, Math.max(clip.offset, to))
+                to = ct + (dx / pps) * (clip.speed ?? 1)
+                if (!ev.altKey && (Math.abs(to - playhead) * pps) / (clip.speed ?? 1) < SNAP_PX)
+                  to = playhead
+                to = Math.min(contentEnd(clip), Math.max(clip.offset, to))
                 setDrag({ from: ct, to })
               }
               const up = () => {

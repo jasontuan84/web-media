@@ -120,7 +120,7 @@ export async function exportVideo({
 
   /* 1. Sound. */
   onProgress({ stage: 'audio', frame: 0, frames, fps: 0 })
-  const sound = audioView(project)
+  const sound = audioView(project, (id) => sources.has(id))
   let audio: Uint8Array | null = null
   if (sound.clips.some((c) => sources.has(c.sourceId))) {
     const mix = await renderMix(sound, sources, settings.audio.sampleRate, 1)

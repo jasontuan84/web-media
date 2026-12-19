@@ -309,11 +309,14 @@ export function Preview({
         active.add(clip.id)
         elements.set(clip.id, el)
         const end = item.duration - 0.05
+        // The picture runs at the clip's speed; the sound comes from the audio engine.
+        const rate = clip.speed ?? 1
+        if (el.playbackRate !== rate) el.playbackRate = rate
         if (s.playing && sourceTime < end) {
           if (el.paused) {
             el.currentTime = sourceTime
             void el.play().catch(() => {})
-          } else if (Math.abs(el.currentTime - sourceTime) > DRIFT) {
+          } else if (Math.abs(el.currentTime - sourceTime) > DRIFT * Math.max(1, rate)) {
             el.currentTime = sourceTime
           }
         } else {

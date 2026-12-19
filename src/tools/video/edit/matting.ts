@@ -77,7 +77,7 @@ export class MaskAnalyzer {
   private needed(clip: VClip, media: MediaItem): number[] {
     if (media.kind === 'image') return [0]
     const entry = this.entry(media)
-    const to = clip.offset + (clipEnd(clip) - clip.start)
+    const to = clip.offset + clip.duration * (clip.speed ?? 1)
     return maskFramesFor(clip.offset, to, media.duration, entry.fps).filter(
       (i) => i < entry.frames.length,
     )
@@ -116,7 +116,9 @@ export class MaskAnalyzer {
       const entry = this.entry(item)
       const needed = this.needed(clip, item)
       const isUnder = under.includes(clip) && item.kind === 'video'
-      const target = isUnder ? Math.floor((clip.offset + playhead - clip.start) * entry.fps) : -1
+      const target = isUnder
+        ? Math.floor((clip.offset + (playhead - clip.start) * (clip.speed ?? 1)) * entry.fps)
+        : -1
       const ahead = needed.find((i) => i >= target && !entry.frames[i])
       const any = ahead ?? needed.find((i) => !entry.frames[i])
       if (any !== undefined) return { media: item, index: any }

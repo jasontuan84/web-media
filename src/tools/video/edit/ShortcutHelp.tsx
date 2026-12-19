@@ -16,6 +16,7 @@ const keys: [ReactNode, string][] = [
   ],
   [<Kbd key="k">M</Kbd>, 'Mute the channel'],
   [<Kbd key="k">H</Kbd>, 'Hide the channel'],
+  [<Kbd key="k">⌘/Ctrl Shift D</Kbd>, 'Duplicate the channel'],
   [<Kbd key="k">G</Kbd>, 'Guides and safe area'],
   [<Kbd key="k">N</Kbd>, 'Snapping on or off'],
   [<Kbd key="k">Alt</Kbd>, 'Drag without snapping'],

@@ -9,7 +9,7 @@ import { PEAK_RATE } from './sources'
 export function drawWave(
   canvas: HTMLCanvasElement,
   peaks: Float32Array,
-  clip: Pick<Clip, 'offset' | 'duration' | 'gain' | 'fadeIn' | 'fadeOut'>,
+  clip: Pick<Clip, 'offset' | 'duration' | 'gain' | 'fadeIn' | 'fadeOut' | 'speed'>,
   pps: number,
   from: number,
   width: number,
@@ -37,8 +37,12 @@ export function drawWave(
     const t0 = (from + x / dpr) / pps
     const t1 = (from + (x + step) / dpr) / pps
     if (t0 >= clip.duration) break
-    const b0 = Math.floor((clip.offset + t0) * PEAK_RATE)
-    const b1 = Math.max(b0 + 1, Math.ceil((clip.offset + Math.min(t1, clip.duration)) * PEAK_RATE))
+    const speed = clip.speed ?? 1
+    const b0 = Math.floor((clip.offset + t0 * speed) * PEAK_RATE)
+    const b1 = Math.max(
+      b0 + 1,
+      Math.ceil((clip.offset + Math.min(t1, clip.duration) * speed) * PEAK_RATE),
+    )
     let peak = 0
     for (let b = b0; b < b1 && b < peaks.length; b++) if (peaks[b] > peak) peak = peaks[b]
     const level = Math.min(1, peak * clip.gain * envelopeAt((t0 + t1) / 2))

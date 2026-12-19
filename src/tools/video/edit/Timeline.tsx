@@ -107,6 +107,8 @@ interface Props {
   onChannelMove: (id: string, direction: -1 | 1) => void
   onChannelReorder: (id: string, index: number) => void
   onChannelRemove: (id: string) => void
+  /** Copies a channel with its clips. */
+  onChannelDuplicate: (id: string) => void
   onAddChannel: (kind: ChannelKind) => void
   /** Something dropped on a lane (at a time) or on the footer (new channel). */
   /**
@@ -209,6 +211,7 @@ export function Timeline({
   onChannelMove,
   onChannelReorder,
   onChannelRemove,
+  onChannelDuplicate,
   onAddChannel,
   onDrop,
   onCut,
@@ -499,7 +502,8 @@ export function Timeline({
     const scroll0 = scrollRef.current?.scrollLeft ?? 0
     const y0 = event.clientY
     const points = snapPoints(base, now(), [clip.id])
-    const mediaDuration = media.get(clip.sourceId)?.duration ?? clip.offset + clip.duration
+    const mediaDuration =
+      media.get(clip.sourceId)?.duration ?? clip.offset + clip.duration * (clip.speed ?? 1)
     let dragging = false
     let last = base
     const sourceRow = tracks.findIndex((t) => t.id === clip.trackId)
@@ -1009,6 +1013,7 @@ export function Timeline({
                       onChange={(patch) => onChannelChange(channel.id, patch)}
                       onMove={(d) => onChannelMove(channel.id, d)}
                       onRemove={() => onChannelRemove(channel.id)}
+                      onDuplicate={() => onChannelDuplicate(channel.id)}
                       onGrip={(e) => onReorderGrip(e, channel, index)}
                     />
                   </div>

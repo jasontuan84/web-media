@@ -111,6 +111,7 @@ import {
   DEFAULT_IMAGE_DURATION,
   deleteClips,
   detachAudio,
+  duplicateChannel,
   duplicateClips,
   emptyProject,
   historyReducer,
@@ -123,6 +124,7 @@ import {
   reorderChannel,
   setChannelTransitions,
   setClipEffects,
+  setClipSpeed,
   setTextData,
   setTransition,
   splitClips,
@@ -146,6 +148,7 @@ import {
   type VideoQuality,
   videoBitrate,
 } from './settings'
+import { ensureStretched } from './stretchSources'
 import { type CaptionTrack, type SavedStyle, TextLibrary } from './TextLibrary'
 import {
   type DropItem,
@@ -197,8 +200,8 @@ type Notice = { text: string; tone: 'info' | 'warn' }
  * that spans the whole video, so playback runs to the last picture even
  * where nothing makes sound.
  */
-function playbackView(p: VProject): AudioProject {
-  const view = audioView(p)
+function playbackView(p: VProject, sources: Map<string, Source>): AudioProject {
+  const view = audioView(p, (id) => sources.has(id))
   const end = projectDuration(p)
   const track = p.tracks[0]
   if (!track || end <= 0) return view
@@ -350,7 +353,7 @@ export default function VideoEditorTool() {
         setPosition(e.time())
       }
       e.play(
-        playbackView(historyRef.current.present),
+        playbackView(historyRef.current.present, sourcesRef.current),
         sourcesRef.current,
         from ?? position,
         masterRef.current,
@@ -385,7 +388,7 @@ export default function VideoEditorTool() {
       const e = engineRef.current
       if (e && playingRef.current) {
         e.play(
-          playbackView(historyRef.current.present),
+          playbackView(historyRef.current.present, sourcesRef.current),
           sourcesRef.current,
           e.time(),
           masterRef.current,
@@ -393,6 +396,12 @@ export default function VideoEditorTool() {
       }
     }, 120)
     return () => clearTimeout(timer)
+  }, [project.clips, sourcesVersion])
+
+  // Clips at another speed that keep their pitch: make their stretched sound in the background.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new sources can need stretching too
+  useEffect(() => {
+    void ensureStretched(project, sourcesRef.current, () => setSourcesVersion((v) => v + 1))
   }, [project.clips, sourcesVersion])
 
   useEffect(() => {
@@ -994,7 +1003,8 @@ export default function VideoEditorTool() {
     const done = (async () => {
       on.onStage('audio')
       const p = historyRef.current.present
-      let view = audioView(p)
+      await ensureStretched(p, sourcesRef.current, () => {})
+      let view = audioView(p, (id) => sourcesRef.current.has(id))
       if (options.source === 'clip' && clip) {
         view = { ...view, clips: view.clips.filter((c) => c.id === clip.id) }
       }
@@ -1190,6 +1200,21 @@ export default function VideoEditorTool() {
     [commit],
   )
 
+  const duplicateChannelById = useCallback(
+    (id: string) => {
+      const p = historyRef.current.present
+      const next = duplicateChannel(p, id)
+      if (next === p) return
+      commit(next)
+      if (next.tracks.length - p.tracks.length > 1)
+        setNotice({
+          text: 'Copied with the channel above it, the stencil of its track matte.',
+          tone: 'info',
+        })
+    },
+    [commit],
+  )
+
   /* Transitions: the cut being edited is the marker clicked, or the one next to the selected clip. */
 
   const cut = useMemo(() => {
@@ -1244,6 +1269,8 @@ export default function VideoEditorTool() {
         )
         controller.signal.throwIfAborted()
       }
+      // Sound that keeps its pitch at another speed must be ready before the mix.
+      await ensureStretched(historyRef.current.present, sourcesRef.current, () => {})
       const target = { ...settings, size }
       const blob = await exportVideo({
         project: historyRef.current.present,
@@ -1343,7 +1370,10 @@ export default function VideoEditorTool() {
         const actions: Record<string, () => void> = {
           z: event.shiftKey ? redo : undo,
           y: redo,
-          d: duplicate,
+          d: () => {
+            if (!event.shiftKey) duplicate()
+            else if (p.activeTrack) duplicateChannelById(p.activeTrack)
+          },
           a: () => select(p.clips.map((c) => c.id)),
           e: () => setDialog({ kind: 'export' }),
         }
@@ -1401,6 +1431,7 @@ export default function VideoEditorTool() {
     undo,
     redo,
     duplicate,
+    duplicateChannelById,
     select,
     togglePlay,
     seek,
@@ -1791,6 +1822,7 @@ export default function VideoEditorTool() {
             }, live)
           }}
           keys={keyControls}
+          onSpeed={(speed, live) => clip && edit((p) => setClipSpeed(p, clip.id, speed), live)}
           adjust={{
             picking: !!picking && !!pickFor.current,
             onPick: (hint, done) => {
@@ -2089,6 +2121,7 @@ export default function VideoEditorTool() {
             commit(reorderChannel(historyRef.current.present, id, index))
           }
           onChannelRemove={removeChannelById}
+          onChannelDuplicate={duplicateChannelById}
           onAddChannel={(kind) => commit(addChannel(historyRef.current.present, kind).project)}
           onDrop={onTimelineDrop}
           onCut={(clipId) => {

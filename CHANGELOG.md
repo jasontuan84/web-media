@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Added
+
+- Video Editor Speed tab for video and audio clips: 0.25x to 4x on a slider (1x in the middle), one-click presets, an exact value and a Normal reset. The clip keeps the same part of its media, so it gets shorter or longer, and the clips after it on its channel move with its end; fades scale with it, keyframes stay on their frames, and the clip shows its speed on the timeline
+- Keep voice pitch (on by default): sound at another speed is time-stretched in a worker, so voices keep their pitch; off, it plays like a tape. Until the stretched sound is ready, and for sources longer than 30 minutes, the clip plays at tape speed. Export waits for it
+
+### Changed
+
+- Split, trim, waveforms, film strips, keyframes and background-removal masks follow the clip speed
+
 ## 1.2.0 - 2026-12-19
 
 ### Added

@@ -3,6 +3,7 @@ import {
   AudioLines,
   FlipHorizontal2,
   FlipVertical2,
+  Gauge,
   Move,
   Palette,
   ScanFace,
@@ -30,6 +31,7 @@ import type { BlendMode } from './mask'
 import type { MediaItem } from './media'
 import type { Channel, ClipPatch, VClip } from './project'
 import { type RemoveBgControls, RemoveBgPanel } from './RemoveBgPanel'
+import { SpeedPanel } from './SpeedPanel'
 import { TextPanel } from './TextPanel'
 import type { TextData } from './text'
 import {
@@ -62,6 +64,7 @@ export type InspectorTab =
   | 'mask'
   | 'effect'
   | 'audio'
+  | 'speed'
   | 'transition'
 
 /** What the Text and Animate tabs need from the editor. */
@@ -104,6 +107,7 @@ interface Props {
   /** Keyframes at the playhead, or null with no single picture clip. */
   keys: KeyControls | null
   adjust: AdjustControls
+  onSpeed: (speed: number, live: boolean) => void
 }
 
 /** What the blend and mask controls need from the editor. */
@@ -163,6 +167,7 @@ export function Inspector({
   layer,
   keys,
   adjust,
+  onSpeed,
 }: Props) {
   const isText = clip?.kind === 'text' && !!clip.text
   const picture = clip && clip.kind !== 'audio' && clip.kind !== 'effect'
@@ -197,6 +202,12 @@ export function Inspector({
       label: 'Audio',
       icon: AudioLines,
       enabled: clip ? clip.kind !== 'effect' : !!channel && channel.kind !== 'effect',
+    },
+    {
+      id: 'speed',
+      label: 'Speed',
+      icon: Gauge,
+      enabled: clip?.kind === 'video' || clip?.kind === 'audio',
     },
     { id: 'transition', label: 'Transition', icon: Sparkles, enabled: !!cut || !!picture },
   ]
@@ -350,6 +361,14 @@ export function Inspector({
             onClip={onClip}
             onChannel={onChannel}
             onDetach={onDetach}
+          />
+        )}
+        {current === 'speed' && clip && (clip.kind === 'video' || clip.kind === 'audio') && (
+          <SpeedPanel
+            clip={clip}
+            sounding={clip.kind === 'audio' || (!!item?.hasAudio && !clip.detachAudio)}
+            onSpeed={onSpeed}
+            onKeepPitch={(keepPitch) => onClip({ keepPitch })}
           />
         )}
         {current === 'transition' && (

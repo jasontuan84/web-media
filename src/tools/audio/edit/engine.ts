@@ -4,6 +4,7 @@ import {
   fadeEnvelope,
   type Project,
   projectDuration,
+  speedOf,
   type Track,
 } from './project'
 import type { Source } from './sources'
@@ -54,8 +55,11 @@ function scheduleClips(
 
     const node = ctx.createBufferSource()
     node.buffer = source.buffer
+    // A faster or slower clip plays more or less of its source in the same time (its pitch follows).
+    const speed = speedOf(clip)
+    node.playbackRate.value = speed
     node.connect(gain).connect(out)
-    node.start(at, clip.offset + into, clip.duration - into)
+    node.start(at, clip.offset + into * speed, (clip.duration - into) * speed)
     nodes.push(node)
   }
   return nodes

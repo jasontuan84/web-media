@@ -60,7 +60,7 @@ const FRAME_EPS = 1e-3
 
 function sourceTime(clip: VClip, t: number, kind: ClipKind, durationOf: MediaDurations): number {
   if (kind === 'image' || kind === 'text') return 0
-  const raw = clip.offset + (t - clip.start)
+  const raw = clip.offset + (t - clip.start) * (clip.speed ?? 1)
   const length = durationOf(clip.sourceId)
   const max = length === undefined ? raw : Math.max(0, length - FRAME_EPS)
   return Math.min(Math.max(0, raw), max)
