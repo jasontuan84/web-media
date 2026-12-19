@@ -9,7 +9,7 @@ import {
   Square,
   Trash2,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { type LightboxItem, openLightbox } from '@/components/ui/Lightbox'
@@ -66,11 +66,13 @@ function SlotTile({
   generation,
   onUseAsReference,
   useAsReferenceLabel,
+  action,
 }: {
   slot: ImageSlot
   generation: Generation
   onUseAsReference?: (blob: Blob, name: string) => void
   useAsReferenceLabel?: string
+  action?: SlotAction
 }) {
   const navigate = useNavigate()
   const { size } = generation
@@ -131,6 +133,17 @@ function SlotTile({
               <Expand className="size-4" aria-hidden="true" />
               <span className="sr-only">View full size</span>
             </button>
+            {action && (
+              <button
+                type="button"
+                title={action.title}
+                onClick={() => action.onClick(blob, name, generation)}
+                className="grid size-8 place-items-center rounded-lg bg-white/15 backdrop-blur transition hover:bg-white/30"
+              >
+                {action.icon}
+                <span className="sr-only">{action.label}</span>
+              </button>
+            )}
             {onUseAsReference && (
               <button
                 type="button"
@@ -215,6 +228,15 @@ function SlotTile({
   )
 }
 
+/** A tool's own button on each finished image. */
+export interface SlotAction {
+  label: string
+  /** The tooltip: what it does and what it costs. */
+  title: string
+  icon: ReactNode
+  onClick: (blob: Blob, name: string, generation: Generation) => void
+}
+
 interface Props {
   generation: Generation
   /** Put this run's prompt, settings and references back in the form. */
@@ -225,6 +247,8 @@ interface Props {
   useAsReferenceLabel?: string
   /** The form is locked by a run: nothing may change it. */
   locked?: boolean
+  /** One more button on each finished image, hidden while the form is locked. */
+  action?: SlotAction
 }
 
 export function GenerationCard({
@@ -233,6 +257,7 @@ export function GenerationCard({
   onUseAsReference,
   useAsReferenceLabel,
   locked,
+  action,
 }: Props) {
   const running = isRunning(generation)
   const elapsed = useElapsed(generation.startedAt, generation.finishedAt)
@@ -329,6 +354,7 @@ export function GenerationCard({
             generation={generation}
             onUseAsReference={locked ? undefined : onUseAsReference}
             useAsReferenceLabel={useAsReferenceLabel}
+            action={locked ? undefined : action}
           />
         ))}
       </div>

@@ -3,6 +3,8 @@ import { bodyProportions, typicalHeight } from '../remix/body'
 import { figureBands, fitFigure, MANNEQUINS, mannequinFor } from './figure'
 import {
   buildCharacterPrompt,
+  buildOf,
+  buildRefinePrompt,
   type CharacterSpec,
   characterSize,
   characterTitle,
@@ -107,13 +109,51 @@ describe('prompt', () => {
     expect(prompt).toContain('a 25-year-old woman')
     expect(prompt).toContain('170 cm tall')
     expect(prompt).toContain('1:7.75')
+    expect(prompt).toContain('1/7.75 of the height and no more')
+    expect(prompt).toContain('hair volume does not count')
     expect(prompt).toContain('"QT"')
     expect(prompt).toContain('fitted short shorts')
     expect(prompt).toContain('Front view')
     expect(prompt).toContain('Full-body shot')
     expect(prompt).toContain('closed-mouth smile')
     expect(prompt).toContain('medium-grey studio backdrop')
+    expect(prompt).toContain('135 mm')
+    expect(prompt).toContain('camera at waist height')
     expect(prompt).not.toContain('IDENTITY')
+  })
+
+  it('names the build from the height for the age and gender', () => {
+    expect(buildOf(175, 24, 'female')).toBe('tall')
+    expect(buildOf(162, 24, 'female')).toBe('average')
+    expect(buildOf(150, 24, 'female')).toBe('petite')
+    expect(buildOf(175, 24, 'male')).toBe('average')
+    const tall = buildCharacterPrompt({ ...adult, cm: 175, age: 24 })
+    expect(tall).toContain('fashion-model physique')
+    expect(tall).toContain('Head-to-body ratio 1:8')
+    expect(tall).toContain('realistic female pelvis')
+    expect(tall).toContain('in every image, view, pose and outfit')
+    expect(tall).not.toContain('Landmarks')
+    const child = buildCharacterPrompt({ ...adult, cm: 160, age: 10 })
+    expect(child).not.toContain('model physique')
+    expect(child).toContain('age-appropriate 10-year-old anatomy')
+  })
+
+  it('refines a result: keeps the picture, fixes the body, no lines', () => {
+    const plan = { spec: adult, result: {}, character: {} }
+    const { order, numbers } = planImages(plan)
+    expect(order).toEqual(['result', 'character', 'guide'])
+    const prompt = buildRefinePrompt(adult, numbers)
+    expect(prompt).toContain('Refine the person in image 1')
+    expect(prompt).toContain('Change only the anatomy')
+    expect(prompt).toContain('bring them back to the person in image 2')
+    expect(prompt).toContain('image 3 is a grey mannequin')
+    expect(prompt).toContain('keep the pose and view of image 1')
+    expect(prompt).not.toContain('view below')
+    expect(prompt).toContain('a real 170 cm tall 25-year-old woman')
+    expect(prompt).toContain('no text or lines')
+    expect(prompt).toContain('no measuring lines, rulers, numbers or labels')
+    expect(prompt).toContain('not a mannequin or a doll')
+    expect(prompt).toContain('soft-tissue')
   })
 
   it('dresses children in the relaxed set and keeps it modest', () => {
@@ -133,6 +173,8 @@ describe('prompt', () => {
     expect(order).toEqual(['character', 'outfit', 'guide'])
     const prompt = buildCharacterPrompt(adult, numbers)
     expect(prompt).toContain('the one in image 1')
+    expect(prompt).toContain('the parting and its side')
+    expect(prompt).toContain('every mole')
     expect(prompt).toContain('outfit from image 2')
     expect(prompt).toContain('image 3 is a grey mannequin')
   })

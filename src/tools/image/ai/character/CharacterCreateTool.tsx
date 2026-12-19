@@ -6,6 +6,7 @@ import {
   Dices,
   LoaderCircle,
   Lock,
+  PersonStanding,
   Shirt,
   Sparkles,
   Trash2,
@@ -20,7 +21,7 @@ import { Button } from '@/components/ui/Button'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
-import { GenerationCard } from '../prompt/GenerationCard'
+import { GenerationCard, type SlotAction } from '../prompt/GenerationCard'
 import {
   clearAll,
   type Generation,
@@ -42,6 +43,7 @@ import {
   savedModel,
 } from '../prompt/options'
 import { formatPrice } from '../prompt/prices'
+import { prepareReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
 import { type BodyGender, heightScore, MIN_AGE, typicalHeight } from '../remix/body'
 import { ImageSlot, useSlot } from '../remix/ImageSlot'
@@ -71,7 +73,8 @@ import {
 import { ViewDial } from './ViewDial'
 
 export const TOOL = 'character-create'
-const OPTIONS_KEY = 'character-create:options'
+// v2: 2K became the default (same price on Nano Banana Pro, more detail in the face).
+const OPTIONS_KEY = 'character-create:options:v2'
 
 interface CharacterOptions {
   model: ModelId
@@ -87,7 +90,7 @@ const defaults: CharacterOptions = {
   count: 1,
   format: 'png',
   seed: '',
-  resolution: 'hd',
+  resolution: '2k',
   catalog: MODEL_CATALOG,
 }
 
@@ -111,7 +114,8 @@ function loadOptions(): CharacterOptions {
 interface CharacterMeta {
   spec: CharacterSpec
   resolution: Resolution
-  roles: ('character' | 'outfit')[]
+  /** What each reference was, in order; a refine run starts with the result. */
+  roles: ('result' | 'character' | 'outfit')[]
 }
 
 const countOptions: SegmentOption<PromptOptions['count']>[] = [1, 2, 3, 4].map((n) => ({
@@ -164,8 +168,8 @@ export default function CharacterCreateTool() {
   const [options, setOptionsState] = useState(loadOptions)
   const [advanced, setAdvanced] = useState(() => loadOptions().seed !== '')
 
-  const [heightText, setHeightText] = useState('')
-  const [ageText, setAgeText] = useState('')
+  const [heightText, setHeightText] = useState('175')
+  const [ageText, setAgeText] = useState('24')
   const [gender, setGender] = useState<BodyGender>('female')
   const [framing, setFraming] = useState<Framing>('face')
   const [angle, setAngle] = useState(0)
@@ -317,6 +321,54 @@ export default function CharacterCreateTool() {
       filled.map((f) => f.item),
       filled.findIndex((f) => f.role === role),
     )
+  }
+
+  /**
+   * A second pass over a result: the same picture, the body corrected toward
+   * the run's proportions and the face pulled back to its character photo.
+   */
+  async function refine(blob: Blob, name: string, generation: Generation) {
+    const meta = generation.meta as CharacterMeta | undefined
+    if (!connection || locked || !meta) return
+    const result = await prepareReference(new File([blob], name, { type: blob.type }))
+    const at = meta.roles.indexOf('character')
+    const character = at >= 0 ? generation.references[at] : undefined
+    const spec = meta.spec
+    const { size } = generation
+    const title = `Refined · ${generation.title ?? characterTitle(spec)}`
+    const roles: CharacterMeta['roles'] = ['result', ...(character ? (['character'] as const) : [])]
+    const references = [
+      { ...result, role: 'Result' },
+      ...(character ? [{ ...character, role: 'Character' }] : []),
+    ]
+    const runOptions = { ...generation.options, count: 1 as const, seed: '' }
+    setActiveId(
+      generate(title, runOptions, connection.key, references, {
+        tool: TOOL,
+        title,
+        size,
+        meta: { spec, resolution: meta.resolution, roles } satisfies CharacterMeta,
+        runner: characterRunner({
+          spec,
+          result,
+          character,
+          model: runOptions.model,
+          format: runOptions.format,
+          seed: '',
+          width: size.width,
+          height: size.height,
+        }),
+      }),
+    )
+  }
+
+  const refineAction: SlotAction = {
+    label: 'Refine the body',
+    title: `Refine the body: the same picture, the proportions corrected and the face brought back to the character photo (one more run, ≈ ${formatPrice(models[options.model].price(size))})`,
+    icon: <PersonStanding className="size-4" aria-hidden="true" />,
+    onClick: (blob, name, generation) => {
+      refine(blob, name, generation)
+    },
   }
 
   /** A result becomes the character photo: other views and expressions keep the same face. */
@@ -957,6 +1009,7 @@ export default function CharacterCreateTool() {
                 onReuse={reuse}
                 onUseAsReference={toCharacter}
                 useAsReferenceLabel="Use as the character"
+                action={generation.meta ? refineAction : undefined}
                 locked={locked}
               />
             ))}

@@ -3,10 +3,18 @@ import type { SlotRunner } from '../prompt/generations'
 import { type ModelId, modelInput, models, type OutputFormat } from '../prompt/options'
 import { type PreparedReference, toDataUrl } from '../prompt/references'
 import { renderGuide } from './figure'
-import { buildCharacterPrompt, type CharacterSpec, planImages, proportionsOf } from './spec'
+import {
+  buildCharacterPrompt,
+  buildRefinePrompt,
+  type CharacterSpec,
+  planImages,
+  proportionsOf,
+} from './spec'
 
 export interface CharacterPlan {
   spec: CharacterSpec
+  /** Set to refine a result instead of making a new picture. */
+  result?: PreparedReference
   character?: PreparedReference
   outfit?: PreparedReference
   model: ModelId
@@ -25,7 +33,9 @@ interface EditResult {
 /** One character image: the guide is drawn here, then one request to the model. */
 export function characterRunner(plan: CharacterPlan): SlotRunner {
   const { order, numbers } = planImages(plan)
-  const prompt = buildCharacterPrompt(plan.spec, numbers)
+  const prompt = plan.result
+    ? buildRefinePrompt(plan.spec, numbers)
+    : buildCharacterPrompt(plan.spec, numbers)
   // Drawn once for all the images of the run.
   let guide: Promise<string> | undefined
   const guideUrl = () => {

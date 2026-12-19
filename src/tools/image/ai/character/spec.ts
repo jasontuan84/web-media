@@ -1,5 +1,11 @@
 import type { SizePreset } from '../prompt/options'
-import { type BodyGender, bodyProportions, MIN_AGE, type Proportions } from '../remix/body'
+import {
+  type BodyGender,
+  bodyProportions,
+  heightScore,
+  MIN_AGE,
+  type Proportions,
+} from '../remix/body'
 import { type Resolution, ratioLabel, remixSize, resolutions } from '../remix/recipe'
 
 /*
@@ -226,34 +232,82 @@ export function personWords(age: number, gender: BodyGender): string {
 
 const percent = (share: number) => `${Math.round(share * 1000) / 10}%`
 
+/** Tall, average or petite for the age and gender: z-scores of ±1 and beyond. */
+export function buildOf(
+  cm: number,
+  age: number,
+  gender: BodyGender,
+): 'tall' | 'average' | 'petite' {
+  const z = heightScore(cm, age, gender)
+  return z >= 1 ? 'tall' : z <= -1 ? 'petite' : 'average'
+}
+
+/**
+ * The body in words first, a build image models know from photos ("fashion
+ * model physique"), then the few numbers that matter. Results drift toward an
+ * average person whatever the numbers say; a named build moves them more.
+ */
+function buildLine(spec: Pick<CharacterSpec, 'cm' | 'age' | 'gender'>): string {
+  if (spec.age < 18)
+    return `- Body type: a natural ${spec.age}-year-old build for this height: a child's or teenager's proportions, not a small adult.`
+  const build = buildOf(spec.cm, spec.age, spec.gender)
+  const female = spec.gender === 'female'
+  if (build === 'tall')
+    return female
+      ? '- Body type: tall, slim and long-limbed; a naturally athletic, elegant fashion-model physique.'
+      : '- Body type: tall, lean and long-limbed; a naturally athletic male-model physique.'
+  if (build === 'petite')
+    return female
+      ? '- Body type: petite and slim, naturally proportioned for a short adult woman.'
+      : '- Body type: compact and naturally proportioned for a short adult man.'
+  return female
+    ? '- Body type: an average, natural adult female build for this height.'
+    : '- Body type: an average, natural adult male build for this height.'
+}
+
+function anatomyLine(spec: Pick<CharacterSpec, 'age' | 'gender'>): string {
+  if (spec.age < 18)
+    return `- Anatomy: realistic, age-appropriate ${spec.age}-year-old anatomy; natural shoulders, knees at the right height, hands and feet of real size, arms reaching mid-thigh; natural soft-tissue distribution.`
+  return spec.gender === 'female'
+    ? '- Anatomy: natural collarbones and shoulder structure; a defined but not cinched waist; a realistic female pelvis and hips; knees at the right height; slim, natural ankles; hands and feet of real size; arms reaching mid-thigh; natural muscle and soft-tissue distribution.'
+    : '- Anatomy: natural collarbones and broad shoulder structure; a realistic male pelvis with narrow hips; knees at the right height; natural ankles; hands and feet of real size; arms reaching mid-thigh; natural muscle and soft-tissue distribution.'
+}
+
 /** The proportions block: what the model can draw, for this age. */
 export function bodyBlock(spec: Pick<CharacterSpec, 'cm' | 'age' | 'gender'>): string {
   const p = proportionsOf(spec)
-  const young = spec.age < 18
-  const landmarks = p.landmarks
-    .filter((l) => (young ? l.name !== 'bust' : true))
-    .map((l) => `${l.name} ${l.heads}`)
-    .join(', ')
   return [
     'BODY PROPORTIONS',
     `- ${spec.cm} cm tall, shown only through proportions.`,
-    young
-      ? `- A natural ${spec.age}-year-old build for this height: a child's or teenager's proportions, not a small adult.`
-      : '- A natural, healthy adult build for this height.',
-    `- Head-to-body ratio about 1:${p.heads}: the whole body is ${p.heads} head lengths tall; each head length is about ${p.headCm} cm.`,
-    `- Legs: floor to crotch about ${percent(p.legShare)} of the height (about ${p.legCm} cm).`,
-    `- Landmarks in head lengths from the top of the head: ${landmarks}, soles ${p.heads}.`,
+    buildLine(spec),
+    `- Head-to-body ratio 1:${p.heads}: the whole body is ${p.heads} head lengths tall.`,
+    `- Head size: from the top of the skull to the chin the head is ${p.headCm} cm, 1/${p.heads} of the height and no more; hair volume does not count. Do not enlarge the head or face, as images often do: a head drawn too big makes the person look shorter.`,
+    `- Legs: floor to crotch ${percent(p.legShare)} of the height (about ${p.legCm} cm).`,
     `- Shoulders about ${p.shoulderCm} cm across (${percent(p.shoulderShare)} of the height).`,
-    '- Realistic skeleton: no elongated legs, no oversized or undersized head, no exaggerated waist, natural joints; hands and feet of realistic size; arms reach mid-thigh.',
+    anatomyLine(spec),
+    '- Avoid: drawn or illustrated proportions, elongated limbs, an oversized or undersized head, a cinched waist, distorted joints.',
+    '- Keep exactly these proportions in every image, view, pose and outfit of this person.',
+    '- A real, living person with natural skin, not a mannequin or a doll.',
   ].join('\n')
 }
 
 /** Image numbers as fal receives them, for the images the run sends. */
 export interface PromptImages {
+  /** A result to refine: the picture the edit starts from. */
+  result?: number
   character?: number
   outfit?: number
   guide?: number
 }
+
+const identityLine = (n: number) =>
+  `IDENTITY: the person is the one in image ${n}, recognisable at a glance as the same person. Copy exactly: the face shape and jawline, the chin, the eyes (size, shape, eyelids, colour), the eyebrows (shape and thickness), the nose, the lips, the skin tone and texture, and every mole, freckle or mark in the same place. Copy the hair exactly: length, colour, texture and waves or curls, the parting and its side, the volume at the crown, the fringe, and how it falls over the shoulders. Do not beautify, slim or restyle the face or hair. The face is small in a body shot: keep it sharp and detailed so the likeness holds. Take nothing else from that photo (not its clothes, pose, light or background).`
+
+const guideLine = (n: number) =>
+  `PROPORTION GUIDE: image ${n} is a grey mannequin drawn at exactly these proportions. Match its head size (not bigger), leg length, shoulder width and overall build. It is only a guide: show a real person, not a mannequin, and turn them as the view below says.`
+
+const styleLine = (young: boolean) =>
+  `STYLE: photorealistic, sharp focus, natural skin texture, true-to-life colours${young ? '; age-appropriate and modest' : ''}.`
 
 export function buildCharacterPrompt(spec: CharacterSpec, images: PromptImages = {}): string {
   const framing = framings[spec.framing]
@@ -268,17 +322,11 @@ export function buildCharacterPrompt(spec: CharacterSpec, images: PromptImages =
       ? `Create a photorealistic character turnaround sheet of ${personWords(spec.age, spec.gender)}.`
       : `Create a photorealistic studio photo of ${personWords(spec.age, spec.gender)}.`,
   )
-  if (images.character)
-    lines.push(
-      `IDENTITY: the person is the one in image ${images.character}. Keep their face, facial features, hair, skin tone and identity exactly; take nothing else from that photo (not its clothes, pose, light or background).`,
-    )
+  if (images.character) lines.push(identityLine(images.character))
   if (description) lines.push(`APPEARANCE: ${description}`)
 
   lines.push(bodyBlock(spec))
-  if (images.guide)
-    lines.push(
-      `PROPORTION GUIDE: image ${images.guide} is a grey mannequin drawn at exactly these proportions. Match its head size, leg length, shoulder width and overall build. It is only a guide: show a real person, not a mannequin, and turn them as the view below says.`,
-    )
+  if (images.guide) lines.push(guideLine(images.guide))
 
   lines.push(
     images.outfit
@@ -295,16 +343,60 @@ export function buildCharacterPrompt(spec: CharacterSpec, images: PromptImages =
     lines.push(`FRAMING: ${framing.prompt}`)
   }
 
+  if (spec.turnaround || spec.framing !== 'face') lines.push(cameraLine(spec))
+
   lines.push(
     `POSE AND EXPRESSION: standing upright and relaxed, arms hanging naturally at the sides; ${expressions[spec.expression].prompt}.`,
   )
   lines.push(
     'BACKGROUND: a seamless medium-grey studio backdrop, soft even studio lighting, a soft shadow on the floor. Nothing else in the picture: no props, no text, no watermark.',
   )
-  lines.push(
-    `STYLE: photorealistic, sharp focus, natural skin texture, true-to-life colours${young ? '; age-appropriate and modest' : ''}.`,
-  )
+  lines.push(styleLine(young))
   return lines.join('\n\n')
+}
+
+/**
+ * A second pass over a result that is nearly right: the picture stays, the
+ * anatomy is corrected toward the proportions, and the face is pulled back to
+ * the character photo if it drifted.
+ */
+export function buildRefinePrompt(spec: CharacterSpec, images: PromptImages): string {
+  const r = images.result ?? 1
+  const lines: string[] = [
+    `Refine the person in image ${r}. Keep everything else of that picture exactly: the same person, face, hair, expression, outfit, pose, view, framing, background and light. Change only the anatomy, and only as much as needed, so the body matches the proportions below.`,
+  ]
+  if (images.character)
+    lines.push(
+      identityLine(images.character).replace(
+        'IDENTITY: the person is the one in image',
+        'IDENTITY: if the face or hair drifted, bring them back to the person in image',
+      ),
+    )
+  lines.push(bodyBlock(spec))
+  if (images.guide)
+    lines.push(
+      guideLine(images.guide).replace(
+        'turn them as the view below says',
+        `keep the pose and view of image ${r}`,
+      ),
+    )
+  if (spec.turnaround || spec.framing !== 'face') lines.push(cameraLine(spec))
+  lines.push(
+    `The result must look like a real ${spec.cm} cm tall ${personWords(spec.age, spec.gender).replace(/^an? /, '')} photographed in a studio, not a mannequin. Same size and composition as image ${r}; no text or lines.`,
+  )
+  lines.push(styleLine(spec.age < 18))
+  return lines.join('\n\n')
+}
+
+/**
+ * Where the camera stands. A camera close to the face, as in a portrait,
+ * enlarges the head and shortens the legs; a long lens from far away, level
+ * with the middle of the body, keeps the proportions true, as on a reference
+ * sheet.
+ */
+export function cameraLine(spec: Pick<CharacterSpec, 'framing' | 'turnaround'>): string {
+  const level = spec.turnaround || spec.framing === 'full' ? 'waist' : 'chest'
+  return `CAMERA: shot from far away with a long telephoto lens (about 135 mm), the camera at ${level} height, level and square to the person. No perspective distortion: the head is not enlarged, the legs are not shortened, the person is not seen from above or below. A clean photo: no measuring lines, rulers, numbers or labels.`
 }
 
 /** "Female · 170 cm · 25 y · Full body · Front · Smile". */
@@ -345,10 +437,12 @@ export function usesGuide(spec: Pick<CharacterSpec, 'framing' | 'turnaround'>): 
 /** The images a plan sends, in order, and their numbers for the prompt. */
 export function planImages(plan: {
   spec: Pick<CharacterSpec, 'framing' | 'turnaround'>
+  result?: unknown
   character?: unknown
   outfit?: unknown
 }) {
-  const order: ('character' | 'outfit' | 'guide')[] = []
+  const order: ('result' | 'character' | 'outfit' | 'guide')[] = []
+  if (plan.result) order.push('result')
   if (plan.character) order.push('character')
   if (plan.outfit) order.push('outfit')
   if (usesGuide(plan.spec)) order.push('guide')
