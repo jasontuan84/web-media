@@ -10,7 +10,8 @@ export interface SegmentOption<T extends string | number> {
 
 interface Props<T extends string | number> {
   label: string
-  value: T
+  /** Nothing is checked while undefined, for a choice the user must make. */
+  value: T | undefined
   options: SegmentOption<T>[]
   onChange: (value: T) => void
   disabled?: boolean

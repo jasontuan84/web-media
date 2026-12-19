@@ -65,12 +65,92 @@ const NORMS: Record<BodyGender | 'any', { mean: number; sd: number }> = {
   any: { mean: 168, sd: 9 },
 }
 
+/** Adults are measured against the norms above from this age. */
+export const ADULT_AGE = 18
+
+/**
+ * How a growing body is built at each age, before the height nudges it:
+ * [age, head lengths, floor-to-crotch share, shoulders (girls), shoulders (boys)].
+ * Rounded from growth references and figure-drawing proportions: a toddler is
+ * about 4.5 heads with short legs, a teenager nears the adult 7.5.
+ */
+const GROWTH: [number, number, number, number, number][] = [
+  [2, 4.5, 0.4, 0.215, 0.215],
+  [3, 4.75, 0.41, 0.215, 0.215],
+  [5, 5.25, 0.43, 0.215, 0.215],
+  [6, 5.5, 0.44, 0.215, 0.215],
+  [8, 6, 0.45, 0.215, 0.215],
+  [10, 6.5, 0.46, 0.215, 0.215],
+  [12, 6.75, 0.465, 0.22, 0.22],
+  [14, 7, 0.47, 0.222, 0.232],
+  [16, 7.25, 0.47, 0.225, 0.24],
+  [18, 7.5, 0.47, 0.225, 0.245],
+]
+
+/** Median height and spread by age, rounded: [age, girls, boys, sd]. */
+const HEIGHTS: [number, number, number, number][] = [
+  [2, 86, 87, 3.5],
+  [3, 95, 96, 4],
+  [4, 102, 103, 4.3],
+  [5, 109, 110, 4.6],
+  [6, 115, 116, 5],
+  [8, 127, 128, 5.6],
+  [10, 138, 138, 6.2],
+  [12, 151, 149, 7],
+  [14, 160, 164, 7],
+  [16, 162, 173, 7],
+  [18, 162, 175, 7],
+]
+
+/** Youngest age the tables cover. */
+export const MIN_AGE = 2
+
+/** Row of a table at an age, each column interpolated between the ages around it. */
+function rowAt<T extends number[]>(table: T[], age: number): T {
+  const first = table[0]
+  const last = table[table.length - 1]
+  if (age <= first[0]) return first
+  if (age >= last[0]) return last
+  for (let i = 1; i < table.length; i++) {
+    const [a, b] = [table[i - 1], table[i]]
+    if (age <= b[0]) {
+      const t = (age - a[0]) / (b[0] - a[0])
+      return a.map((v, j) => v + (b[j] - v) * t) as T
+    }
+  }
+  return last
+}
+
+/** The usual height at an age: median, spread, and the range most people fall in (±2 sd). */
+export function typicalHeight(age: number, gender?: BodyGender) {
+  if (age >= ADULT_AGE) {
+    const n = NORMS[gender ?? 'any']
+    return {
+      mean: n.mean,
+      sd: n.sd,
+      low: Math.round(n.mean - 2 * n.sd),
+      high: Math.round(n.mean + 2 * n.sd),
+    }
+  }
+  const [, girls, boys, sd] = rowAt(HEIGHTS, age)
+  const mean = gender === 'female' ? girls : gender === 'male' ? boys : (girls + boys) / 2
+  return { mean, sd, low: Math.round(mean - 2 * sd), high: Math.round(mean + 2 * sd) }
+}
+
+/** How far a height is from the usual one at that age, in spreads. */
+export function heightScore(cm: number, age: number, gender?: BodyGender): number {
+  const { mean, sd } = typicalHeight(age, gender)
+  return (cm - mean) / sd
+}
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 const round = (v: number, step: number) => Math.round(v / step) * step
 
 export interface Proportions {
   cm: number
   gender?: BodyGender
+  /** Set for a child or teenager; adults leave it out. */
+  age?: number
   /** Total height in head lengths. */
   heads: number
   headCm: number
@@ -100,12 +180,34 @@ const FIGURE_8: { name: string; at: number }[] = [
   { name: 'ankles', at: 7.6 },
 ]
 
-export function bodyProportions(cm: number, gender?: BodyGender): Proportions {
-  const norm = NORMS[gender ?? 'any']
-  const z = clamp((cm - norm.mean) / norm.sd, -3, 3)
-  const heads = round(clamp(7.5 + 0.25 * z, 7, 8.25), 0.25)
-  const legShare = round(clamp(0.47 + 0.006 * z, 0.45, 0.5), 0.005)
-  const shoulderShare = gender === 'male' ? 0.245 : gender === 'female' ? 0.225 : 0.235
+/**
+ * Proportions of a person this tall. With an age under 18 the build is a
+ * child's or a teenager's: fewer head lengths and shorter legs, nudged by how
+ * tall they are for their age, as an adult is by how tall they are.
+ */
+export function bodyProportions(cm: number, gender?: BodyGender, age?: number): Proportions {
+  const young = age !== undefined && age < ADULT_AGE
+  const [, baseHeads, baseLeg, girlsShoulders, boysShoulders] = young
+    ? rowAt(GROWTH, age)
+    : GROWTH[GROWTH.length - 1]
+  const z = clamp(
+    young
+      ? heightScore(cm, age, gender)
+      : (cm - NORMS[gender ?? 'any'].mean) / NORMS[gender ?? 'any'].sd,
+    -3,
+    3,
+  )
+  const heads = round(clamp(baseHeads + 0.25 * z, baseHeads - 0.5, baseHeads + 0.75), 0.25)
+  const legShare = round(
+    clamp(baseLeg + 0.006 * z, baseLeg - 0.02, Math.min(0.5, baseLeg + 0.03)),
+    0.005,
+  )
+  const shoulderShare =
+    gender === 'male'
+      ? boysShoulders
+      : gender === 'female'
+        ? girlsShoulders
+        : (girlsShoulders + boysShoulders) / 2
   // The figure's head-length landmarks, with the body below the chin
   // stretched or shrunk to this many heads and the crotch at the leg share.
   const crotch = heads * (1 - legShare)
@@ -119,6 +221,7 @@ export function bodyProportions(cm: number, gender?: BodyGender): Proportions {
   return {
     cm,
     gender,
+    ...(young ? { age } : {}),
     heads,
     headCm: Math.round((cm / heads) * 10) / 10,
     legShare,
