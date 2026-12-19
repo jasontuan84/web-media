@@ -2,7 +2,6 @@ import {
   Copy,
   Download,
   Grid3x3,
-  Keyboard,
   Magnet,
   Maximize2,
   Minus,
@@ -19,9 +18,17 @@ import {
   Volume2,
   WandSparkles,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react'
 import { useDropZone } from '@/components/tool/FileDropArea'
-import { Kbd, ToolButton } from '@/components/ui/ToolButton'
+import { ToolButton } from '@/components/ui/ToolButton'
 import { cn } from '@/lib/cn'
 import { downloadBlob } from '@/lib/download'
 import { takeEditorFiles } from '@/lib/editorInbox'
@@ -66,6 +73,18 @@ import {
   toggleKey,
   trackState,
 } from './keyframes'
+import {
+  DEFAULT_PANES,
+  loadPanes,
+  MAIN_MIN,
+  PANE_LIMITS,
+  type PaneSide,
+  type PaneSizes,
+  PREVIEW_MIN,
+  resizePane,
+  SPLITTER_WIDTH,
+  savePanes,
+} from './layout'
 import { MediaBin } from './MediaBin'
 import { type BlendMode, defaultMask } from './mask'
 import { MaskAnalyzer, useMaskVersion } from './matting'
@@ -113,6 +132,8 @@ import {
 import type { InspectView } from './render/compositor'
 import { textSize } from './render/textRaster'
 import { ExportDialog, ProjectSettingsDialog, RatioIcon } from './SettingsDialogs'
+import { ShortcutHelp } from './ShortcutHelp'
+import { Splitter } from './Splitter'
 import {
   defaultSettings,
   frameSize,
@@ -698,6 +719,31 @@ export default function VideoEditorTool() {
   /* Effects. */
 
   const [sideTab, setSideTab] = useState<'media' | 'text' | 'effects'>('media')
+
+  /* Pane sizes: Library and Inspector widths, Timeline height, set by the splitters. */
+
+  const [panes, setPanes] = useState<PaneSizes>(loadPanes)
+  const panesRef = useRef(panes)
+  const resizeSide = (side: PaneSide, size: number, total?: number) => {
+    const next = resizePane(panesRef.current, side, size, total)
+    panesRef.current = next
+    setPanes(next)
+  }
+  const splitter = (side: PaneSide, label: string) => (
+    <Splitter
+      side={side}
+      label={label}
+      size={panes[side]}
+      min={PANE_LIMITS[side].min}
+      max={PANE_LIMITS[side].max}
+      onResize={(size, total) => resizeSide(side, size, total)}
+      onCommit={() => savePanes(panesRef.current)}
+      onReset={() => {
+        resizeSide(side, DEFAULT_PANES[side])
+        savePanes(panesRef.current)
+      }}
+    />
+  )
   const [fxHover, setFxHover] = useState<string | null>(null)
 
   /** Puts an effect on one picture clip. */
@@ -1350,9 +1396,16 @@ export default function VideoEditorTool() {
     <div
       {...pageDrop.props}
       className={cn(
-        'relative space-y-4',
-        pageDrop.over && 'rounded-3xl outline-2 outline-offset-8 outline-purple-500 outline-dashed',
+        // From lg up the editor fills the workspace: top bar, panes, then the Timeline.
+        'relative flex flex-col gap-3 lg:h-[var(--workspace-h,860px)] lg:gap-0',
+        pageDrop.over && 'rounded-2xl outline-2 outline-offset-4 outline-purple-500 outline-dashed',
       )}
+      style={
+        {
+          // The row above keeps MAIN_MIN plus the top bar (44) and its gap and splitter (16).
+          '--timeline-h': `min(${panes.timeline}px, calc(100% - ${MAIN_MIN + 60}px))`,
+        } as CSSProperties
+      }
     >
       <input
         ref={bgInput}
@@ -1391,7 +1444,7 @@ export default function VideoEditorTool() {
       />
 
       {/* Top bar. */}
-      <div className="glass flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2">
+      <div className="glass flex shrink-0 flex-wrap items-center gap-1.5 rounded-xl px-2 py-1.5 lg:mb-2 lg:h-11 lg:flex-nowrap">
         <input
           aria-label="Project name"
           value={title}
@@ -1399,34 +1452,41 @@ export default function VideoEditorTool() {
             titleTouched.current = true
             setTitle(e.target.value)
           }}
-          className="min-w-0 rounded-lg bg-transparent px-2 py-1 text-sm font-semibold outline-none hover:bg-zinc-900/5 focus:bg-zinc-900/5 dark:hover:bg-white/5 dark:focus:bg-white/5"
+          className="w-48 min-w-0 rounded-md bg-transparent px-2 py-1 text-sm font-semibold outline-none hover:bg-zinc-900/5 focus:bg-zinc-900/5 dark:hover:bg-white/5 dark:focus:bg-white/5"
         />
         <button
           type="button"
           onClick={() => setDialog({ kind: 'settings' })}
-          className="flex items-center gap-2 rounded-xl border border-zinc-200/80 px-3 py-1.5 text-xs font-semibold hover:border-purple-400 dark:border-white/10"
+          className="flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200/80 px-2.5 text-xs font-semibold whitespace-nowrap hover:border-purple-400 dark:border-white/10"
           title="Project settings"
         >
-          <RatioIcon ratio={settings.ratio} className="size-5 text-purple-500" />
+          <RatioIcon ratio={settings.ratio} className="size-4 text-purple-500" />
           {settings.ratio} · {sizeTag} {frame.width}×{frame.height} · {settings.fps} fps
           <Settings2 className="size-3.5 text-zinc-400" aria-hidden="true" />
         </button>
-        <span className="mx-1 h-6 w-px bg-zinc-300 dark:bg-white/10" aria-hidden="true" />
-        <ToolButton label="Undo" shortcut="⌘Z" disabled={history.past.length === 0} onClick={undo}>
-          <Undo2 className="size-4" />
+        <span className="mx-1 h-5 w-px bg-zinc-300 dark:bg-white/10" aria-hidden="true" />
+        <ToolButton
+          size="sm"
+          label="Undo"
+          shortcut="⌘Z"
+          disabled={history.past.length === 0}
+          onClick={undo}
+        >
+          <Undo2 className="size-3.5" />
         </ToolButton>
         <ToolButton
+          size="sm"
           label="Redo"
           shortcut="⌘⇧Z"
           disabled={history.future.length === 0}
           onClick={redo}
         >
-          <Redo2 className="size-4" />
+          <Redo2 className="size-3.5" />
         </ToolButton>
         <p
           role="status"
           className={cn(
-            'min-w-0 flex-1 truncate px-2 text-sm font-medium',
+            'min-w-0 flex-1 truncate px-2 text-xs font-medium',
             notice?.tone === 'warn'
               ? 'text-amber-600 dark:text-amber-300'
               : 'text-emerald-600 dark:text-emerald-400',
@@ -1443,20 +1503,29 @@ export default function VideoEditorTool() {
               : 'This browser cannot encode video. Try Chrome, Edge or Safari.'
           }
           onClick={() => setDialog({ kind: 'export' })}
-          className="btn-glow flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50"
+          className="btn-glow flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold disabled:opacity-50"
         >
-          <Download className="size-4" aria-hidden="true" />
+          <Download className="size-3.5" aria-hidden="true" />
           Export
         </button>
       </div>
 
-      {/* Media · Preview · Inspector. */}
-      <div className="grid gap-4 lg:h-[min(62vh,680px)] lg:grid-cols-[260px_minmax(0,1fr)_340px]">
-        <aside aria-label="Library" className="glass flex min-h-0 flex-col rounded-3xl">
+      {/* Media · Preview · Inspector, with a splitter between each pair. */}
+      <div
+        className="grid gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[var(--pane-left)_8px_minmax(0,1fr)_8px_var(--pane-right)] lg:gap-0"
+        style={
+          {
+            '--pane-left': `${panes.left}px`,
+            // On a narrow screen the Inspector gives way so the Preview keeps its minimum.
+            '--pane-right': `min(${panes.right}px, max(${PANE_LIMITS.right.min}px, calc(100% - ${panes.left + 2 * SPLITTER_WIDTH + PREVIEW_MIN}px)))`,
+          } as CSSProperties
+        }
+      >
+        <aside aria-label="Library" className="glass flex min-h-0 flex-col rounded-2xl">
           <div
             role="tablist"
             aria-label="Library"
-            className="m-3 mb-0 grid grid-cols-3 gap-1 rounded-xl bg-zinc-900/5 p-1 dark:bg-white/5"
+            className="m-2 mb-0 grid grid-cols-3 gap-0.5 rounded-lg bg-zinc-900/5 p-0.5 dark:bg-white/5"
           >
             {(
               [
@@ -1472,7 +1541,7 @@ export default function VideoEditorTool() {
                 aria-selected={sideTab === id}
                 onClick={() => setSideTab(id)}
                 className={cn(
-                  'flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition',
+                  'flex h-7 items-center justify-center gap-1 rounded-md text-[11px] font-semibold transition',
                   sideTab === id
                     ? 'bg-white text-purple-700 shadow dark:bg-white/15 dark:text-purple-200'
                     : 'text-zinc-500 hover:text-purple-600 dark:text-zinc-400',
@@ -1539,9 +1608,10 @@ export default function VideoEditorTool() {
             />
           )}
         </aside>
+        {splitter('left', 'Resize the library')}
         <section
           aria-label="Preview"
-          className="glass flex min-h-[50vh] flex-col rounded-3xl p-3 lg:min-h-0"
+          className="glass flex min-h-[50vh] flex-col rounded-2xl p-2 lg:min-h-0"
         >
           <div className="min-h-0 flex-1">
             <Preview
@@ -1600,38 +1670,45 @@ export default function VideoEditorTool() {
             />
           </div>
           {/* Transport. */}
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <ToolButton label="Go to start" shortcut="Home" onClick={() => seek(0)}>
-              <SkipBack className="size-4" />
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            <ToolButton size="sm" label="Go to start" shortcut="Home" onClick={() => seek(0)}>
+              <SkipBack className="size-3.5" />
             </ToolButton>
             <button
               type="button"
               onClick={togglePlay}
               disabled={project.clips.length === 0}
-              className="btn-glow grid size-11 place-items-center rounded-full disabled:opacity-50"
+              className="btn-glow grid size-8 place-items-center rounded-full disabled:opacity-50 pointer-coarse:size-11"
             >
               {playing ? (
-                <Pause className="size-5 fill-current" aria-hidden="true" />
+                <Pause className="size-4 fill-current" aria-hidden="true" />
               ) : (
-                <Play className="size-5 translate-x-0.5 fill-current" aria-hidden="true" />
+                <Play className="size-4 translate-x-px fill-current" aria-hidden="true" />
               )}
               <span className="sr-only">{playing ? 'Pause' : 'Play'} (Space)</span>
             </button>
-            <TimeReadout playing={playing} getTime={getTime} time={position} duration={duration} />
+            <TimeReadout
+              compact
+              playing={playing}
+              getTime={getTime}
+              time={position}
+              duration={duration}
+            />
             <span className="flex-1" />
             <ToolButton
+              size="sm"
               label={`Guides and safe area ${showGuides ? 'on' : 'off'}`}
               shortcut="G"
               pressed={showGuides}
               onClick={() => setShowGuides((v) => !v)}
             >
-              <Grid3x3 className="size-4" />
+              <Grid3x3 className="size-3.5" />
             </ToolButton>
             <label
               className="flex items-center gap-2"
               title="Master volume (double click to reset)"
             >
-              <Volume2 className="size-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+              <Volume2 className="size-3.5 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
               <span className="sr-only">Master volume</span>
               <input
                 type="range"
@@ -1647,6 +1724,7 @@ export default function VideoEditorTool() {
             <LevelMeter playing={playing} levels={levels} />
           </div>
         </section>
+        {splitter('right', 'Resize the inspector')}
         <Inspector
           tab={tab}
           onTab={setTab}
@@ -1834,78 +1912,62 @@ export default function VideoEditorTool() {
         />
       </div>
 
-      {/* Timeline. */}
-      <section aria-label="Timeline" className="glass space-y-3 rounded-3xl p-3 sm:p-4">
-        <div role="toolbar" aria-label="Edit" className="flex flex-wrap items-center gap-2">
+      {/* Timeline, sized by the splitter above it. */}
+      {splitter('timeline', 'Resize the timeline')}
+      <section
+        aria-label="Timeline"
+        className="glass flex flex-col gap-2 rounded-2xl p-2 lg:h-[var(--timeline-h)] lg:shrink-0"
+      >
+        <div role="toolbar" aria-label="Edit" className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={split}
             disabled={project.clips.length === 0}
             title="Split at playhead (S)"
-            className="btn-glow flex h-9 items-center gap-2 rounded-xl px-3 text-sm font-semibold disabled:opacity-50"
+            className="btn-glow flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold disabled:opacity-50 pointer-coarse:h-10"
           >
-            <Scissors className="size-4" aria-hidden="true" />
+            <Scissors className="size-3.5" aria-hidden="true" />
             Split
-            <kbd className="hidden rounded bg-white/20 px-1.5 font-mono text-xs sm:inline">S</kbd>
+            <kbd className="hidden rounded bg-white/20 px-1 font-mono text-[10px] sm:inline">S</kbd>
           </button>
           <ToolButton
+            size="sm"
             label="Delete"
             shortcut="Del"
             disabled={selected.length === 0}
             onClick={() => remove()}
           >
-            <Trash2 className="size-4" />
+            <Trash2 className="size-3.5" />
           </ToolButton>
           <ToolButton
+            size="sm"
             label="Duplicate"
             shortcut="⌘D"
             disabled={selected.length === 0}
             onClick={duplicate}
           >
-            <Copy className="size-4" />
+            <Copy className="size-3.5" />
           </ToolButton>
           <ToolButton
+            size="sm"
             label={`Snapping ${snap ? 'on' : 'off'}. Hold Alt while dragging to bypass`}
             shortcut="N"
             pressed={snap}
             onClick={() => setSnap((on) => !on)}
           >
-            <Magnet className="size-4" />
+            <Magnet className="size-3.5" />
           </ToolButton>
-          <p className="hidden flex-1 flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-zinc-500 xl:flex dark:text-zinc-400">
-            <Keyboard className="size-3.5" aria-hidden="true" />
-            <span>
-              <Kbd>Space</Kbd> play
-            </span>
-            <span>
-              <Kbd>S</Kbd> split
-            </span>
-            <span>
-              <Kbd>←</Kbd>
-              <Kbd>→</Kbd> frame
-            </span>
-            <span>
-              <Kbd>M</Kbd> mute
-            </span>
-            <span>
-              <Kbd>H</Kbd> hide
-            </span>
-            <span>
-              <Kbd>⌘</Kbd>+scroll zoom
-            </span>
-            <span>
-              <Kbd>Alt</Kbd> no snap
-            </span>
-          </p>
+          <ShortcutHelp />
           <fieldset className="ml-auto flex items-center gap-1">
             <legend className="sr-only">Zoom</legend>
             <ToolButton
+              size="sm"
               label="Zoom out"
               shortcut="−"
               disabled={pps <= MIN_PPS}
               onClick={() => timelineRef.current?.zoomBy(1 / 1.5)}
             >
-              <Minus className="size-4" />
+              <Minus className="size-3.5" />
             </ToolButton>
             <input
               type="range"
@@ -1915,21 +1977,27 @@ export default function VideoEditorTool() {
               step={0.01}
               value={Math.log(pps)}
               onChange={(e) => setPps(Math.exp(Number(e.target.value)))}
-              className="hidden h-1 w-24 accent-purple-500 sm:block"
+              className="hidden h-1 w-20 accent-purple-500 sm:block"
             />
-            <span className="hidden w-16 text-center font-mono text-[11px] text-zinc-500 tabular-nums md:inline dark:text-zinc-400">
+            <span className="hidden w-14 text-center font-mono text-[10px] text-zinc-500 tabular-nums md:inline dark:text-zinc-400">
               {zoomLabel}
             </span>
             <ToolButton
+              size="sm"
               label="Zoom in"
               shortcut="+"
               disabled={pps >= MAX_PPS}
               onClick={() => timelineRef.current?.zoomBy(1.5)}
             >
-              <Plus className="size-4" />
+              <Plus className="size-3.5" />
             </ToolButton>
-            <ToolButton label="Fit project" shortcut="0" onClick={() => timelineRef.current?.fit()}>
-              <Maximize2 className="size-4" />
+            <ToolButton
+              size="sm"
+              label="Fit project"
+              shortcut="0"
+              onClick={() => timelineRef.current?.fit()}
+            >
+              <Maximize2 className="size-3.5" />
             </ToolButton>
           </fieldset>
         </div>
@@ -1984,11 +2052,6 @@ export default function VideoEditorTool() {
           }}
         />
       </section>
-
-      <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
-        Runs on this device: nothing is uploaded. Rendering uses WebGL and the browser's own H.264
-        encoder.
-      </p>
 
       {dialog?.kind === 'settings' && (
         <ProjectSettingsDialog

@@ -84,7 +84,7 @@ export function ChannelLabel({
   }, [palette])
 
   const iconButton =
-    'grid size-[26px] shrink-0 place-items-center rounded-md transition hover:bg-zinc-900/5 disabled:opacity-25 dark:hover:bg-white/10'
+    'grid size-[22px] shrink-0 place-items-center rounded-md transition hover:bg-zinc-900/5 disabled:opacity-25 dark:hover:bg-white/10'
 
   return (
     <div
@@ -104,7 +104,7 @@ export function ChannelLabel({
         onPointerDown={onGrip}
         className="cursor-grab touch-none px-0.5 text-zinc-400 hover:text-zinc-600 active:cursor-grabbing dark:text-zinc-500 dark:hover:text-zinc-300"
       >
-        <GripVertical className="size-4" />
+        <GripVertical className="size-3.5" />
       </span>
       <div ref={paletteRef} className="relative">
         <button
@@ -112,11 +112,11 @@ export function ChannelLabel({
           aria-label={`Channel color, ${channel.name}`}
           aria-expanded={palette}
           onClick={() => setPalette((v) => !v)}
-          className="block size-[18px] rounded-[5px] border-2 border-white/40 shadow-sm"
+          className="block size-4 rounded-[4px] border-2 border-white/40 shadow-sm"
           style={{ background: channel.color }}
         />
         {palette && (
-          <div className="absolute top-7 left-0 z-50 grid grid-cols-5 gap-1.5 rounded-xl border border-zinc-200 bg-white p-2.5 shadow-xl dark:border-white/10 dark:bg-[#1c1236]">
+          <div className="absolute top-6 left-0 z-50 grid grid-cols-5 gap-1.5 rounded-xl border border-zinc-200 bg-white p-2.5 shadow-xl dark:border-white/10 dark:bg-[#1c1236]">
             {CHANNEL_COLORS.map((color) => (
               <button
                 key={color}
@@ -186,7 +186,7 @@ export function ChannelLabel({
           aria-label="Move channel up"
           disabled={index === 0}
           onClick={() => onMove(-1)}
-          className="grid h-4 w-6 place-items-center rounded text-zinc-500 hover:text-purple-600 disabled:opacity-25 dark:text-zinc-300"
+          className="grid h-3.5 w-5 place-items-center rounded text-zinc-500 hover:text-purple-600 disabled:opacity-25 dark:text-zinc-300"
         >
           <ChevronUp className="size-3.5" aria-hidden="true" />
         </button>
@@ -195,7 +195,7 @@ export function ChannelLabel({
           aria-label="Move channel down"
           disabled={index === count - 1}
           onClick={() => onMove(1)}
-          className="grid h-4 w-6 place-items-center rounded text-zinc-500 hover:text-purple-600 disabled:opacity-25 dark:text-zinc-300"
+          className="grid h-3.5 w-5 place-items-center rounded text-zinc-500 hover:text-purple-600 disabled:opacity-25 dark:text-zinc-300"
         >
           <ChevronDown className="size-3.5" aria-hidden="true" />
         </button>
@@ -210,16 +210,16 @@ export function ChannelLabel({
           className={cn(iconButton, !channel.visible && 'bg-pink-500/15 text-pink-500')}
         >
           {channel.visible ? (
-            <Eye className="size-4" aria-hidden="true" />
+            <Eye className="size-3.5" aria-hidden="true" />
           ) : (
-            <EyeOff className="size-4" aria-hidden="true" />
+            <EyeOff className="size-3.5" aria-hidden="true" />
           )}
         </button>
       )}
       {/* Audio channels have no eye: keep its slot so icons line up across rows. */}
-      {channel.kind === 'audio' && <span aria-hidden="true" className="size-[26px] shrink-0" />}
+      {channel.kind === 'audio' && <span aria-hidden="true" className="size-[22px] shrink-0" />}
       {/* Effect channels make no sound: an empty slot keeps the icons in line. */}
-      {channel.kind === 'effect' && <span aria-hidden="true" className="size-[26px] shrink-0" />}
+      {channel.kind === 'effect' && <span aria-hidden="true" className="size-[22px] shrink-0" />}
       {channel.kind !== 'effect' && (
         <button
           type="button"
@@ -230,14 +230,14 @@ export function ChannelLabel({
           className={cn(iconButton, channel.muted && 'bg-pink-500/15 text-pink-500')}
         >
           {channel.muted ? (
-            <VolumeX className="size-4" aria-hidden="true" />
+            <VolumeX className="size-3.5" aria-hidden="true" />
           ) : (
-            <Volume2 className="size-4" aria-hidden="true" />
+            <Volume2 className="size-3.5" aria-hidden="true" />
           )}
         </button>
       )}
       {/* Always shown, set apart from the toggles: nothing moves on hover, and it is hard to hit by mistake. */}
-      <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-zinc-200 dark:bg-white/10" />
+      <span aria-hidden="true" className="h-4 w-px shrink-0 bg-zinc-200 dark:bg-white/10" />
       <button
         type="button"
         aria-label={`Remove ${channel.name}`}
@@ -248,7 +248,7 @@ export function ChannelLabel({
           'text-zinc-400 hover:bg-red-500/10 hover:text-red-500 dark:text-zinc-500 dark:hover:text-red-400',
         )}
       >
-        <Trash2 className="size-3.5" aria-hidden="true" />
+        <Trash2 className="size-3" aria-hidden="true" />
       </button>
     </div>
   )

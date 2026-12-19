@@ -21,6 +21,28 @@ export function ToolPage() {
   const category = categories[tool.category]
   const Icon = tool.icon
 
+  const body =
+    tool.requires && !connection ? (
+      <AiGate tool={tool} />
+    ) : (
+      // Keyed by tool: moving to another tool starts with nothing to lose.
+      <LeaveGuard key={tool.slug} toolName={tool.name}>
+        <Suspense fallback={<div className="glass h-72 animate-pulse rounded-3xl" />}>
+          <ToolComponent />
+        </Suspense>
+      </LeaveGuard>
+    )
+
+  if (tool.workspace) {
+    // Edge to edge below the 4rem header: the tool's own top bar names the project.
+    return (
+      <div className="px-2 py-2 [--workspace-h:calc(100dvh-4rem-1rem)] sm:px-3">
+        <h1 className="sr-only">{tool.name}</h1>
+        {body}
+      </div>
+    )
+  }
+
   return (
     <div
       className={cn(
@@ -59,16 +81,7 @@ export function ToolPage() {
           <p className="mt-1 text-zinc-600 dark:text-zinc-300">{tool.description}</p>
         </div>
       </header>
-      {tool.requires && !connection ? (
-        <AiGate tool={tool} />
-      ) : (
-        // Keyed by tool: moving to another tool starts with nothing to lose.
-        <LeaveGuard key={tool.slug} toolName={tool.name}>
-          <Suspense fallback={<div className="glass h-72 animate-pulse rounded-3xl" />}>
-            <ToolComponent />
-          </Suspense>
-        </LeaveGuard>
-      )}
+      {body}
     </div>
   )
 }

@@ -131,7 +131,7 @@ export function TextLibrary(props: Props) {
       <div
         role="tablist"
         aria-label="Text"
-        className="mx-3 mt-3 grid grid-cols-2 gap-1 rounded-lg border border-zinc-200/70 p-0.5 dark:border-white/10"
+        className="mx-2 mt-2 grid grid-cols-2 gap-1 rounded-lg border border-zinc-200/70 p-0.5 dark:border-white/10"
       >
         {(
           [
@@ -176,11 +176,11 @@ function Styles({ saved, onDeleteSaved, onAdd, onHover }: Props) {
   const basic = textPresets[0]
   return (
     <>
-      <div className="space-y-2 border-b border-zinc-200/70 p-3 dark:border-white/10">
+      <div className="space-y-2 border-b border-zinc-200/70 p-2 dark:border-white/10">
         <button
           type="button"
           onClick={() => onAdd(basic)}
-          className="btn-glow flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold"
+          className="btn-glow flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-semibold pointer-coarse:h-10"
         >
           <Type className="size-4" aria-hidden="true" />
           Add text
@@ -217,13 +217,13 @@ function Styles({ saved, onDeleteSaved, onAdd, onHover }: Props) {
           ))}
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {shown.length === 0 ? (
           <p className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
             No style matches “{query}”.
           </p>
         ) : (
-          <ul className="grid grid-cols-2 gap-2">
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-1.5">
             {shown.map((p) => (
               <StyleTile
                 key={p.id}
@@ -255,11 +255,11 @@ function CaptionList({ tracks, time, onImport, onAuto, onExport, onSeekTo, onEdi
   }, [activeId])
   return (
     <>
-      <div className="space-y-2 border-b border-zinc-200/70 p-3 dark:border-white/10">
+      <div className="space-y-2 border-b border-zinc-200/70 p-2 dark:border-white/10">
         <button
           type="button"
           onClick={onAuto}
-          className="btn-glow flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold"
+          className="btn-glow flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-semibold pointer-coarse:h-10"
         >
           <Sparkles className="size-4" aria-hidden="true" />
           Auto captions (AI)

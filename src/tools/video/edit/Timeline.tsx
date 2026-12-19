@@ -47,10 +47,10 @@ import { TimelineKeys } from './TimelineKeys'
 import { DEFAULT_TEXT_DURATION, textPresetById } from './text'
 import { transitionById } from './transitions'
 
-export const LABEL_W = 256
-const RULER_H = 30
-const FOOTER_H = 52
-const ROW_H: Record<ChannelKind, number> = { visual: 64, audio: 52, effect: 48 }
+export const LABEL_W = 216
+const RULER_H = 24
+const FOOTER_H = 40
+const ROW_H: Record<ChannelKind, number> = { visual: 52, audio: 40, effect: 36 }
 const SNAP_PX = 10
 const DRAG_PX = 4
 export const MIN_PPS = 4
@@ -900,7 +900,7 @@ export function Timeline({
   })()
 
   return (
-    <div className="space-y-2">
+    <div className="flex flex-col gap-1.5 lg:min-h-0 lg:flex-1">
       <Navigator
         project={project}
         total={total}
@@ -931,7 +931,8 @@ export function Timeline({
         }}
         onMouseDown={(e) => e.button === 1 && e.preventDefault()}
         className={cn(
-          'relative max-h-[min(46vh,520px)] overflow-auto overscroll-contain rounded-2xl border border-zinc-200/70 bg-zinc-50/70 dark:border-white/10 dark:bg-black/30',
+          // From lg up the lanes fill the Timeline pane; below, they stop at a share of the screen.
+          'relative max-h-[min(46vh,520px)] overflow-auto overscroll-contain rounded-xl border border-zinc-200/70 bg-zinc-50/70 lg:max-h-none lg:min-h-0 lg:flex-1 dark:border-white/10 dark:bg-black/30',
           panning && 'cursor-grabbing [&_*]:!cursor-grabbing',
         )}
       >
@@ -943,7 +944,7 @@ export function Timeline({
           {/* Ruler. */}
           <div className="sticky top-0 z-30 flex" style={{ height: RULER_H }}>
             <div
-              className="sticky left-0 z-10 flex shrink-0 items-center border-r border-b border-zinc-200/70 bg-white/95 px-3 text-[11px] font-medium tracking-wider text-zinc-500 uppercase dark:border-white/10 dark:bg-[#170f2c] dark:text-zinc-400"
+              className="sticky left-0 z-10 flex shrink-0 items-center border-r border-b border-zinc-200/70 bg-white/95 px-2 text-[10px] font-medium tracking-wider text-zinc-500 uppercase dark:border-white/10 dark:bg-[#170f2c] dark:text-zinc-400"
               style={{ width: LABEL_W }}
             >
               Channels · top is in front
@@ -974,7 +975,7 @@ export function Timeline({
             >
               <svg
                 viewBox="0 0 20 28"
-                className="absolute top-0 left-0 h-7 w-5 -translate-x-1/2 drop-shadow-[0_2px_6px_rgba(217,70,239,0.6)]"
+                className="absolute top-0 left-0 h-6 w-[17px] -translate-x-1/2 drop-shadow-[0_2px_6px_rgba(217,70,239,0.6)]"
                 aria-hidden="true"
               >
                 <path
@@ -1209,7 +1210,7 @@ export function Timeline({
                   onClick={() => onAddChannel('visual')}
                   title="Add video channel"
                   aria-label="Add video channel"
-                  className="flex items-center justify-center gap-0.5 rounded-xl border border-purple-300/70 px-1 text-xs font-semibold text-purple-700 transition hover:border-purple-400 hover:bg-purple-500/10 dark:border-purple-400/30 dark:text-purple-300 dark:hover:border-purple-400/60"
+                  className="flex items-center justify-center gap-0.5 rounded-lg border border-purple-300/70 px-1 text-xs font-semibold text-purple-700 transition hover:border-purple-400 hover:bg-purple-500/10 dark:border-purple-400/30 dark:text-purple-300 dark:hover:border-purple-400/60"
                 >
                   <Video className="size-4" aria-hidden="true" />
                   <Plus className="size-3" aria-hidden="true" />
@@ -1219,7 +1220,7 @@ export function Timeline({
                   onClick={() => onAddChannel('audio')}
                   title="Add audio channel"
                   aria-label="Add audio channel"
-                  className="flex items-center justify-center gap-0.5 rounded-xl border border-purple-300/70 px-1 text-xs font-semibold text-purple-700 transition hover:border-purple-400 hover:bg-purple-500/10 dark:border-purple-400/30 dark:text-purple-300 dark:hover:border-purple-400/60"
+                  className="flex items-center justify-center gap-0.5 rounded-lg border border-purple-300/70 px-1 text-xs font-semibold text-purple-700 transition hover:border-purple-400 hover:bg-purple-500/10 dark:border-purple-400/30 dark:text-purple-300 dark:hover:border-purple-400/60"
                 >
                   <Music className="size-4" aria-hidden="true" />
                   <Plus className="size-3" aria-hidden="true" />
@@ -1229,7 +1230,7 @@ export function Timeline({
                   onClick={() => onAddChannel('effect')}
                   title="Add effect channel"
                   aria-label="Add effect channel"
-                  className="flex items-center justify-center gap-0.5 rounded-xl border border-purple-300/70 px-1 text-xs font-semibold text-purple-700 transition hover:border-purple-400 hover:bg-purple-500/10 dark:border-purple-400/30 dark:text-purple-300 dark:hover:border-purple-400/60"
+                  className="flex items-center justify-center gap-0.5 rounded-lg border border-purple-300/70 px-1 text-xs font-semibold text-purple-700 transition hover:border-purple-400 hover:bg-purple-500/10 dark:border-purple-400/30 dark:text-purple-300 dark:hover:border-purple-400/60"
                 >
                   <WandSparkles className="size-4" aria-hidden="true" />
                   <Plus className="size-3" aria-hidden="true" />
@@ -1359,14 +1360,15 @@ function Navigator({
   }
 
   return (
-    <div className="flex items-center gap-3">
-      <p
-        className="hidden shrink-0 text-[11px] leading-tight text-zinc-500 sm:block dark:text-zinc-400"
+    <div className="flex shrink-0 items-center gap-3">
+      {/* Lines the bar up with the lanes; the mouse hints live in the Shortcuts button. */}
+      <span
+        aria-hidden="true"
+        className="hidden shrink-0 pl-2 text-[10px] font-medium tracking-wider text-zinc-500 uppercase sm:block dark:text-zinc-400"
         style={{ width: LABEL_W - 12 }}
       >
-        Wheel scrolls time · <span className="whitespace-nowrap">Shift channels</span> ·{' '}
-        <span className="whitespace-nowrap">⌘ zoom · middle-drag pans</span>
-      </p>
+        Overview
+      </span>
       <div
         ref={barRef}
         role="scrollbar"
@@ -1385,7 +1387,7 @@ function Navigator({
           e.stopPropagation()
           onScroll(clamp(start + step, 0, Math.max(0, total - span)))
         }}
-        className="relative h-7 flex-1 cursor-pointer touch-none overflow-hidden rounded-lg border border-zinc-200/70 bg-zinc-900/[0.04] select-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:border-white/10 dark:bg-white/[0.04]"
+        className="relative h-5 flex-1 cursor-pointer touch-none overflow-hidden rounded-md border border-zinc-200/70 bg-zinc-900/[0.04] select-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:border-white/10 dark:bg-white/[0.04]"
       >
         {project.clips.map((c) => {
           const row = project.tracks.findIndex((t) => t.id === c.trackId)

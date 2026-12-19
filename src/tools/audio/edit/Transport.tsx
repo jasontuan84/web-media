@@ -22,19 +22,22 @@ export function TimeReadout({
   getTime,
   time,
   duration,
+  compact = false,
 }: {
   playing: boolean
   getTime: () => number
   time: number
   duration: number
+  /** Smaller type, for the video editor's denser transport bar. */
+  compact?: boolean
 }) {
   const ref = useRef<HTMLSpanElement>(null)
   usePaint(playing, () => {
     if (ref.current) ref.current.textContent = formatTime(playing ? getTime() : time)
   })
   return (
-    <p className="font-mono tabular-nums">
-      <span ref={ref} className="text-xl font-semibold">
+    <p className={compact ? 'font-mono text-xs tabular-nums' : 'font-mono tabular-nums'}>
+      <span ref={ref} className={compact ? 'text-sm font-semibold' : 'text-xl font-semibold'}>
         {formatTime(time)}
       </span>
       <span className="text-zinc-500 dark:text-zinc-400"> / {formatTime(duration)}</span>

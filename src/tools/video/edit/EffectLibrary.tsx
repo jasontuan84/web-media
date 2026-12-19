@@ -33,7 +33,7 @@ export function EffectLibrary({ onAdd, onApplyToClip, onHover }: Props) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="space-y-2 border-b border-zinc-200/70 p-3 dark:border-white/10">
+      <div className="space-y-2 border-b border-zinc-200/70 p-2 dark:border-white/10">
         <label className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white/60 px-2.5 py-1.5 text-xs dark:border-white/10 dark:bg-white/[0.04]">
           <Search className="size-3.5 text-zinc-400" aria-hidden="true" />
           <span className="sr-only">Search effects</span>
@@ -65,13 +65,13 @@ export function EffectLibrary({ onAdd, onApplyToClip, onHover }: Props) {
           ))}
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {shown.length === 0 ? (
           <p className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
             No effect matches “{query}”.
           </p>
         ) : (
-          <ul className="grid grid-cols-2 gap-2">
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-1.5">
             {shown.map((def) => (
               <EffectTile
                 key={def.id}

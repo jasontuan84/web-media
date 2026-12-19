@@ -51,19 +51,19 @@ export function MediaBin({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="space-y-3 border-b border-zinc-200/70 p-3 dark:border-white/10">
+      <div className="space-y-2 border-b border-zinc-200/70 p-2 dark:border-white/10">
         <button
           type="button"
           onClick={onBrowse}
-          className="btn-glow flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold"
+          className="btn-glow flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-semibold pointer-coarse:h-10"
         >
-          <FilePlus2 className="size-4" aria-hidden="true" />
+          <FilePlus2 className="size-3.5" aria-hidden="true" />
           Add media
         </button>
         <div
           role="tablist"
           aria-label="Media type"
-          className="grid grid-cols-4 gap-1 rounded-xl bg-zinc-900/5 p-1 dark:bg-white/5"
+          className="grid grid-cols-4 gap-0.5 rounded-lg bg-zinc-900/5 p-0.5 dark:bg-white/5"
         >
           {(['all', 'video', 'image', 'audio'] as const).map((k) => (
             <button
@@ -73,7 +73,7 @@ export function MediaBin({
               aria-selected={filter === k}
               onClick={() => setFilter(k)}
               className={cn(
-                'rounded-lg py-1 text-[11px] font-semibold capitalize transition',
+                'h-6 rounded-md text-[11px] font-semibold capitalize transition',
                 filter === k
                   ? 'bg-white shadow dark:bg-white/15'
                   : 'text-zinc-500 dark:text-zinc-400',
@@ -85,7 +85,7 @@ export function MediaBin({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
         {loading.map((name) => (
           <div
             key={name}
@@ -102,7 +102,8 @@ export function MediaBin({
               : 'Videos, images and audio you add wait here. Drag one onto a channel, or press + on it to place it at the playhead.'}
           </p>
         )}
-        <ul className="grid grid-cols-2 gap-2">
+        {/* As many 104 px columns as fit: a wider Library shows more at once. */}
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-1.5">
           {shown.map((item) => {
             const Icon = kindIcon[item.kind]
             return (
@@ -113,7 +114,7 @@ export function MediaBin({
                   startDrag(e, { type: 'media', mediaId: item.id, kind: item.kind })
                 }
                 onDragEnd={endDrag}
-                className="group relative cursor-grab overflow-hidden rounded-xl border border-zinc-200/80 bg-white/60 active:cursor-grabbing dark:border-white/10 dark:bg-white/[0.04]"
+                className="group relative cursor-grab overflow-hidden rounded-lg border border-zinc-200/80 bg-white/60 active:cursor-grabbing dark:border-white/10 dark:bg-white/[0.04]"
                 title={`${item.name}. Drag onto a channel.`}
               >
                 <div className="relative aspect-video bg-zinc-900">

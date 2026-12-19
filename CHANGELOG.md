@@ -55,6 +55,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Home page and header list the categories as Images, Audio, Video
 - The theme switch moved from the header into Settings
 - The footer now says AI tools run on fal.ai
+- Video Editor works like a desktop app: it fills the screen below the header, edge to edge, without the page title, so the Preview and the Timeline fit on one screen (from 1366×768)
+- Video Editor panes can be resized: drag the bars between Library, Preview and Inspector, and above the Timeline (arrow keys and Home/End too, double click resets). Sizes are kept between visits; the Inspector starts at 680 px and gives way on narrow screens so the Preview keeps 320 px
+- Video Editor is denser: 32 px buttons (40 px on touch screens), lower channel rows (52, 40 and 36 px) and a narrower channel column, one-row Inspector tabs that drop their labels when narrow, one-row sliders, and thumbnails that fill a wider Library
+- Video Editor shortcuts and mouse hints moved from the Timeline into a Shortcuts button
 
 ## 1.1.0 - 2026-12-17
 

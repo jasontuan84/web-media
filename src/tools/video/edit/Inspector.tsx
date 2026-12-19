@@ -203,11 +203,12 @@ export function Inspector({
     : (tabs.find((t) => t.enabled)?.id ?? tab)
 
   return (
-    <aside aria-label="Inspector" className="glass flex min-h-0 flex-col rounded-3xl">
+    // A container: the tabs drop their labels when the Inspector is dragged narrow.
+    <aside aria-label="Inspector" className="glass @container flex min-h-0 flex-col rounded-2xl">
       <div
         role="tablist"
         aria-label="Inspector"
-        className="grid gap-0.5 border-b border-zinc-200/70 p-2 dark:border-white/10"
+        className="grid gap-0.5 border-b border-zinc-200/70 p-1.5 dark:border-white/10"
         style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
       >
         {tabs.map((t) => (
@@ -218,19 +219,20 @@ export function Inspector({
             aria-selected={current === t.id}
             disabled={!t.enabled}
             onClick={() => onTab(t.id)}
+            title={t.label}
             className={cn(
-              'flex flex-col items-center gap-1 rounded-xl px-0.5 py-2 text-[10.5px] leading-tight font-semibold whitespace-nowrap transition disabled:opacity-30',
+              'flex h-8 items-center justify-center gap-1.5 rounded-lg px-1 text-[11px] leading-none font-semibold whitespace-nowrap transition disabled:opacity-30 pointer-coarse:h-10',
               current === t.id
                 ? 'bg-purple-500/15 text-purple-700 dark:text-purple-200'
                 : 'text-zinc-500 hover:bg-zinc-900/5 dark:text-zinc-400 dark:hover:bg-white/5',
             )}
           >
-            <t.icon className="size-4" aria-hidden="true" />
-            {t.label}
+            <t.icon className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="sr-only @xl:not-sr-only">{t.label}</span>
           </button>
         ))}
       </div>
-      <div role="tabpanel" className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+      <div role="tabpanel" className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
         {clip && (
           <p className="truncate text-sm font-semibold" title={clip.name}>
             {clip.name}
@@ -246,7 +248,7 @@ export function Inspector({
           </p>
         )}
         {!clip && !channel && (
-          <p className="py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
             Select a clip on the timeline or in the preview to edit it.
           </p>
         )}

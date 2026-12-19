@@ -179,6 +179,7 @@ export const tools: ToolDefinition[] = [
     ],
     badge: 'new',
     wide: true,
+    workspace: true,
     load: () => import('./video/edit/VideoEditorTool'),
   },
   {

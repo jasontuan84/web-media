@@ -34,6 +34,12 @@ export interface ToolDefinition {
   requires?: 'fal'
   /** Uses the full page width (editors with side panels). */
   wide?: boolean
+  /**
+   * Works like a desktop app: fills the screen below the header, edge to
+   * edge, with no page title. The tool sizes itself to the
+   * `--workspace-h` height it is given.
+   */
+  workspace?: boolean
   /** Lazy-loaded so each tool (and its WASM) ships in its own chunk. */
   load: () => Promise<{ default: ComponentType }>
 }
