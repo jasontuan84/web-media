@@ -293,7 +293,10 @@ function Viewer({ items, start }: { items: LightboxItem[]; start: number }) {
             transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
             transition: dragging ? 'none' : 'transform 120ms ease-out',
           }}
-          className="max-h-full max-w-full object-contain will-change-transform"
+          // Absolute in the stage, so max-h-full has a height to follow: in the grid's
+          // auto row a tall image kept its own size, overflowed and sat at the top,
+          // and the pan limits, which assume a fitted centred image, cut its bottom off.
+          className="absolute inset-0 m-auto max-h-full max-w-full object-contain will-change-transform"
         />
         {many && (
           <>
