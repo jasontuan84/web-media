@@ -40,7 +40,7 @@ import type { Project as AudioProject } from '../../audio/edit/project'
 import type { Source } from '../../audio/edit/sources'
 import { LevelMeter, TimeReadout } from '../../audio/edit/Transport'
 import { type AutoCaptionOptions, AutoCaptionsDialog, type CaptionRun } from './AutoCaptionsDialog'
-import { detectScreenColor } from './background'
+import { detectScreenColor, hexToRgb, type Rgb } from './background'
 import {
   type Cue,
   captionLengths,
@@ -49,6 +49,7 @@ import {
   subtitleFileName,
   toSrt,
 } from './captions'
+import { basicGroups } from './color'
 import { EffectLibrary } from './EffectLibrary'
 import { ExtractAudioDialog, ExtractFramesDialog, type Placement } from './ExtractDialogs'
 import { effectById, MAX_CLIP_EFFECTS } from './effects'
@@ -92,6 +93,8 @@ import { loadMedia, type MediaItem, makeFilmstrip, mediaAccept, releaseMedia } f
 import { Preview } from './Preview'
 import { borderPixels, grabFrame } from './pixels'
 import {
+  ADJUSTMENT_ID,
+  addAdjustmentClip,
   addCaptionClips,
   addChannel,
   addClipEffect,
@@ -593,14 +596,22 @@ export default function VideoEditorTool() {
   const [checker, setChecker] = useState(false)
   const [picking, setPicking] = useState<string | null>(null)
   const [holdOriginal, setHoldOriginal] = useState(false)
-  const stopPicking = useCallback(() => setPicking(null), [])
+  /** What the eyedropper is for when Adjust started it: the hint and what to do with the color. */
+  const pickFor = useRef<{ hint: string; done: (rgb: Rgb) => void } | null>(null)
+  const stopPicking = useCallback(() => {
+    pickFor.current = null
+    setPicking(null)
+  }, [])
+  /** Before / After on the preview; holding the backslash key shows Before whole. */
+  const [compare, setCompare] = useState<{ split: number } | null>(null)
   const removingBg = tab === 'background' && !!clip && clip.background?.mode !== 'off'
   const inspect =
     removingBg && clip ? { clipId: clip.id, view: holdOriginal ? 'original' : bgView } : null
   // The eyedropper belongs to one clip and this tab.
   useEffect(() => {
-    if (picking && (picking !== clip?.id || tab !== 'background')) setPicking(null)
-  }, [picking, clip?.id, tab])
+    if (picking && (picking !== clip?.id || (tab !== 'background' && tab !== 'adjust')))
+      stopPicking()
+  }, [picking, clip?.id, tab, stopPicking])
   // Hold \ to compare with the original.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -685,7 +696,10 @@ export default function VideoEditorTool() {
           checker,
           onChecker: setChecker,
           picking: picking === clip.id,
-          onPicking: (on: boolean) => setPicking(on ? clip.id : null),
+          onPicking: (on: boolean) => {
+            pickFor.current = null
+            setPicking(on ? clip.id : null)
+          },
           onAuto: async () => {
             const item = allMedia.get(clip.sourceId)
             if (!item?.width) return null
@@ -781,8 +795,13 @@ export default function VideoEditorTool() {
    */
   const dropEffect = useCallback(
     (effectId: string, target: DropTarget | null) => {
+      const adjustment = effectId === ADJUSTMENT_ID
       if (target?.clipId) {
-        applyClipEffect(target.clipId, effectId)
+        if (adjustment) {
+          // On one clip, an adjustment layer is just that clip's own Adjust.
+          select([target.clipId])
+          setTab('adjust')
+        } else applyClipEffect(target.clipId, effectId)
         return
       }
       let p = historyRef.current.present
@@ -816,10 +835,14 @@ export default function VideoEditorTool() {
         channelId = added.channel.id
       }
       flush()
-      commit(addEffectClip(p, { channelId, effectId, at }))
-      setTab('effect')
+      commit(
+        adjustment
+          ? addAdjustmentClip(p, { channelId, at })
+          : addEffectClip(p, { channelId, effectId, at }),
+      )
+      setTab(adjustment ? 'adjust' : 'effect')
     },
-    [applyClipEffect, commit, flush, now],
+    [applyClipEffect, commit, flush, now, select],
   )
 
   /* Text. */
@@ -1258,7 +1281,7 @@ export default function VideoEditorTool() {
 
   const shownClip = useMemo(() => (clip ? animateAt(clip, position) : null), [clip, position])
   const keyControls = useMemo((): KeyControls | null => {
-    if (!clip || clip.kind === 'audio' || clip.kind === 'effect') return null
+    if (!clip || clip.kind === 'audio') return null
     const ct = contentTimeIn(clip, position)
     const inside = position >= clip.start - 1e-6 && position <= clipEnd(clip) + 1e-6
     const change = (update: (c: VClip) => VClip) =>
@@ -1297,11 +1320,15 @@ export default function VideoEditorTool() {
     if (!keyControls?.inside || !clip) return
     const pen = clip.mask?.shape.shape === 'pen'
     const tracks: KeyTrack[] =
-      tab === 'mask'
-        ? pen
-          ? ['mask.path', 'mask.feather', 'mask.expand']
-          : ['mask.position', 'mask.size', 'mask.rotation', 'mask.feather', 'mask.expand']
-        : ['position', 'scale', 'rotation', 'opacity']
+      tab === 'adjust'
+        ? basicGroups
+            .filter((g) => g.id !== 'detail')
+            .flatMap((g) => g.keys.map((k): KeyTrack => `color.${k}`))
+        : tab === 'mask'
+          ? pen
+            ? ['mask.path', 'mask.feather', 'mask.expand']
+            : ['mask.position', 'mask.size', 'mask.rotation', 'mask.feather', 'mask.expand']
+          : ['position', 'scale', 'rotation', 'opacity']
     keyControls.toggleAll(tracks)
   }, [keyControls, clip, tab])
 
@@ -1641,6 +1668,10 @@ export default function VideoEditorTool() {
               checker={removingBg && checker}
               picking={picking}
               onPicked={(color, live) => {
+                if (pickFor.current) {
+                  if (!live) pickFor.current.done(hexToRgb(color))
+                  return
+                }
                 const target = historyRef.current.present.clips.find((c) => c.id === picking)
                 if (!target) return
                 const background = {
@@ -1656,6 +1687,10 @@ export default function VideoEditorTool() {
               textPreview={textHover}
               blendPreview={clip && blendHover ? { clipId: clip.id, blend: blendHover } : null}
               maskEdit={tab === 'mask'}
+              compare={holdOriginal && !removingBg ? { split: 1 } : compare}
+              onCompareSplit={(split) => setCompare({ split })}
+              scopes={tab === 'adjust' && !!clip}
+              pickHint={pickFor.current?.hint}
               animTry={animTry}
               editing={editingText}
               onEditText={setEditingText}
@@ -1737,14 +1772,18 @@ export default function VideoEditorTool() {
           onClip={(patch: ClipPatch, live) => {
             if (!clip) return
             // Transform and mask go through keyframes: animated values get one at the playhead.
-            const { transform, mask, ...rest } = patch
+            const { transform, mask, color, ...rest } = patch
             edit((p) => {
               let q = p
-              if (transform || mask) {
+              if (transform || mask || color) {
                 q = editAt(
                   q,
                   clip.id,
-                  { ...(transform && { transform }), ...(mask && { mask }) },
+                  {
+                    ...(transform && { transform }),
+                    ...(mask && { mask }),
+                    ...(color && { color }),
+                  },
                   position,
                 )
               }
@@ -1752,6 +1791,32 @@ export default function VideoEditorTool() {
             }, live)
           }}
           keys={keyControls}
+          adjust={{
+            picking: !!picking && !!pickFor.current,
+            onPick: (hint, done) => {
+              if (!clip || clip.kind === 'effect') return
+              if (picking && pickFor.current) {
+                stopPicking()
+                return
+              }
+              pickFor.current = { hint, done }
+              setPicking(clip.id)
+            },
+            compare: !!compare,
+            onCompare: () => setCompare((c) => (c ? null : { split: 0.5 })),
+            onApplyToChannel: () => {
+              if (!clip) return
+              edit((p) => ({
+                ...p,
+                clips: p.clips.map((c) =>
+                  c.trackId === clip.trackId && c.kind === clip.kind
+                    ? { ...c, color: clip.color }
+                    : c,
+                ),
+              }))
+              setNotice({ text: 'Adjust applied to every clip on the channel.', tone: 'info' })
+            },
+          }}
           onChannel={(patch, live) => channel && changeChannel(channel.id, patch, live)}
           onFilterHover={setFilterHover}
           onFilterAll={() => {

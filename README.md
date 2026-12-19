@@ -7,7 +7,7 @@
 **Audio, video and image tools for creators, running 100% in the browser with WebAssembly.**
 Your files never leave your device.
 
-[![Version](https://img.shields.io/badge/version-1.1.0-8b5cf6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.2.0-8b5cf6)](CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%E2%89%A524-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-required-F69220?logo=pnpm&logoColor=white)](https://pnpm.io)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
@@ -41,7 +41,7 @@ Your files never leave your device.
 
 |              |                                                                                             |
 | ------------ | ------------------------------------------------------------------------------------------- |
-| Version      | **1.1.0** ([CHANGELOG](CHANGELOG.md))                                                       |
+| Version      | **1.2.0** ([CHANGELOG](CHANGELOG.md))                                                       |
 | Demo         | [web-media.tuanquynh.com](https://web-media.tuanquynh.com/)                                 |
 | Author       | Jason Tuan · [tuanquynh.com](https://tuanquynh.com) · jasontuan.dev@gmail.com               |
 | Requirements | Node 24+, pnpm, a browser with WebAssembly support (recent Chrome, Edge, Firefox or Safari) |
@@ -55,16 +55,16 @@ Your files never leave your device.
 - **WebAssembly power**: ffmpeg.wasm for encoding and decoding, libheif and libavif for images, onnxruntime-web (WebGPU or WASM) for AI.
 - **Creator UI**: dark, light or system theme (in Settings), aurora background, frosted glass, respects reduced motion.
 
-| Tool            | Route                   | Category | Description                                                                                                 |
-| --------------- | ----------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
-| Audio Converter | `/tools/audio-convert`  | Audio    | Convert between MP3, M4A, WAV and FLAC in batches, pick the quality                                         |
-| Audio Splitter  | `/tools/audio-split`    | Audio    | Cut audio into parts at any point or by time range, works on videos too                                     |
-| Vocal Isolator  | `/tools/vocal-isolator` | Audio    | Split a song into vocals and music with AI, detect its key and vocal range                                  |
-| Audio Editor    | `/tools/audio-edit`     | Audio    | Multitrack editor: arrange, split, trim, fade and mix audio, then export                                    |
-| Video Converter | `/tools/video-convert`  | Video    | Convert between MP4, MOV, MKV, WebM, AVI and WMV in batches, repackage without loss when possible           |
-| Video Extract   | `/tools/video-extract`  | Video    | Pull the audio and keyframes out of a video, pick frames and save them all                                  |
-| Video Editor    | `/tools/video-edit`     | Video    | Multichannel editor: transform, filters, transitions, effects, text, captions, masks, keyframes, MP4 export |
-| Image Converter | `/tools/image-convert`  | Images   | Convert between JPEG, PNG, GIF, WebP, AVIF and HEIC/HEIF in batches, resize, pick the quality               |
+| Tool            | Route                   | Category | Description                                                                                                                       |
+| --------------- | ----------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Audio Converter | `/tools/audio-convert`  | Audio    | Convert between MP3, M4A, WAV and FLAC in batches, pick the quality                                                               |
+| Audio Splitter  | `/tools/audio-split`    | Audio    | Cut audio into parts at any point or by time range, works on videos too                                                           |
+| Vocal Isolator  | `/tools/vocal-isolator` | Audio    | Split a song into vocals and music with AI, detect its key and vocal range                                                        |
+| Audio Editor    | `/tools/audio-edit`     | Audio    | Multitrack editor: arrange, split, trim, fade and mix audio, then export                                                          |
+| Video Converter | `/tools/video-convert`  | Video    | Convert between MP4, MOV, MKV, WebM, AVI and WMV in batches, repackage without loss when possible                                 |
+| Video Extract   | `/tools/video-extract`  | Video    | Pull the audio and keyframes out of a video, pick frames and save them all                                                        |
+| Video Editor    | `/tools/video-edit`     | Video    | Multichannel editor: transform, filters, Adjust color grading, transitions, effects, text, captions, masks, keyframes, MP4 export |
+| Image Converter | `/tools/image-convert`  | Images   | Convert between JPEG, PNG, GIF, WebP, AVIF and HEIC/HEIF in batches, resize, pick the quality                                     |
 
 ## Getting started
 
@@ -278,10 +278,11 @@ Pure logic lives in `src/tools/video/extract/keyframes.ts` and `src/tools/video/
 
 - Multichannel timeline for video, image, audio, text and effect channels, with snapping, zoom and drag to reorder.
 - WebGL2 preview and export share one compositor: transform, 30 filters, 30 transitions, 31 effects, background removal (green screen or AI), masks (shapes, pen, image/video, track matte), 16 blend modes and keyframes.
+- Adjust tab for color grading, in the same shader as the export: Basic (light, white balance with an eyedropper, vibrance, clarity, dehaze, sharpen, vignette, grain), Curves (RGB, R, G, B), HSL for 8 color bands, shadow, midtone and highlight color wheels, and 3D `.cube` LUTs. Histogram, waveform and vectorscope, Auto, a Before / After split on the Preview, copy and paste, saved looks, and adjustment layers that grade every channel below them. Basic values take keyframes.
 - Text with 19 style presets and animations, captions from SRT/VTT or AI (Whisper), exported as SRT.
 - MP4 export with WebCodecs H.264, muxed by ffmpeg.wasm.
 
-Pure logic lives in `src/tools/video/edit/` (`project.ts`, `scene.ts`, `keyframes.ts`, `mask.ts`, `text.ts`, `captions.ts`, `effects.ts`, `transitions.ts`), all unit tested.
+Pure logic lives in `src/tools/video/edit/` (`project.ts`, `scene.ts`, `keyframes.ts`, `mask.ts`, `color.ts`, `lut.ts`, `scopes.ts`, `text.ts`, `captions.ts`, `effects.ts`, `transitions.ts`), all unit tested.
 
 ## Architecture
 
@@ -452,6 +453,7 @@ The tool then appears on the home page, in search and at `/tools/<slug>`. Each t
 - The Image Converter decodes each image whole: very large images (over about 100 megapixels) can run out of memory, especially on phones. Use a smaller max size.
 - HEIC output needs cross-origin isolation (for `SharedArrayBuffer`) and downloads the multi-threaded ffmpeg core (about 32 MB) the first time.
 - Prompt to Image needs a connection and a fal.ai account with credit. Reference images are sent with every request of a run (about 1 MB for four photos), rather than uploaded once. Prices shown are fal's estimates, not a price lock. Generated images are kept only until the page is reloaded.
+- Video Editor LUTs are kept for the session only: after a reload, load the `.cube` file again.
 - Key detection is an estimate: it can confuse a major key with its relative minor (C major and A minor).
 
 ## License

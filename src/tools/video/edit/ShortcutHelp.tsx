@@ -19,6 +19,8 @@ const keys: [ReactNode, string][] = [
   [<Kbd key="k">G</Kbd>, 'Guides and safe area'],
   [<Kbd key="k">N</Kbd>, 'Snapping on or off'],
   [<Kbd key="k">Alt</Kbd>, 'Drag without snapping'],
+  [<Kbd key="k">\</Kbd>, 'Hold: color before Filter and Adjust'],
+  [<Kbd key="k">Shift K</Kbd>, 'Keyframe every value of the tab'],
 ]
 
 const mouse: [string, string][] = [

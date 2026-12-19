@@ -4,6 +4,7 @@
  * Shared by the preview and the export, so both show the same frame.
  * Pure and unit-tested.
  */
+import { type ColorAdjust, isNeutralColor } from './color'
 import { type EffectUniforms, effectUniforms } from './effects'
 import { animateAt } from './keyframes'
 import { type BlendMode, matteChannels, matteTime } from './mask'
@@ -46,9 +47,11 @@ export type Layer =
     }
   /** An effect segment: changes everything drawn so far (the channels below it). */
   | { kind: 'effect'; effect: EffectUniforms }
+  /** An adjustment layer: grades everything drawn so far. `time`: seconds into it (grain). */
+  | { kind: 'adjust'; color: ColorAdjust; time: number; mix?: never }
 
 /** A layer that draws pictures: one clip, or a transition. */
-export type PictureLayer = Exclude<Layer, { kind: 'effect' }>
+export type PictureLayer = Exclude<Layer, { kind: 'effect' } | { kind: 'adjust' }>
 
 /** Media lengths, so a transition reaching past the end of a video holds its last frame. */
 export type MediaDurations = (mediaId: string) => number | undefined
@@ -156,8 +159,13 @@ export function layersAt(p: VProject, t: number, durationOf: MediaDurations): La
       const segment = p.clips.find(
         (c) => c.trackId === channel.id && c.kind === 'effect' && t >= c.start && t < clipEnd(c),
       )
-      const fx = segment?.effects[0]
-      const u = segment && fx ? effectUniforms(fx, t - segment.start, segment.duration) : null
+      if (!segment) continue
+      // Its grade first (keyframed values as they are now), then its effect.
+      const shown = animateAt(segment, t)
+      if (!isNeutralColor(shown.color) && shown.color)
+        layers.push({ kind: 'adjust', color: shown.color, time: t - segment.start })
+      const fx = segment.effects[0]
+      const u = fx ? effectUniforms(fx, t - segment.start, segment.duration) : null
       if (u) layers.push({ kind: 'effect', effect: u })
       continue
     }
@@ -200,7 +208,9 @@ export function layerClips(layers: Layer[]): ClipLayer[] {
  */
 export function pictureClips(layers: Layer[]): ClipLayer[] {
   const stencils = layers.flatMap((l) =>
-    l.kind !== 'effect' && l.mix?.stencil?.layer ? [l.mix.stencil.layer] : [],
+    l.kind !== 'effect' && l.kind !== 'adjust' && l.mix?.stencil?.layer
+      ? [l.mix.stencil.layer]
+      : [],
   )
   const shown = [...layerClips(layers), ...layerClips(stencils)]
   return [...shown, ...shown.flatMap((l) => (l.matte ? [{ ...l.matte, effects: [] }] : []))]

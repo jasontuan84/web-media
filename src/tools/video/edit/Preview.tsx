@@ -27,6 +27,7 @@ import {
 import { TextPictures, textLayout, textSize } from './render/textRaster'
 import { VideoPool } from './render/videoPool'
 import { type ClipLayer, type Layer, layerClips, layersAt, pictureClips } from './scene'
+import { computeScopes, publishScopes } from './scopes'
 import type { ProjectSettings } from './settings'
 import { placeOffset, type TextData, type TextPlace, textFrame } from './text'
 import {
@@ -84,6 +85,13 @@ interface Props {
   blendPreview: { clipId: string; blend: BlendMode } | null
   /** The Mask tab is open: the selected clip's shape mask gets its own handles. */
   maskEdit: boolean
+  /** Before / After: left of `split` (0..1) shows the frame without Filter and Adjust. */
+  compare: { split: number } | null
+  onCompareSplit: (split: number) => void
+  /** Measure the frame for the Adjust scopes (see scopes.ts). */
+  scopes: boolean
+  /** What the eyedropper is for, shown over the picture. */
+  pickHint?: string
 }
 
 /** Length of the looping try-out of a hovered effect, in seconds. */
@@ -153,6 +161,10 @@ export function Preview({
   onTextInput,
   blendPreview,
   maskEdit,
+  compare,
+  onCompareSplit,
+  scopes,
+  pickHint = 'Click the screen color',
 }: Props) {
   const fontsVersion = useFontsVersion()
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -181,6 +193,8 @@ export function Preview({
     animTry,
     editing,
     blendPreview,
+    compare,
+    scopes,
   })
   live.current = {
     project,
@@ -199,6 +213,8 @@ export function Preview({
     animTry,
     editing,
     blendPreview,
+    compare,
+    scopes,
   }
   /** The picture each clip on screen shows now, for the eyedropper. */
   const pictures = useRef(new Map<string, PictureSource>())
@@ -235,6 +251,8 @@ export function Preview({
     videos.onDrop = (el) => compositor.current?.forget(el)
     const texts = new TextPictures()
     let queued = 0
+    // Scopes cost a read back from the GPU: a few times a second while playing.
+    let lastScopes = 0
     const render = () => {
       const c = compositor.current
       if (!c) return
@@ -313,6 +331,9 @@ export function Preview({
         const picture = clip.kind === 'image' ? item?.bitmap : elements.get(clip.id)
         if (picture) pictures.current.set(clip.id, picture)
       }
+      const now = performance.now()
+      const measure = s.scopes && (!s.playing || now - lastScopes > 200)
+      if (measure) lastScopes = now
       c.render({
         frame: s.frame,
         layers,
@@ -334,6 +355,11 @@ export function Preview({
         maskOf: s.maskOf,
         inspect: s.inspect,
         checker: s.checker,
+        time: t,
+        compare: s.compare,
+        onScopes: measure
+          ? (pixels, w, h) => publishScopes(computeScopes(pixels, w, h))
+          : undefined,
       })
     }
     draw.current = () => {
@@ -412,6 +438,8 @@ export function Preview({
     editing,
     fontsVersion,
     blendPreview,
+    compare,
+    scopes,
   ])
 
   /* Transform box. */
@@ -849,7 +877,7 @@ export function Preview({
             onPointerLeave={() => setLoupe(null)}
           >
             <p className="pointer-events-none absolute inset-x-0 top-2 mx-auto w-fit max-w-[calc(100%-16px)] truncate rounded-full bg-black/70 px-3 py-1 text-[11px] font-medium whitespace-nowrap text-white shadow-lg backdrop-blur">
-              Click the screen color · Esc to cancel
+              {pickHint} · Esc to cancel
             </p>
           </div>
         )}
@@ -882,6 +910,7 @@ export function Preview({
             )}
           </div>
         )}
+        {compare && <CompareSplit split={compare.split} onSplit={onCompareSplit} />}
         {status && (
           <p className="pointer-events-none absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white shadow-lg backdrop-blur">
             <span className="size-1.5 animate-pulse rounded-full bg-fuchsia-400" />
@@ -893,10 +922,78 @@ export function Preview({
   )
 }
 
+/**
+ * Compare: a line over the frame, Before (no Filter, no Adjust) on its
+ * left. Drag the knob, or focus it and use the arrow keys.
+ */
+function CompareSplit({ split, onSplit }: { split: number; onSplit: (split: number) => void }) {
+  const at = `${split * 100}%`
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      <span
+        className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.35)]"
+        style={{ left: at }}
+      />
+      {split > 0.08 && (
+        <span className="absolute top-2 left-2 rounded-md bg-black/65 px-2 py-0.5 text-[11px] font-semibold text-white">
+          Before
+        </span>
+      )}
+      {split < 0.92 && (
+        <span className="absolute top-2 right-2 rounded-md bg-purple-600/90 px-2 py-0.5 text-[11px] font-semibold text-white">
+          After
+        </span>
+      )}
+      <button
+        type="button"
+        role="slider"
+        aria-label="Before and after split"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(split * 100)}
+        title="Drag to compare · \ shows Before while held"
+        className="pointer-events-auto absolute top-1/2 grid size-8 -translate-1/2 cursor-ew-resize touch-none place-items-center rounded-full border-2 border-white bg-zinc-900/85 text-white shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+        style={{ left: at }}
+        onPointerDown={(e) => {
+          e.preventDefault()
+          const box = e.currentTarget.parentElement?.getBoundingClientRect()
+          if (!box) return
+          capture(
+            e,
+            (m) => onSplit(Math.min(1, Math.max(0, (m.clientX - box.left) / box.width))),
+            () => {},
+          )
+        }}
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 0.1 : 0.02
+          if (e.key === 'ArrowLeft') onSplit(Math.max(0, split - step))
+          else if (e.key === 'ArrowRight') onSplit(Math.min(1, split + step))
+          else if (e.key === 'Home') onSplit(0)
+          else if (e.key === 'End') onSplit(1)
+          else return
+          e.preventDefault()
+          e.stopPropagation()
+        }}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="size-4"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          aria-hidden="true"
+        >
+          <path d="m9 6-6 6 6 6M15 6l6 6-6 6" />
+        </svg>
+      </button>
+    </div>
+  )
+}
+
 function withFilter(layer: Layer, clipId: string, filter: FilterSettings): Layer {
   const swap = <T extends { clip: VClip }>(side: T): T =>
     side.clip.id === clipId ? { ...side, clip: { ...side.clip, filter } } : side
-  if (layer.kind === 'effect') return layer
+  if (layer.kind === 'effect' || layer.kind === 'adjust') return layer
   return layer.kind === 'clip'
     ? swap(layer)
     : { ...layer, from: swap(layer.from), to: swap(layer.to) }

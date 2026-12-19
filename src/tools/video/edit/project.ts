@@ -6,6 +6,7 @@
  */
 import * as A from '../../audio/edit/project'
 import { type BackgroundRemoval, noRemoval } from './background'
+import { type ColorAdjust, neutralColor } from './color'
 import {
   clampEffect,
   DEFAULT_EFFECT_DURATION,
@@ -54,6 +55,11 @@ export interface VClip extends A.Clip {
   mask?: ClipMask
   /** Animated transform and mask values. */
   keys?: ClipKeys
+  /**
+   * Adjust: the hand grade (Basic, Curves, HSL, Wheels, LUT). On an effect
+   * segment it grades every channel below, like an adjustment layer.
+   */
+  color?: ColorAdjust
 }
 
 export interface VProject {
@@ -278,6 +284,42 @@ export function addEffectClip(p: VProject, input: NewEffectClip): VProject {
   return { ...p, clips: [...p.clips, clip], selection: [clip.id], activeTrack: input.channelId }
 }
 
+/** Name and source of an adjustment layer: an effect segment that only grades. */
+export const ADJUSTMENT_SOURCE = 'fx:adjustment'
+export const ADJUSTMENT_ID = 'adjustment'
+
+/**
+ * Puts an adjustment layer on an effect channel: a segment with no effect
+ * of its own whose Adjust grades every channel below it.
+ */
+export function addAdjustmentClip(p: VProject, input: Omit<NewEffectClip, 'effectId'>): VProject {
+  const channel = p.tracks.find((t) => t.id === input.channelId)
+  if (channel?.kind !== 'effect') return p
+  const duration = round(Math.max(MIN_CLIP, input.duration ?? DEFAULT_EFFECT_DURATION))
+  const start = A.nextFreeStart(p.clips, input.channelId, duration, input.at)
+  const clip: VClip = {
+    id: uid('c'),
+    trackId: input.channelId,
+    sourceId: ADJUSTMENT_SOURCE,
+    name: 'Adjustment layer',
+    kind: 'effect',
+    start,
+    offset: IMAGE_HANDLE,
+    duration,
+    gain: 1,
+    fadeIn: 0,
+    fadeOut: 0,
+    transform: identityTransform,
+    filter: defaultFilter,
+    background: noRemoval,
+    transition: null,
+    detachAudio: false,
+    effects: [],
+    color: neutralColor,
+  }
+  return { ...p, clips: [...p.clips, clip], selection: [clip.id], activeTrack: input.channelId }
+}
+
 /** Replaces the effect of a segment, or of one clip effect (by key), keeping its timing. */
 export function setClipEffects(p: VProject, clipId: string, list: EffectInstance[]): VProject {
   const clip = p.clips.find((c) => c.id === clipId)
@@ -481,6 +523,7 @@ export type ClipPatch = Partial<
     | 'blend'
     | 'mask'
     | 'keys'
+    | 'color'
   >
 >
 

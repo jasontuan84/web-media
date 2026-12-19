@@ -69,6 +69,22 @@ uniform float u_fade;
 uniform float u_vignette;
 uniform vec3 u_shadows;
 uniform vec3 u_highlights;
+// Adjust (color.ts): every slider -1..1 but exposure (stops).
+uniform bool u_adjust;
+uniform vec4 u_light;   // exposure, contrast, highlights, shadows
+uniform vec4 u_tone;    // whites, blacks, clarity, dehaze
+uniform vec4 u_wb;      // temperature, tint, vibrance, saturation
+uniform vec4 u_detail;  // sharpen, vignette, grain
+uniform float u_grainSeed;
+uniform bool u_curvesOn;
+uniform sampler2D u_curves;
+uniform bool u_hslOn;
+uniform vec3 u_hsl[8];
+uniform bool u_wheelsOn;
+uniform vec4 u_wheels[3];
+uniform float u_lutMix;
+uniform float u_lutSize;
+uniform highp sampler3D u_lut;
 out vec4 outColor;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -77,6 +93,110 @@ vec3 hueRotate(vec3 c, float a) {
   const vec3 k = vec3(0.57735);
   float ca = cos(a);
   return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca);
+}
+
+vec3 rgb2hsv(vec3 c) {
+  vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+  vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+  float d = q.x - min(q.w, q.y);
+  return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1e-10)), d / (q.x + 1e-10), q.x);
+}
+
+vec3 hsv2rgb(vec3 c) {
+  vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
+  return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
+}
+
+float bell(float x, float c, float w) {
+  float d = (x - c) / w;
+  return exp(-d * d);
+}
+
+float grainHash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+/** Basic: exposure, white balance, contrast, tones, clarity, dehaze, vibrance, saturation. */
+vec3 adjustBasic(vec3 c, float localL) {
+  c *= exp2(u_light.x);
+  // White balance as channel gains, kept at the same brightness.
+  vec3 gain = vec3(1.0 + 0.25 * u_wb.x, 1.0 - 0.25 * u_wb.y, 1.0 - 0.25 * u_wb.x);
+  c *= gain / dot(gain, LUMA);
+  float l = clamp(dot(c, LUMA), 0.0, 1.0);
+  // Tones: each slider lifts or lowers its own part of the range.
+  float dl = u_tone.y * 0.18 * bell(l, 0.0, 0.18)
+    + u_light.w * 0.28 * bell(l, 0.25, 0.2)
+    + u_light.z * 0.28 * bell(l, 0.75, 0.2)
+    + u_tone.x * 0.18 * bell(l, 1.0, 0.18);
+  c += dl;
+  // Contrast around mid grey, softer at the ends.
+  c = mix(c, (c - 0.5) * (1.0 + u_light.y) + 0.5, 1.0 - 0.3 * abs(u_light.y));
+  // Clarity: local contrast in the midtones.
+  l = clamp(dot(c, LUMA), 0.0, 1.0);
+  // Capped, so strong edges get no bright or dark halo.
+  c += clamp(l - localL, -0.12, 0.12) * u_tone.z * 0.8 * (4.0 * l * (1.0 - l));
+  // Dehaze: take away (or add) a veil of light.
+  if (u_tone.w > 0.0) {
+    float k = u_tone.w * 0.35;
+    c = (c - k * 0.35) / (1.0 - k * 0.35);
+    c = mix(vec3(dot(c, LUMA)), c, 1.0 + u_tone.w * 0.35);
+  } else if (u_tone.w < 0.0) {
+    c = mix(c, vec3(0.78), -u_tone.w * 0.45);
+  }
+  // Vibrance: saturation that spares the colors already strong.
+  l = dot(c, LUMA);
+  float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  c = mix(vec3(l), c, 1.0 + u_wb.z * (1.0 - clamp(sat, 0.0, 1.0)));
+  c = mix(vec3(l), c, 1.0 + u_wb.w);
+  return c;
+}
+
+vec3 adjustCurves(vec3 c) {
+  vec3 x = clamp(c, 0.0, 1.0) * (255.0 / 256.0) + 0.5 / 256.0;
+  // The luma (RGB) curve on each channel, then each channel's own.
+  vec3 l = vec3(texture(u_curves, vec2(x.r, 0.5)).a, texture(u_curves, vec2(x.g, 0.5)).a, texture(u_curves, vec2(x.b, 0.5)).a);
+  l = l * (255.0 / 256.0) + 0.5 / 256.0;
+  return vec3(texture(u_curves, vec2(l.r, 0.5)).r, texture(u_curves, vec2(l.g, 0.5)).g, texture(u_curves, vec2(l.b, 0.5)).b);
+}
+
+vec3 adjustWheels(vec3 c) {
+  float l = clamp(dot(c, LUMA), 0.0, 1.0);
+  float ws = (1.0 - l) * (1.0 - l);
+  float wm = 4.0 * l * (1.0 - l);
+  float wh = l * l;
+  c += u_wheels[0].rgb * 0.35 * ws + u_wheels[1].rgb * 0.3 * wm + u_wheels[2].rgb * 0.35 * wh;
+  c += u_wheels[0].a * 0.3 * ws + u_wheels[1].a * 0.25 * wm + u_wheels[2].a * 0.3 * wh;
+  return c;
+}
+
+/** HSL: the two bands around the hue share it (see color.ts bandWeights). */
+vec3 adjustHsl(vec3 c) {
+  vec3 hsv = rgb2hsv(clamp(c, 0.0, 1.0));
+  float h = hsv.x * 360.0;
+  float centers[9] = float[9](0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 270.0, 300.0, 360.0);
+  vec3 a = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    if (h >= centers[i] && h < centers[i + 1]) {
+      float t = (h - centers[i]) / (centers[i + 1] - centers[i]);
+      t = t * t * (3.0 - 2.0 * t);
+      int j = i == 7 ? 0 : i + 1;
+      a = mix(u_hsl[i], u_hsl[j], t);
+    }
+  }
+  // Greys have no hue: leave them be.
+  float k = smoothstep(0.02, 0.2, hsv.y);
+  hsv.x = fract(hsv.x + a.x * k * (30.0 / 360.0) + 1.0);
+  hsv.y = clamp(hsv.y * (1.0 + a.y * k), 0.0, 1.0);
+  vec3 o = hsv2rgb(hsv);
+  return o + a.z * k * 0.3 * hsv.y;
+}
+
+vec3 adjustLut(vec3 c) {
+  vec3 x = clamp(c, 0.0, 1.0) * ((u_lutSize - 1.0) / u_lutSize) + 0.5 / u_lutSize;
+  return mix(c, texture(u_lut, x).rgb, u_lutMix);
 }
 
 float sdRoundBox(vec2 p, vec2 b, float r) {
@@ -162,6 +282,30 @@ vec2 chromaOf(vec3 c) {
 void main() {
   vec4 tex = texture(u_tex, v_uv);
   vec3 c = tex.rgb;
+  // Adjust's sharpen and clarity compare each pixel with its neighbors.
+  vec3 sharpDelta = vec3(0.0);
+  float localL = 0.0;
+  if (u_adjust && (u_detail.x != 0.0 || u_tone.z != 0.0)) {
+    vec2 px = 1.0 / vec2(textureSize(u_tex, 0));
+    if (u_detail.x != 0.0) {
+      vec3 near = (texture(u_tex, v_uv + vec2(px.x, 0.0)).rgb + texture(u_tex, v_uv - vec2(px.x, 0.0)).rgb
+        + texture(u_tex, v_uv + vec2(0.0, px.y)).rgb + texture(u_tex, v_uv - vec2(0.0, px.y)).rgb) * 0.25;
+      // Below a small threshold the difference is noise or 8-bit steps: left alone.
+      vec3 d = c - near;
+      sharpDelta = sign(d) * max(abs(d) - 0.004, 0.0) * u_detail.x * 1.4;
+    }
+    if (u_tone.z != 0.0) {
+      vec2 r = max(px * 10.0, vec2(0.004));
+      float sum = 0.0;
+      // Two rings, the inner one turned half a step: a smooth enough local average.
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.785398;
+        sum += dot(texture(u_tex, v_uv + vec2(cos(a), sin(a)) * r).rgb, LUMA);
+        sum += dot(texture(u_tex, v_uv + vec2(cos(a + 0.3927), sin(a + 0.3927)) * r * 0.5).rgb, LUMA);
+      }
+      localL = clamp(sum / 16.0 * exp2(u_light.x), 0.0, 1.0);
+    }
+  }
   float keep = 1.0;
   int removal = u_view == 2 ? 0 : u_removal;
   if (removal == 1) {
@@ -187,6 +331,10 @@ void main() {
     return;
   }
   tex.a *= keep;
+  if (u_adjust) {
+    c += sharpDelta;
+    c = adjustBasic(c, localL);
+  }
   if (u_filter) {
     c += u_brightness;
     c = (c - 0.5) * u_contrast + 0.5;
@@ -204,6 +352,22 @@ void main() {
     c = u_fade * 0.3 + c * (1.0 - u_fade * 0.3);
     float v = 1.0 - smoothstep(0.35, 0.8, length(v_uv - 0.5));
     c *= mix(1.0, v, u_vignette);
+    c = clamp(c, 0.0, 1.0);
+  }
+  if (u_adjust) {
+    if (u_curvesOn) c = adjustCurves(c);
+    if (u_wheelsOn) c = adjustWheels(c);
+    if (u_hslOn) c = adjustHsl(c);
+    if (u_lutMix > 0.0) c = adjustLut(c);
+    if (u_detail.y != 0.0) {
+      float d = smoothstep(0.3, 0.85, length(v_uv - 0.5));
+      c = u_detail.y < 0.0 ? c * (1.0 + u_detail.y * 0.85 * d) : mix(c, vec3(1.0), u_detail.y * 0.7 * d);
+    }
+    if (u_detail.z > 0.0) {
+      float n = grainHash(floor(v_uv * vec2(textureSize(u_tex, 0))) + u_grainSeed * 17.31) - 0.5;
+      float l = clamp(dot(c, LUMA), 0.0, 1.0);
+      c += n * u_detail.z * 0.09 * (0.35 + 4.0 * l * (1.0 - l));
+    }
     c = clamp(c, 0.0, 1.0);
   }
   float a = tex.a * u_opacity * clipMask();

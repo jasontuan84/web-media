@@ -6,7 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+## 1.2.0 - 2026-12-19
+
 ### Added
+
+- Video Editor Adjust tab, the hand grade of a clip, run by the same shader in the Preview and the Export (Basic, then the Filter look, Curves, Wheels, HSL, LUT, vignette and grain):
+  - Basic: Exposure, Contrast, Highlights, Shadows, Whites, Blacks; Temperature and Tint with a white balance eyedropper, Vibrance, Saturation; Clarity, Dehaze, Sharpen, Vignette, Grain. Colored tracks, a dot on changed values, double click resets, and every value takes keyframes (Shift+K keys them all)
+  - Curves: RGB, Red, Green and Blue, up to 8 points on a monotone curve that never overshoots, over the frame's histogram; click to add, drag, double click to remove, arrow keys and In/Out fields; presets
+  - HSL for 8 color bands, by color or by property, with an eyedropper that picks the band; greys are left alone
+  - Color wheels for shadows, midtones and highlights, each with a brightness slider
+  - LUT: load a 3D .cube file (up to 65³) and set its intensity; it stays on the device
+  - Scopes: histogram with clipping warnings, waveform and vectorscope of the frame on screen
+  - Auto (exposure, whites and blacks from the frame), Compare (drag the Before / After split on the Preview, or hold \\), Copy and Paste, Apply to channel, Save as look; each group can be switched off or reset on its own
+- Video Editor adjustment layers: an Adjustment layer in the Effects library grades every channel below it while it lasts, with keyframes like a clip
 
 - Settings page (gear in the header) with Appearance (Light, Dark, System) and AI Connect
 - AI Connect for fal.ai: paste a key, test it for free, then it is saved in this browser only; masked key, Test connection, Replace key and Remove key. The page states that the key never leaves the browser except in requests to fal.ai
@@ -52,6 +64,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Video Editor Filter tab keeps the 30 looks and their intensity; its four manual sliders moved to Adjust, which has a link from there
 - Home page and header list the categories as Images, Audio, Video
 - The theme switch moved from the header into Settings
 - The footer now says AI tools run on fal.ai

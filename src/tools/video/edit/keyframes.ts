@@ -5,6 +5,7 @@
  * time (its offset plus the time since its start), so splitting or trimming
  * a clip leaves every keyframe on the same picture. Pure and unit-tested.
  */
+import { type BasicKey, neutralColor } from './color'
 import type { PathPoint } from './mask'
 import { clipEnd, type VClip, type VProject } from './project'
 
@@ -31,13 +32,14 @@ export type KeyTrack =
   | 'mask.roundness'
   | 'mask.expand'
   | 'mask.path'
+  | `color.${BasicKey}`
 
 export type ClipKeys = Partial<Record<KeyTrack, Keyframe[]>>
 
 interface TrackDef {
   id: KeyTrack
   name: string
-  group: 'transform' | 'mask'
+  group: 'transform' | 'mask' | 'color'
   get: (clip: VClip) => number[] | null
   set: (clip: VClip, v: number[]) => VClip
 }
@@ -111,6 +113,19 @@ export const keyTracks: TrackDef[] = [
         ? { ...c, mask: { ...c.mask, shape: { ...c.mask.shape, path: unflattenPath(v) } } }
         : c,
   },
+  // Adjust's Basic sliders. A clip without a grade reads neutral values.
+  ...(Object.keys(neutralColor.basic) as BasicKey[]).map(
+    (key): TrackDef => ({
+      id: `color.${key}`,
+      name: key[0].toUpperCase() + key.slice(1),
+      group: 'color',
+      get: (c) => [(c.color ?? neutralColor).basic[key]],
+      set: (c, v) => {
+        const color = c.color ?? neutralColor
+        return { ...c, color: { ...color, basic: { ...color.basic, [key]: v[0] } } }
+      },
+    }),
+  ),
 ]
 
 const trackDef = (id: KeyTrack) => keyTracks.find((t) => t.id === id) as TrackDef
@@ -346,7 +361,7 @@ export function mapClip(p: VProject, id: string, update: (clip: VClip) => VClip)
 export function editAt(
   p: VProject,
   id: string,
-  patch: Partial<Pick<VClip, 'transform' | 'mask'>>,
+  patch: Partial<Pick<VClip, 'transform' | 'mask' | 'color'>>,
   t: number,
 ): VProject {
   return mapClip(p, id, (clip) => {

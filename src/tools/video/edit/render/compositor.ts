@@ -5,8 +5,10 @@
  * code and show the same frame.
  */
 import { hexToRgb as hexToBytes } from '../background'
+import { type ColorAdjust, colorUniforms, isNeutralColor } from '../color'
 import type { EffectUniforms } from '../effects'
 import { isNeutral, resolveFilter } from '../filters'
+import { lutById } from '../lut'
 import { blendById, matteScale, shapeCode } from '../mask'
 import type { VClip } from '../project'
 import { type ClipLayer, type Layer, layerClips, type PictureLayer } from '../scene'
@@ -42,7 +44,19 @@ export interface FrameScene {
   inspect?: { clipId: string; view: InspectView } | null
   /** Preview only: a checkerboard where the frame is transparent. */
   checker?: boolean
+  /** Timeline time, in seconds: moves Adjust's grain. */
+  time?: number
+  /**
+   * Preview only: Before / After. Left of `split` (0..1 of the width) the
+   * frame shows without Filter and Adjust.
+   */
+  compare?: { split: number } | null
+  /** Preview only: called with a small copy of the finished frame (RGBA, bottom row first). */
+  onScopes?: (pixels: Uint8Array, width: number, height: number) => void
 }
+
+/** Width of the frame copy handed to onScopes. */
+const SCOPE_WIDTH = 240
 
 export type InspectView = 'result' | 'matte' | 'original'
 
@@ -78,7 +92,18 @@ interface Target {
  * background, the frame while effects change it (acc), and one clip while
  * its own effects run (fx).
  */
-type TargetKey = 'from' | 'to' | 'small' | 'accA' | 'accB' | 'fxA' | 'fxB' | 'layer' | 'stencil'
+type TargetKey =
+  | 'from'
+  | 'to'
+  | 'small'
+  | 'accA'
+  | 'accB'
+  | 'fxA'
+  | 'fxB'
+  | 'layer'
+  | 'stencil'
+  | 'before'
+  | 'scope'
 
 /** The blurred background is drawn this many times smaller, then scaled up. */
 const BLUR_DOWNSCALE = 16
@@ -105,6 +130,13 @@ export class Compositor {
   private pens = new PenMasks()
   private penTextures = new Map<HTMLCanvasElement, WebGLTexture>()
   private targets: Partial<Record<TargetKey, Target>> = {}
+  /** Adjust's curve table (unit 4), uploaded again for each graded draw. */
+  private curves: WebGLTexture
+  /** Imported LUTs by registry key (unit 5), and an empty one for the rest. */
+  private luts = new Map<string, WebGLTexture>()
+  private blank3d: WebGLTexture
+  /** Set while drawing the Before side of Compare: Filter and Adjust are skipped. */
+  private noColor = false
   readonly canvas: HTMLCanvasElement | OffscreenCanvas
 
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas, { preserve = false } = {}) {
@@ -145,6 +177,94 @@ export class Compositor {
     // Bound to the mask units when a clip has no mask, so no sampler ever
     // points at a texture that is also being drawn into.
     this.blank = this.maskTexture({ data: new Uint8Array([255]), width: 1, height: 1 })
+    this.curves = gl.createTexture() as WebGLTexture
+    gl.bindTexture(gl.TEXTURE_2D, this.curves)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA16F,
+      256,
+      1,
+      0,
+      gl.RGBA,
+      gl.FLOAT,
+      new Float32Array(1024),
+    )
+    this.blank3d = this.lutTexture(2, new Float32Array(24))
+  }
+
+  /** A 3D texture of a LUT: size³ RGB entries, red fastest. */
+  private lutTexture(size: number, data: Float32Array): WebGLTexture {
+    const gl = this.gl
+    const tex = gl.createTexture() as WebGLTexture
+    gl.bindTexture(gl.TEXTURE_3D, tex)
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB16F, size, size, size, 0, gl.RGB, gl.FLOAT, data)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    return tex
+  }
+
+  /**
+   * Adjust uniforms (curves on unit 4, LUT on unit 5) for the bound clip
+   * program; `color` null (or Compare's Before side) turns it off.
+   */
+  private setColor(color: ColorAdjust | null | undefined, time: number) {
+    const gl = this.gl
+    const p = this.clip
+    const on = !!color && !this.noColor && !isNeutralColor(color)
+    gl.uniform1i(this.u(p, 'u_adjust'), on ? 1 : 0)
+    let lut = this.blank3d
+    let lutMix = 0
+    let lutSize = 2
+    let curvesOn = false
+    if (on && color) {
+      const u = colorUniforms(color)
+      gl.uniform4fv(this.u(p, 'u_light'), u.light)
+      gl.uniform4fv(this.u(p, 'u_tone'), u.tone)
+      gl.uniform4fv(this.u(p, 'u_wb'), u.color)
+      gl.uniform4fv(this.u(p, 'u_detail'), u.detail)
+      gl.uniform1f(this.u(p, 'u_grainSeed'), Math.floor(time * 24) % 997)
+      gl.uniform1i(this.u(p, 'u_hslOn'), u.hsl ? 1 : 0)
+      if (u.hsl) gl.uniform3fv(this.u(p, 'u_hsl'), u.hsl)
+      gl.uniform1i(this.u(p, 'u_wheelsOn'), u.wheels ? 1 : 0)
+      if (u.wheels) gl.uniform4fv(this.u(p, 'u_wheels'), u.wheels)
+      if (u.curves) {
+        curvesOn = true
+        gl.activeTexture(gl.TEXTURE4)
+        gl.bindTexture(gl.TEXTURE_2D, this.curves)
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 1, gl.RGBA, gl.FLOAT, u.curves)
+      }
+      const table = u.lut ? lutById(u.lut.id) : undefined
+      if (u.lut && table) {
+        let tex = this.luts.get(u.lut.id)
+        if (!tex) {
+          tex = this.lutTexture(table.size, table.data)
+          this.luts.set(u.lut.id, tex)
+        }
+        lut = tex
+        lutMix = Math.min(1, Math.max(0, u.lut.intensity))
+        lutSize = table.size
+      }
+    }
+    gl.uniform1i(this.u(p, 'u_curvesOn'), curvesOn ? 1 : 0)
+    gl.uniform1f(this.u(p, 'u_lutMix'), lutMix)
+    gl.uniform1f(this.u(p, 'u_lutSize'), lutSize)
+    gl.activeTexture(gl.TEXTURE4)
+    gl.bindTexture(gl.TEXTURE_2D, this.curves)
+    gl.uniform1i(this.u(p, 'u_curves'), 4)
+    gl.activeTexture(gl.TEXTURE5)
+    gl.bindTexture(gl.TEXTURE_3D, lut)
+    gl.uniform1i(this.u(p, 'u_lut'), 5)
+    gl.activeTexture(gl.TEXTURE0)
   }
 
   private maskTexture(mask: MaskFrame): WebGLTexture {
@@ -344,8 +464,9 @@ export class Compositor {
     this.setClipMask(scene, layer, box, opts.cover === true)
     gl.uniform2f(this.u(p, 'u_flip'), t.flipX ? -1 : 1, t.flipY ? -1 : 1)
     gl.uniform1f(this.u(p, 'u_opacity'), opts.cover ? 1 : t.opacity)
-    const filtered = !isNeutral(clip.filter)
+    const filtered = !this.noColor && !isNeutral(clip.filter)
     gl.uniform1i(this.u(p, 'u_filter'), filtered ? 1 : 0)
+    this.setColor(clip.color, scene.time ?? sourceTime)
     if (filtered) {
       const f = resolveFilter(clip.filter)
       gl.uniform1f(this.u(p, 'u_brightness'), f.brightness)
@@ -507,6 +628,41 @@ export class Compositor {
     gl.enable(gl.BLEND)
   }
 
+  /** An adjustment layer: grades `src` (the frame so far) into `dst`, through the clip shader. */
+  private applyAdjust(src: Target, dst: Target, color: ColorAdjust, time: number) {
+    const gl = this.gl
+    this.bindOutput(dst)
+    gl.disable(gl.BLEND)
+    const p = this.clip
+    this.activate(p)
+    // The unit quad stretched over the whole target; framebuffers are bottom row first, like clip space.
+    gl.uniformMatrix3fv(this.u(p, 'u_matrix'), false, [2, 0, 0, 0, 2, 0, 0, 0, 1])
+    gl.uniform2f(this.u(p, 'u_flip'), 1, 1)
+    gl.uniform1f(this.u(p, 'u_opacity'), 1)
+    gl.uniform1i(this.u(p, 'u_filter'), 0)
+    gl.uniform1i(this.u(p, 'u_clipMask'), 0)
+    gl.uniform1i(this.u(p, 'u_maskInvert'), 0)
+    gl.uniform1i(this.u(p, 'u_removal'), 0)
+    gl.uniform1i(this.u(p, 'u_view'), 0)
+    this.setColor(color, time)
+    // No unit may hold a framebuffer texture being drawn into.
+    for (const [unit, name] of [
+      [1, 'u_maskA'],
+      [2, 'u_maskB'],
+      [3, 'u_matte'],
+    ] as const) {
+      gl.activeTexture(gl.TEXTURE0 + unit)
+      gl.bindTexture(gl.TEXTURE_2D, this.blank)
+      gl.uniform1i(this.u(p, name), unit)
+    }
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, src.tex)
+    gl.uniform1i(this.u(p, 'u_tex'), 0)
+    gl.bindVertexArray(this.quad)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    gl.enable(gl.BLEND)
+  }
+
   /** Draws a framebuffer over the bound output. */
   private composite(src: Target, blend = true) {
     const gl = this.gl
@@ -582,18 +738,63 @@ export class Compositor {
     gl.activeTexture(gl.TEXTURE0)
   }
 
-  /** Draws the whole frame. */
+  /** Draws the whole frame, with Compare's Before side and the scope copy when asked. */
   render(scene: FrameScene) {
     const gl = this.gl
     const W = this.canvas.width
     const H = this.canvas.height
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    const split = scene.compare ? Math.min(1, Math.max(0, scene.compare.split)) : 0
+    let before: Target | null = null
+    if (split > 0) {
+      before = this.target('before', W, H)
+      this.noColor = true
+      try {
+        this.frameInto(scene, before)
+      } finally {
+        this.noColor = false
+      }
+    }
+    const final = this.frameInto(scene, null, !!scene.onScopes)
+    if (scene.onScopes && final) this.readScopes(final, scene.onScopes)
+    if (before) {
+      // The Before side over the left part of the frame.
+      this.bindOutput(null)
+      gl.enable(gl.SCISSOR_TEST)
+      gl.scissor(0, 0, Math.round(W * split), H)
+      this.composite(before, false)
+      gl.disable(gl.SCISSOR_TEST)
+    }
+  }
+
+  /** A small copy of a finished frame, read back for the scopes. */
+  private readScopes(src: Target, done: NonNullable<FrameScene['onScopes']>) {
+    const gl = this.gl
+    const w = Math.min(SCOPE_WIDTH, src.width)
+    const h = Math.max(1, Math.round((src.height * w) / src.width))
+    const t = this.target('scope', w, h)
+    this.bindOutput(t)
+    this.composite(src, false)
+    const pixels = new Uint8Array(w * h * 4)
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+    done(pixels, w, h)
+  }
+
+  /**
+   * Draws the frame into `final` (null: the canvas). With `keep`, the frame
+   * is drawn offscreen and that target returned, so it can be read again.
+   */
+  private frameInto(scene: FrameScene, final: Target | null, keep = false): Target | null {
+    const gl = this.gl
+    const W = this.canvas.width
+    const H = this.canvas.height
 
     // Effect segments, blend modes and stencils read the frame drawn so far:
     // draw it offscreen, then copy it out.
-    const offscreen = scene.layers.some((l) => l.kind === 'effect' || l.mix)
-    let out: Target | null = offscreen ? this.target('accA', W, H) : null
+    const offscreen =
+      keep || scene.layers.some((l) => l.kind === 'effect' || l.kind === 'adjust' || l.mix)
+    let out: Target | null = offscreen ? this.target('accA', W, H) : final
 
     const bg = scene.background
     const [r, g, b] = bg.kind === 'color' ? hexToRgb(bg.color) : [0, 0, 0]
@@ -635,13 +836,20 @@ export class Compositor {
 
     for (const layer of scene.layers) {
       if (layer.kind === 'effect') {
-        if (!out) continue
+        if (!out || out === final) continue
         const next = this.target(out === this.targets.accA ? 'accB' : 'accA', W, H)
         this.applyEffect(scene, out, next, layer.effect, false)
         out = next
         continue
       }
-      if (!layer.mix || !out) {
+      if (layer.kind === 'adjust') {
+        if (!out || out === final || this.noColor) continue
+        const next = this.target(out === this.targets.accA ? 'accB' : 'accA', W, H)
+        this.applyAdjust(out, next, layer.color, scene.time ?? layer.time)
+        out = next
+        continue
+      }
+      if (!layer.mix || !out || out === final) {
         this.drawPicture(scene, layer, out)
         continue
       }
@@ -684,10 +892,12 @@ export class Compositor {
       out = next
     }
 
-    if (out) {
-      this.bindOutput(null)
+    if (out && out !== final) {
+      this.bindOutput(final)
       this.composite(out, false)
+      return out
     }
+    return null
   }
 
   /**
@@ -706,6 +916,10 @@ export class Compositor {
     for (const tex of this.masks.values()) gl.deleteTexture(tex)
     this.masks.clear()
     gl.deleteTexture(this.blank)
+    gl.deleteTexture(this.curves)
+    gl.deleteTexture(this.blank3d)
+    for (const tex of this.luts.values()) gl.deleteTexture(tex)
+    this.luts.clear()
     for (const t of Object.values(this.targets)) {
       if (!t) continue
       gl.deleteFramebuffer(t.fbo)

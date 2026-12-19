@@ -5,8 +5,8 @@ import {
   FlipVertical2,
   Move,
   Palette,
-  RotateCcw,
   ScanFace,
+  SlidersHorizontal,
   Sparkles,
   SquareDashed,
   Type,
@@ -16,20 +16,14 @@ import {
 import type { CSSProperties } from 'react'
 import { cn } from '@/lib/cn'
 import { formatTime } from '../../audio/split/split'
+import { type AdjustControls, AdjustPanel } from './AdjustPanel'
 import { AnimatePanel } from './AnimatePanel'
 import { BlendPanel } from './BlendPanel'
 import { NumberField, Section, Slider } from './controls'
 import { endDrag, startDrag } from './dnd'
 import { EffectPanel } from './EffectPanel'
 import type { EffectInstance } from './effects'
-import {
-  type Adjustments,
-  defaultFilter,
-  type FilterSettings,
-  filterGroups,
-  filterPresets,
-  noAdjustments,
-} from './filters'
+import { type FilterSettings, filterGroups, filterPresets } from './filters'
 import { Diamond, type KeyControls, KeyframeBar } from './KeyframeControls'
 import { MaskPanel } from './MaskPanel'
 import type { BlendMode } from './mask'
@@ -63,6 +57,7 @@ export type InspectorTab =
   | 'transform'
   | 'animate'
   | 'filter'
+  | 'adjust'
   | 'background'
   | 'mask'
   | 'effect'
@@ -108,6 +103,7 @@ interface Props {
   layer: LayerControls
   /** Keyframes at the playhead, or null with no single picture clip. */
   keys: KeyControls | null
+  adjust: AdjustControls
 }
 
 /** What the blend and mask controls need from the editor. */
@@ -166,6 +162,7 @@ export function Inspector({
   text,
   layer,
   keys,
+  adjust,
 }: Props) {
   const isText = clip?.kind === 'text' && !!clip.text
   const picture = clip && clip.kind !== 'audio' && clip.kind !== 'effect'
@@ -181,6 +178,12 @@ export function Inspector({
   const mediaTabs: { id: InspectorTab; label: string; icon: typeof Move; enabled: boolean }[] = [
     { id: 'transform', label: 'Transform', icon: Move, enabled: !!media },
     { id: 'filter', label: 'Filter', icon: Palette, enabled: !!media },
+    {
+      id: 'adjust',
+      label: 'Adjust',
+      icon: SlidersHorizontal,
+      enabled: !!media || clip?.kind === 'effect',
+    },
     { id: 'background', label: 'Remove BG', icon: ScanFace, enabled: !!media },
     { id: 'mask', label: 'Mask', icon: SquareDashed, enabled: !!media },
     {
@@ -311,6 +314,16 @@ export function Inspector({
             onChange={(f, live) => onClip({ filter: f }, live)}
             onHover={onFilterHover}
             onApplyAll={onFilterAll}
+            onAdjust={() => onTab('adjust')}
+          />
+        )}
+        {current === 'adjust' && clip && (media || clip.kind === 'effect') && (
+          <AdjustPanel
+            color={clip.color}
+            onChange={(color, live) => onClip({ color }, live)}
+            keys={keys}
+            layer={clip.kind === 'effect'}
+            {...adjust}
           />
         )}
         {current === 'background' && clip && media && removeBg && (
@@ -474,15 +487,15 @@ function FilterPanel({
   onChange,
   onHover,
   onApplyAll,
+  onAdjust,
 }: {
   filter: FilterSettings
   thumb: string | null
   onChange: (f: FilterSettings, live: boolean) => void
   onHover: (f: FilterSettings | null) => void
   onApplyAll: () => void
+  onAdjust: () => void
 }) {
-  const setAdjust = (key: keyof Adjustments, value: number, live: boolean) =>
-    onChange({ ...filter, adjust: { ...filter.adjust, [key]: value } }, live)
   return (
     <>
       <Section
@@ -557,32 +570,9 @@ function FilterPanel({
         reset={1}
         onChange={(intensity, live) => onChange({ ...filter, intensity }, live)}
       />
-      <Section
-        title="Adjust"
-        action={
-          <button
-            type="button"
-            className={linkButton}
-            onClick={() => onChange(defaultFilter, false)}
-          >
-            <RotateCcw className="mr-1 inline size-3" aria-hidden="true" />
-            Reset all
-          </button>
-        }
-      >
-        {(Object.keys(noAdjustments) as (keyof Adjustments)[]).map((key) => (
-          <Slider
-            key={key}
-            label={key[0].toUpperCase() + key.slice(1)}
-            value={filter.adjust[key]}
-            min={-100}
-            max={100}
-            step={1}
-            reset={0}
-            onChange={(value, live) => setAdjust(key, value, live)}
-          />
-        ))}
-      </Section>
+      <button type="button" className={linkButton} onClick={onAdjust}>
+        Fine-tune light and color in Adjust →
+      </button>
     </>
   )
 }

@@ -201,6 +201,7 @@ export async function exportVideo({
       texts.keep(shown, (c) => compositor.forget(c))
       compositor.render({
         frame,
+        time: t,
         layers,
         background: settings.background,
         pictureOf: (clip: VClip, layer) => {

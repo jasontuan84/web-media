@@ -1,8 +1,9 @@
-import { Plus, Search, WandSparkles } from 'lucide-react'
+import { Plus, Search, SlidersHorizontal, WandSparkles } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/cn'
 import { endDrag, startDrag } from './dnd'
 import { type EffectDef, type EffectGroup, effectGroups, effects } from './effects'
+import { ADJUSTMENT_ID } from './project'
 import { effectThumbs, THUMB_SIZE } from './render/effectThumbs'
 
 interface Props {
@@ -66,6 +67,10 @@ export function EffectLibrary({ onAdd, onApplyToClip, onHover }: Props) {
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        {(group === 'All' || query) &&
+          'adjustment layer color grade'.includes(query.trim().toLowerCase()) && (
+            <AdjustmentTile onAdd={onAdd} />
+          )}
         {shown.length === 0 ? (
           <p className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
             No effect matches “{query}”.
@@ -89,6 +94,40 @@ export function EffectLibrary({ onAdd, onApplyToClip, onHover }: Props) {
         </p>
       </div>
     </div>
+  )
+}
+
+/** An adjustment layer: a segment that only grades the channels below it (Adjust tab). */
+function AdjustmentTile({ onAdd }: { onAdd: Props['onAdd'] }) {
+  return (
+    <ul className="mb-2">
+      <li
+        draggable
+        onDragStart={(e) => startDrag(e, { type: 'effect', id: ADJUSTMENT_ID })}
+        onDragEnd={endDrag}
+        title="Adjustment layer: grades every channel below it. Drag onto the timeline."
+        className="flex cursor-grab items-center gap-2.5 rounded-xl border border-zinc-200/80 bg-white/50 p-2 transition hover:border-purple-400 active:cursor-grabbing dark:border-white/10 dark:bg-white/[0.03]"
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-sky-500 via-violet-500 to-amber-400 text-white">
+          <SlidersHorizontal className="size-4" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs font-semibold">Adjustment layer</span>
+          <span className="block truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+            One grade for every channel below
+          </span>
+        </span>
+        <button
+          type="button"
+          onClick={() => onAdd(ADJUSTMENT_ID)}
+          aria-label="Add an adjustment layer at the playhead"
+          title="Add at the playhead"
+          className="grid size-7 place-items-center rounded-md bg-zinc-900/5 hover:bg-purple-500 hover:text-white dark:bg-white/10"
+        >
+          <Plus className="size-3.5" aria-hidden="true" />
+        </button>
+      </li>
+    </ul>
   )
 }
 
