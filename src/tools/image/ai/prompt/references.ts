@@ -40,13 +40,17 @@ export function toDataUrl(blob: Blob): Promise<string> {
 /**
  * Decodes any image the Image Converter reads (HEIC and AVIF too), turns it
  * upright, caps the longest side and re-encodes it: JPEG, or PNG when it has
- * transparency. EXIF, camera details and GPS location are not copied, so they
- * never reach fal.
+ * transparency or when asked to be lossless. EXIF, camera details and GPS
+ * location are not copied, so they never reach fal.
  */
-export async function prepareReference(file: File, maxSide?: number): Promise<PreparedReference> {
+export async function prepareReference(
+  file: File,
+  maxSide?: number,
+  lossless = false,
+): Promise<PreparedReference> {
   const info = await inspectImage(file)
   const { width, height } = referenceSize(info.width, info.height, maxSide)
-  const format = info.alpha ? 'png' : 'jpeg'
+  const format = lossless || info.alpha ? 'png' : 'jpeg'
   const blob = await convertImage({
     file,
     source: info.format,

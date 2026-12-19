@@ -6,11 +6,16 @@ import {
   endpointFor,
   fileNameFor,
   MAX_REFERENCES,
+  MODEL_CATALOG,
   megapixels,
   models,
+  nanoResolution,
+  nearestRatio,
+  RECOMMENDED_MODEL,
   referenceSize,
   referencesCost,
   referencesLeft,
+  requestSize,
   sanitizeOptions,
   sizeGroups,
   sizes,
@@ -39,14 +44,13 @@ describe('sizes', () => {
 
 describe('buildInput', () => {
   it('sends Full HD as width and height, presets by name', () => {
-    expect(buildInput('  a fox ', defaultOptions, 0)).toEqual({
+    const flux = { ...defaultOptions, model: 'turbo' as const }
+    expect(buildInput('  a fox ', flux, 0)).toEqual({
       prompt: 'a fox',
       image_size: { width: 1080, height: 1920 },
       output_format: 'png',
     })
-    expect(buildInput('a fox', { ...defaultOptions, size: 'square_hd' }, 0).image_size).toBe(
-      'square_hd',
-    )
+    expect(buildInput('a fox', { ...flux, size: 'square_hd' }, 0).image_size).toBe('square_hd')
   })
 
   it('gives each image of a run the next seed', () => {
@@ -55,17 +59,47 @@ describe('buildInput', () => {
     expect(buildInput('x', options, 2).seed).toBe(43)
     expect(buildInput('x', defaultOptions, 1)).not.toHaveProperty('seed')
   })
+
+  it('asks Nano Banana for a ratio, Pro also for a resolution, never for pixels', () => {
+    const input = buildInput('x', { ...defaultOptions, model: 'nano-banana-pro' }, 0)
+    expect(input).toMatchObject({ aspect_ratio: '9:16', resolution: '2K', output_format: 'png' })
+    expect(input).not.toHaveProperty('image_size')
+    const small = buildInput('x', { ...defaultOptions, model: 'nano-banana', size: 'square_hd' }, 0)
+    expect(small).toMatchObject({ aspect_ratio: '1:1' })
+    expect(small).not.toHaveProperty('resolution')
+  })
+
+  it('scales Seedream up to its minimum, keeping the shape', () => {
+    const input = buildInput('x', { ...defaultOptions, model: 'seedream', size: 'square_hd' }, 0)
+    const size = input.image_size as { width: number; height: number }
+    expect(size.width).toBe(size.height)
+    expect(size.width * size.height).toBeGreaterThanOrEqual(2560 * 1440)
+    expect(requestSize('seedream', 2048, 2048)).toEqual({ width: 2048, height: 2048 })
+  })
+
+  it('picks the nearest ratio and the smallest resolution that covers the size', () => {
+    expect(nearestRatio(1025, 1536)).toBe('2:3')
+    expect(nearestRatio(1920, 1080)).toBe('16:9')
+    expect(nanoResolution(1024, 768)).toBe('1K')
+    expect(nanoResolution(1536, 2048)).toBe('2K')
+    expect(nanoResolution(4096, 3000)).toBe('4K')
+  })
 })
 
 describe('sanitizeOptions', () => {
   it('drops unknown or broken values', () => {
     expect(sanitizeOptions(null)).toEqual(defaultOptions)
+    expect(defaultOptions.model).toBe(RECOMMENDED_MODEL)
     expect(
       sanitizeOptions({ size: 'huge', model: 'x', count: 9, format: 'gif', seed: '12a' }),
     ).toEqual(defaultOptions)
-    expect(
-      sanitizeOptions({ size: 'square', model: 'pro', count: 3, format: 'jpeg', seed: '7' }),
-    ).toEqual({ size: 'square', model: 'pro', count: 3, format: 'jpeg', seed: '7' })
+    const saved = { size: 'square', count: 3, format: 'jpeg', seed: '7', catalog: MODEL_CATALOG }
+    expect(sanitizeOptions({ ...saved, model: 'pro' })).toEqual({ ...saved, model: 'pro' })
+  })
+
+  it('moves a choice saved from the old model list to the recommended model', () => {
+    expect(sanitizeOptions({ model: 'turbo' }).model).toBe(RECOMMENDED_MODEL)
+    expect(sanitizeOptions({ model: 'turbo', catalog: MODEL_CATALOG }).model).toBe('turbo')
   })
 })
 
@@ -75,8 +109,17 @@ describe('prices', () => {
     expect(listPrice('turbo', 'full_hd')).toBeCloseTo(0.008 * 2.0736)
     expect(listPrice('dev', 'square_hd')).toBeCloseTo(0.012 * 1.048576)
     // Pro: $0.03 for the first megapixel, $0.015 for each further one, rounded up.
-    expect(models.pro.price(0.26)).toBeCloseTo(0.03)
+    expect(models.pro.price({ width: 512, height: 512 })).toBeCloseTo(0.03)
     expect(listPrice('pro', 'full_hd')).toBeCloseTo(0.06)
+  })
+
+  it('changes with the model: flat prices for Nano Banana and Seedream, 4K billed double', () => {
+    expect(listPrice('nano-banana', 'full_hd')).toBeCloseTo(0.0398)
+    expect(listPrice('nano-banana-pro', 'full_hd')).toBeCloseTo(0.15)
+    expect(models['nano-banana-pro'].price({ width: 4096, height: 2304 })).toBeCloseTo(0.3)
+    expect(listPrice('seedream', 'square')).toBeCloseTo(0.04)
+    expect(referencesCost('nano-banana-pro', [{ width: 2048, height: 2048 }])).toBe(0)
+    expect(referencesCost('pro', [{ width: 1000, height: 1000 }])).toBeCloseTo(0.015)
   })
 
   it('formats cents with enough digits to compare', () => {
@@ -152,7 +195,7 @@ describe('2K sizes', () => {
       expect(Math.max(width, height)).toBe(2048)
       expect(width % 16).toBe(0)
       expect(height % 16).toBe(0)
-      expect(buildInput('x', { ...defaultOptions, size: id }, 0).image_size).toEqual({
+      expect(buildInput('x', { ...defaultOptions, model: 'pro', size: id }, 0).image_size).toEqual({
         width,
         height,
       })

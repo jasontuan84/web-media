@@ -8,6 +8,7 @@ import {
   LoaderCircle,
   Lock,
   MapPin,
+  Ruler,
   Shirt,
   Sparkles,
   Trash2,
@@ -31,21 +32,27 @@ import {
   isSending,
   useGenerations,
 } from '../prompt/generations'
+import { ModelSelect } from '../prompt/ModelSelect'
 import {
+  MODEL_CATALOG,
   type ModelId,
-  modelOrder,
   models,
   type OutputFormat,
   type PromptOptions,
   defaultOptions as promptDefaults,
+  RECOMMENDED_MODEL,
+  savedModel,
 } from '../prompt/options'
 import { formatPrice } from '../prompt/prices'
 import type { PreparedReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
+import { bodyProportions, parseHeight } from './body'
 import { ImageSlot, type Slot, useSlot } from './ImageSlot'
 import { remixRunner } from './pipeline'
 import {
+  canKeepOriginal,
   imageNumbers,
+  keptSize,
   MAX_DETAILS,
   type Resolution,
   recipeLines,
@@ -68,25 +75,28 @@ interface RemixOptions {
   format: OutputFormat
   seed: string
   resolution: Resolution
+  catalog: number
 }
 
 const defaults: RemixOptions = {
-  model: 'pro',
+  model: RECOMMENDED_MODEL,
   count: 1,
   format: 'png',
   seed: '',
   resolution: 'hd',
+  catalog: MODEL_CATALOG,
 }
 
 function loadOptions(): RemixOptions {
   try {
     const v = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? 'null') ?? {}
     return {
-      model: v.model in models ? v.model : defaults.model,
+      model: savedModel(v),
       count: [1, 2, 3, 4].includes(v.count) ? v.count : 1,
       format: v.format === 'jpeg' ? 'jpeg' : 'png',
       seed: typeof v.seed === 'string' && /^\d{0,10}$/.test(v.seed) ? v.seed : '',
       resolution: v.resolution in resolutions ? v.resolution : defaults.resolution,
+      catalog: MODEL_CATALOG,
     }
   } catch {
     return defaults
@@ -98,6 +108,8 @@ interface RemixMeta {
   details: string
   resolution: Resolution
   roles: ('template' | SwapRole)[]
+  /** The template's full-size copy, to keep it when the run is reused. */
+  original?: PreparedReference
 }
 
 const countOptions: SegmentOption<PromptOptions['count']>[] = [1, 2, 3, 4].map((n) => ({
@@ -147,7 +159,7 @@ export default function PhotoRemixTool() {
   const [details, setDetails] = useState('')
   const [advanced, setAdvanced] = useState(() => loadOptions().seed !== '')
 
-  const template = useSlot()
+  const template = useSlot(true)
   const person = useSlot()
   const outfit = useSlot()
   const setting = useSlot()
@@ -171,17 +183,29 @@ export default function PhotoRemixTool() {
   const swaps = new Set(swapOrder.filter((role) => swapSlots[role].state.status === 'ready'))
   const numbers = imageNumbers(swaps)
   const templateImage = template.state.prepared
+  // A template restored without its full-size copy is kept at the prepared size.
+  const original = template.state.original ?? templateImage
+  // What the AI makes, and what the run gives: the template's own size when it is kept.
   const size = templateImage
     ? remixSize(templateImage.width, templateImage.height, options.resolution)
     : undefined
+  // Always for an outfit swap: what was not swapped stays the template's own pixels.
+  const keeping = canKeepOriginal(swaps, details) && !!original
+  const finalSize = keeping && original ? keptSize(original.width, original.height) : size
   const trimmed = details.trim()
-  const steps = remixSteps(swaps, trimmed)
-  // Images FLUX.2 receives in the swap step: the setting is never sent.
+  const height = parseHeight(trimmed)
+  const body = height ? bodyProportions(height.cm, height.gender) : undefined
+  const steps = remixSteps(swaps, trimmed, keeping)
+  // Images the AI receives in the swap step: the setting is never sent.
   const swapInputs = [template, person, outfit].flatMap((s) =>
     s.state.prepared ? [s.state.prepared] : [],
   )
   const priceOf = (model: ModelId) =>
     size && steps.length ? remixCost(model, steps, size, swapInputs) : undefined
+  // Before the form is filled, the list shows one AI step at this resolution, for comparing.
+  const side = resolutions[options.resolution].side
+  const listPriceOf = (model: ModelId) =>
+    priceOf(model) ?? models[model].price({ width: (side * 3) / 4, height: side })
   const each = priceOf(options.model)
   const total = each === undefined ? undefined : each * options.count
   const short = balance.status === 'ok' && total !== undefined && balance.balance.amount < total
@@ -196,7 +220,7 @@ export default function PhotoRemixTool() {
   const canGenerate = !!connection && !missing && !preparing && !failed && !locked
 
   function start() {
-    if (!connection || !canGenerate || !templateImage || !size) return
+    if (!connection || !canGenerate || !templateImage || !size || !finalSize) return
     const roles: RemixMeta['roles'] = ['template', ...swapOrder.filter((r) => swaps.has(r))]
     const references = roles.map((role) => {
       const prepared = (
@@ -204,12 +228,13 @@ export default function PhotoRemixTool() {
       ) as PreparedReference
       return { ...prepared, role: roleLabel[role] }
     })
-    const meta: RemixMeta = { details: trimmed, resolution: options.resolution, roles }
+    const meta: RemixMeta = { details: trimmed, resolution: options.resolution, roles, original }
     const runner = remixRunner({
       template: templateImage,
       person: swaps.has('person') ? person.state.prepared : undefined,
       outfit: swaps.has('outfit') ? outfit.state.prepared : undefined,
       setting: swaps.has('setting') ? setting.state.prepared : undefined,
+      original: keeping ? original : undefined,
       details: trimmed,
       model: options.model,
       format: options.format,
@@ -224,7 +249,7 @@ export default function PhotoRemixTool() {
         { ...promptDefaults, ...options, size: promptDefaults.size },
         connection.key,
         references,
-        { tool: TOOL, title: remixTitle(swaps, trimmed), size, meta, runner },
+        { tool: TOOL, title: remixTitle(swaps, trimmed), size: finalSize, meta, runner },
       ),
     )
   }
@@ -233,7 +258,7 @@ export default function PhotoRemixTool() {
     const meta = generation.meta as RemixMeta | undefined
     if (!meta) return
     const byRole = new Map(meta.roles.map((role, i) => [role, generation.references[i]]))
-    template.restore(byRole.get('template'))
+    template.restore(byRole.get('template'), meta.original)
     for (const role of swapOrder) swapSlots[role].restore(byRole.get(role))
     setDetails(meta.details)
     const { model, count, format, seed } = generation.options
@@ -271,16 +296,6 @@ export default function PhotoRemixTool() {
     template.set(new File([blob], name, { type: blob.type }))
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
-
-  const modelOptions: SegmentOption<ModelId>[] = modelOrder.map((id) => {
-    const price = priceOf(id)
-    const hint = id === 'pro' ? 'Best likeness' : id === 'dev' ? 'Good likeness' : 'Fast draft'
-    return {
-      value: id,
-      label: models[id].label,
-      hint: price === undefined ? hint : `${hint} · ${formatPrice(price)}`,
-    }
-  })
 
   const resolutionOptions: SegmentOption<Resolution>[] = (
     Object.keys(resolutions) as Resolution[]
@@ -351,7 +366,7 @@ export default function PhotoRemixTool() {
                   The result
                 </p>
                 <ul className="flex flex-wrap gap-1.5 text-xs">
-                  {recipeLines(swaps).map((line) => {
+                  {recipeLines(swaps, keeping, details).map((line) => {
                     const swapped = line.from !== 'template'
                     return (
                       <li
@@ -365,7 +380,9 @@ export default function PhotoRemixTool() {
                       >
                         {line.what}
                         <ArrowLeft className="size-3 opacity-60" aria-label="from" />
-                        <span className="font-semibold">{roleLabel[line.from]}</span>
+                        <span className="font-semibold">
+                          {line.from === 'details' ? 'Details' : roleLabel[line.from]}
+                        </span>
                       </li>
                     )
                   })}
@@ -396,35 +413,50 @@ export default function PhotoRemixTool() {
               placeholder="Smiling slightly, red lipstick, golden hour light, add sunglasses…"
               className="block min-h-16 w-full resize-y rounded-2xl border border-zinc-200 bg-white/70 px-4 py-3 text-[15px] leading-relaxed transition outline-none placeholder:text-zinc-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-black/20 dark:focus:border-purple-400/60"
             />
+            {body && (
+              <p className="mt-2 flex items-start gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <Ruler className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  <span className="font-medium text-zinc-700 dark:text-zinc-200">
+                    {body.cm} cm{body.gender ? `, ${body.gender}` : ''}
+                  </span>{' '}
+                  is sent as proportions, which the AI follows better than a number: 1:
+                  {body.heads} head-to-body, legs about {Math.round(body.legShare * 100)}% of the
+                  height, shoulders about {body.shoulderCm} cm wide. The body is redrawn, so the
+                  original pixels are not kept.
+                </span>
+              </p>
+            )}
           </div>
 
           <div className="mt-4 flex flex-col gap-3 border-t border-zinc-200/70 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-white/10">
             <div className="flex items-center gap-3">
-              {size ? (
-                <AspectFrame size={size} box={36} active />
+              {finalSize ? (
+                <AspectFrame size={finalSize} box={36} active />
               ) : (
                 <span className="size-9 rounded-lg border-2 border-dashed border-zinc-300 dark:border-white/15" />
               )}
               <p className="text-xs leading-snug whitespace-nowrap text-zinc-500 dark:text-zinc-400">
                 <span className="font-medium text-zinc-800 dark:text-zinc-100">
-                  {options.count} × {size ? size.label : resolutions[options.resolution].label}
+                  {options.count} ×{' '}
+                  {finalSize ? finalSize.label : resolutions[options.resolution].label}
                 </span>{' '}
-                {size && (
+                {finalSize && (
                   <span className="tabular-nums">
-                    {size.width}×{size.height}
+                    {finalSize.width}×{finalSize.height}
                   </span>
                 )}
                 <br />
                 <span className="inline-flex items-center gap-1" title="Runs on fal.ai">
                   <providers.fal.Logo className="size-3.5 rounded-[4px]" />
-                  FLUX.2 {models[options.model].label} Edit
+                  {models[options.model].name} Edit
                   {steps.length > 1 ? ` · ${steps.length} steps` : ''}
                 </span>
               </p>
             </div>
             <div
               className="text-right sm:ml-auto"
-              title="fal’s list price: each FLUX.2 step bills its result plus the images sent to it, per megapixel; the cut-out costs a fraction of a cent. An estimate: fal bills the actual cost to your account."
+              title="fal’s list price for the chosen model: each AI step bills its result (FLUX.2 also the images sent to it, per megapixel); the cut-out costs a fraction of a cent. An estimate: fal bills the actual cost to your account."
             >
               <p className="text-lg leading-tight font-bold tabular-nums">
                 {each === undefined ? '–' : `≈ ${formatPrice(each)}`}
@@ -520,14 +552,16 @@ export default function PhotoRemixTool() {
 
       <aside className="glass space-y-6 rounded-3xl p-5 sm:p-6 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <fieldset disabled={locked} className="min-w-0 space-y-6">
-          <Segmented
-            label="Model"
+          <ModelSelect
             value={options.model}
-            options={modelOptions}
             onChange={(model) => setOptions({ model })}
+            priceOf={listPriceOf}
+            note={
+              priceOf(options.model) === undefined
+                ? 'Price of one AI step at this resolution; the full price shows once the photos are in.'
+                : undefined
+            }
             disabled={locked}
-            size="card"
-            columns={3}
           />
           <Segmented
             label="Images"
@@ -549,6 +583,9 @@ export default function PhotoRemixTool() {
             <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
               The result keeps the template’s shape
               {size ? ` (${size.ratio})` : ''}.
+              {keeping
+                ? ' For an outfit swap, the result has the template’s own size: only the new outfit comes from the AI, the face, skin and light stay the template’s.'
+                : ''}
             </p>
           </div>
 

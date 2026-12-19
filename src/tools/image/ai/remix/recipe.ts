@@ -3,7 +3,9 @@
  * swap into it. Everything here is free of React and network code, so the
  * prompt the tool writes can be tested.
  */
+
 import { type ModelId, models, referencesCost, type SizePreset } from '../prompt/options'
+import { parseHeight, proportionsPrompt } from './body'
 
 /** The images a remix can take besides the template, in the order they are sent. */
 export type SwapRole = 'person' | 'outfit' | 'setting'
@@ -37,14 +39,24 @@ export const swapInfo: Record<
 /** What the result takes from where, for the summary under the slots. */
 export interface RecipeLine {
   what: string
-  from: 'template' | SwapRole
+  from: 'template' | SwapRole | 'details'
 }
 
-export function recipeLines(swaps: Set<SwapRole>): RecipeLine[] {
+export function recipeLines(
+  swaps: Set<SwapRole>,
+  keepOriginal = false,
+  details = '',
+): RecipeLine[] {
+  const kept = keepOriginal && canKeepOriginal(swaps, details)
+  const height = parseHeight(details)
   return [
-    { what: 'Face, hair & body', from: swaps.has('person') ? 'person' : 'template' },
+    {
+      what: kept ? 'Face, hair & skin (original pixels)' : 'Face, hair & body',
+      from: swaps.has('person') ? 'person' : 'template',
+    },
     { what: 'Outfit', from: swaps.has('outfit') ? 'outfit' : 'template' },
     { what: 'Setting', from: swaps.has('setting') ? 'setting' : 'template' },
+    ...(height ? [{ what: `Body proportions for ${height.cm} cm`, from: 'details' as const }] : []),
     { what: 'Pose & expression', from: 'template' },
     { what: 'Camera & light', from: 'template' },
   ]
@@ -66,7 +78,18 @@ export function imageNumbers(swaps: Set<SwapRole>): Partial<Record<SwapRole, num
   return numbers
 }
 
-export type RemixStep = 'swap' | 'cutout' | 'blend'
+export type RemixStep = 'swap' | 'keep' | 'cutout' | 'blend'
+
+/**
+ * Only an outfit swap can keep the template's own pixels: a new person needs
+ * a new face, a new setting is redrawn by the blend step anyway, and a height
+ * in the details reshapes the body, which the template's pixels would undo.
+ */
+export function canKeepOriginal(swaps: Set<SwapRole>, details = ''): boolean {
+  return (
+    swaps.has('outfit') && !swaps.has('person') && !swaps.has('setting') && !parseHeight(details)
+  )
+}
 
 /**
  * How a remix is made. Sent together with a photo of a whole place, FLUX.2
@@ -74,22 +97,44 @@ export type RemixStep = 'swap' | 'cutout' | 'blend'
  * So the setting is never sent to it:
  *
  * 1. swap: the template with the person and/or the outfit (FLUX.2 edit),
- * 2. cutout: the person is cut out of that result (BiRefNet) and laid over
+ * 2. keep (outfit only, when asked): FLUX.2 redraws the whole photo, face and
+ *    skin too, so only the new clothes are laid over the template, in the
+ *    browser, and everything else stays the template's own pixels,
+ * 3. cutout: the person is cut out of that result (BiRefNet) and laid over
  *    the setting in the browser, at the very same place in the frame,
- * 3. blend: FLUX.2 edit gets only that composite, to match light and colour.
+ * 4. blend: FLUX.2 edit gets only that composite, to match light and colour.
  */
-export function remixSteps(swaps: Set<SwapRole>, details = ''): RemixStep[] {
+export function remixSteps(swaps: Set<SwapRole>, details = '', keepOriginal = false): RemixStep[] {
   const steps: RemixStep[] = []
   const swapsPerson = swaps.has('person') || swaps.has('outfit')
-  if (swapsPerson || (!swaps.has('setting') && details.trim())) steps.push('swap')
+  // A height reshapes the body: that is the swap step's work, never the blend's.
+  const reshapes = !!parseHeight(details)
+  if (swapsPerson || reshapes || (!swaps.has('setting') && details.trim())) steps.push('swap')
+  if (keepOriginal && canKeepOriginal(swaps, details)) steps.push('keep')
   if (swaps.has('setting')) steps.push('cutout', 'blend')
   return steps
 }
 
 export const stepLabel: Record<RemixStep, string> = {
   swap: 'Swapping person and outfit',
+  keep: 'Keeping the original face, skin and light',
   cutout: 'Cutting out the person',
   blend: 'Blending into the setting',
+}
+
+/** A kept template is never made bigger than this, nor than it is. */
+export const ORIGINAL_SIDE = 4096
+
+/** The size of a run that keeps the template: the template's own. */
+export function keptSize(width: number, height: number) {
+  return {
+    id: 'full_hd',
+    label: `Original ${ratioLabel(width, height)}`,
+    ratio: ratioLabel(width, height),
+    width,
+    height,
+    hint: 'The template’s own size',
+  } satisfies SizePreset
 }
 
 /**
@@ -98,26 +143,37 @@ export const stepLabel: Record<RemixStep, string> = {
  * and the outfit unless an image replaces them. The background always stays:
  * a new setting comes later, without the model redrawing the person.
  */
-export function buildRemixPrompt(swaps: Set<SwapRole>, details = ''): string {
+export function buildRemixPrompt(
+  swaps: Set<SwapRole>,
+  details = '',
+  /** Where a height is read from: the details, even when they go to the blend step. */
+  bodyFrom = details,
+): string {
   const n = imageNumbers(swaps)
+  const height = parseHeight(bodyFrom)
   const lines = [
-    'Image 1 is the template photo. Edit image 1 and keep it as it is wherever this does not say otherwise: the same composition, framing, camera angle, height and distance, lens, lighting, colour grading, pose, gesture, gaze, facial expression and mood, with the person at the same place and size in the frame.',
+    `Image 1 is the template photo. Edit image 1 and keep it as it is wherever this does not say otherwise: the same composition, framing, camera angle, height and distance, lens, lighting, colour grading, pose, gesture, hands and fingers, gaze, facial expression and mood, with the person at the same place${height ? '' : ' and size'} in the frame.`,
   ]
+  // One clear change, named first: vague edits make the model redraw more than asked.
+  if (n.outfit && !n.person) lines.push('Change only the clothing.')
 
   lines.push(
     n.person
       ? `Replace the person in image 1 with the person in image ${n.person}: take their face and facial features, skin tone, hair (cut, length and colour) and body shape from image ${n.person}, so they are clearly recognisable as that person, while keeping the pose, facial expression and gaze of image 1. Take nothing else from image ${n.person}: not its clothes, pose, light or background.`
-      : 'Keep the person in image 1 as they are: the same face, hair and body.',
+      : height
+        ? 'Keep the person in image 1: the same face, facial features, makeup, skin tone and skin texture, and hair. Do not retouch or beautify them. Only their body takes the proportions below.'
+        : 'Keep the person in image 1 as they are: the same face, facial features, makeup, skin tone and skin texture, hair and body. Do not retouch, reshape or beautify them.',
   )
 
   lines.push(
     n.outfit
-      ? `Dress the person in the outfit from image ${n.outfit}: the same garments, colours, materials, patterns, shoes and accessories, fitted naturally to the pose of image 1. Ignore whoever wears it in image ${n.outfit}, and any text or labels around it.`
+      ? `Dress the person in the outfit from image ${n.outfit}: the same garments, colours, materials, patterns, shoes and accessories, fitted naturally to the pose and body of image 1, with natural folds, drape and shadows in the light of image 1, not pasted on. Take only the items image ${n.outfit} actually shows: shoes, socks, bags, jewellery and accessories it does not show stay exactly as they are in image 1. Ignore whoever wears it in image ${n.outfit}, and any text or labels around it.`
       : 'Keep the outfit, shoes and accessories of image 1 unchanged.',
   )
 
   lines.push('Keep the background, setting and props of image 1 unchanged.')
 
+  if (height) lines.push(proportionsPrompt(height))
   const extra = details.trim()
   if (extra) lines.push(`Also: ${extra}`)
   lines.push('Photorealistic, seamless and natural, with no sign of editing.')
@@ -139,9 +195,9 @@ export function buildBlendPrompt(details = ''): string {
 }
 
 /**
- * fal's list price of one remixed image: each FLUX.2 step bills its output
- * and the images sent to it, per megapixel; the cut-out costs next to
- * nothing and is left out.
+ * fal's list price of one remixed image: each AI step bills its output at
+ * the model's price, plus, for FLUX.2, the images sent to it per megapixel;
+ * the cut-out and the keep step (in the browser) cost next to nothing.
  */
 export function remixCost(
   model: ModelId,
@@ -149,10 +205,10 @@ export function remixCost(
   output: { width: number; height: number },
   swapInputs: { width: number; height: number }[],
 ): number {
-  const mp = (output.width * output.height) / 1_000_000
   let cost = 0
-  if (steps.includes('swap')) cost += models[model].price(mp) + referencesCost(model, swapInputs)
-  if (steps.includes('blend')) cost += models[model].price(mp) + referencesCost(model, [output])
+  if (steps.includes('swap'))
+    cost += models[model].price(output) + referencesCost(model, swapInputs)
+  if (steps.includes('blend')) cost += models[model].price(output) + referencesCost(model, [output])
   return cost
 }
 

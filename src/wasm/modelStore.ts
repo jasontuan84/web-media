@@ -52,6 +52,8 @@ export interface ModelStore<Info = ModelInfo, Payload = ArrayBuffer> {
   info: Info
   getState: () => ModelState
   useState: () => ModelState
+  /** Calls the listener on every state change; returns the unsubscribe. */
+  subscribe: (listener: () => void) => () => void
   /** Looks for a copy downloaded on an earlier visit. */
   check: () => Promise<void>
   /**
@@ -175,17 +177,18 @@ export function createModelBundle(
     return out
   }
 
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  }
+
   return {
     info,
     getState: () => state,
-    useState: () =>
-      useSyncExternalStore(
-        (l) => {
-          listeners.add(l)
-          return () => listeners.delete(l)
-        },
-        () => state,
-      ),
+    subscribe,
+    useState: () => useSyncExternalStore(subscribe, () => state),
     async check() {
       if (state.status !== 'checking' && state.status !== 'absent') return
       try {

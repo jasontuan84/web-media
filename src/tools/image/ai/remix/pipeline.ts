@@ -1,6 +1,7 @@
 import { FalError, fetchMedia, runQueued } from '@/ai/fal/client'
+import { installParsing, keepTemplate, parsingModel } from '@/wasm/parsing/client'
 import type { SlotContext, SlotRunner } from '../prompt/generations'
-import { coverCrop, type ModelId, models, type OutputFormat } from '../prompt/options'
+import { coverCrop, type ModelId, modelInput, models, type OutputFormat } from '../prompt/options'
 import { type PreparedReference, toDataUrl } from '../prompt/references'
 import {
   buildBlendPrompt,
@@ -19,6 +20,8 @@ export interface RemixPlan {
   person?: PreparedReference
   outfit?: PreparedReference
   setting?: PreparedReference
+  /** The template at full size: when set, only the new outfit is laid over it. */
+  original?: PreparedReference
   details: string
   model: ModelId
   format: OutputFormat
@@ -46,8 +49,28 @@ function swapsOf(plan: RemixPlan): Set<SwapRole> {
 }
 
 /** The steps a plan runs, for labels and prices. */
-export function planSteps(plan: Pick<RemixPlan, 'person' | 'outfit' | 'setting' | 'details'>) {
-  return remixSteps(swapsOf(plan as RemixPlan), plan.details)
+export function planSteps(
+  plan: Pick<RemixPlan, 'person' | 'outfit' | 'setting' | 'details' | 'original'>,
+) {
+  return remixSteps(swapsOf(plan as RemixPlan), plan.details, !!plan.original)
+}
+
+/** Downloads (once) and loads the parsing model, showing its progress as the step. */
+async function readyParsing(context: SlotContext, label: string) {
+  if (parsingModel.getState().status === 'ready') return
+  const stop = parsingModel.subscribe(() => {
+    const state = parsingModel.getState()
+    if (state.status === 'downloading')
+      context.step(
+        `${label} (downloading the AI model, ${Math.round((state.loaded / state.total) * 100)}%)`,
+      )
+  })
+  try {
+    await installParsing()
+  } finally {
+    stop()
+  }
+  if (parsingModel.getState().status !== 'ready') throw new Error('Could not load the AI model.')
 }
 
 async function edit(
@@ -59,13 +82,14 @@ async function edit(
   const seed = plan.seed === '' ? undefined : Number(plan.seed) + context.index
   const result = await runQueued<EditResult>(
     models[plan.model].editEndpoint,
-    {
+    modelInput(plan.model, {
       prompt,
-      image_urls: imageUrls,
-      image_size: { width: plan.width, height: plan.height },
-      output_format: plan.format,
-      ...(seed === undefined ? {} : { seed }),
-    },
+      imageUrls,
+      width: plan.width,
+      height: plan.height,
+      format: plan.format,
+      seed,
+    }),
     { key: context.key, signal: context.signal, onState: context.onState },
   )
   const image = result.images?.[0]
@@ -94,7 +118,9 @@ export async function composite(
     context.imageSmoothingQuality = 'high'
     const crop = coverCrop(background.width, background.height, width, height)
     context.drawImage(background, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height)
-    context.drawImage(person, 0, 0, width, height)
+    // Covered, not stretched: a model that takes only a ratio may return another shape.
+    const fit = coverCrop(person.width, person.height, width, height)
+    context.drawImage(person, fit.x, fit.y, fit.width, fit.height, 0, 0, width, height)
     return await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.92 })
   } finally {
     background.close()
@@ -123,9 +149,30 @@ export function remixRunner(plan: RemixPlan): SlotRunner {
       current = await edit(
         plan,
         context,
-        buildRemixPrompt(swaps, plan.setting ? '' : plan.details),
+        buildRemixPrompt(swaps, plan.setting ? '' : plan.details, plan.details),
         images,
       )
+    }
+
+    if (steps.includes('keep') && plan.original && current) {
+      const keepLabel = label('keep')
+      context.step(keepLabel)
+      const swapped = await fetchMedia(current.url, context.signal)
+      await readyParsing(context, keepLabel)
+      context.step(keepLabel)
+      const { original } = plan
+      const kept = await keepTemplate(
+        original.blob,
+        swapped,
+        original.width,
+        original.height,
+        plan.format === 'jpeg' ? 'image/jpeg' : 'image/png',
+        plan.outfit?.blob,
+      )
+      context.signal.throwIfAborted()
+      // No clothes found in the result: better the whole result than the old outfit.
+      if (!kept) console.warn('Photo Remix: no clothes found in the result, keeping all of it')
+      return { blob: kept ?? swapped, seed: current.seed, flagged: current.flagged }
     }
 
     if (plan.setting) {

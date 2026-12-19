@@ -275,7 +275,7 @@ export function GenerationCard({
             </span>
             <span>·</span>
             <span>
-              FLUX.2 {models[options.model].label}
+              {models[options.model].name}
               {generation.references.length ? ' Edit' : ''}
             </span>
             <span>·</span>

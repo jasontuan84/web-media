@@ -96,11 +96,12 @@ function updateSlot(id: string, index: number, change: Partial<ImageSlot>) {
   })
 }
 
-/** Re-encodes to the exact size asked for when the model rounded it. */
+/** Re-encodes to the exact size and type asked for when the model gave another. */
 async function fitToSize(blob: Blob, size: SizePreset, type: string): Promise<Blob> {
   const bitmap = await createImageBitmap(blob)
   try {
-    if (bitmap.width === size.width && bitmap.height === size.height) return blob
+    if (bitmap.width === size.width && bitmap.height === size.height && blob.type === type)
+      return blob
     const crop = coverCrop(bitmap.width, bitmap.height, size.width, size.height)
     const canvas = new OffscreenCanvas(size.width, size.height)
     const context = canvas.getContext('2d')
@@ -172,16 +173,14 @@ async function runSlot(generation: Generation, index: number, key: string, signa
     }
     const result = await runQueued<FalResult>(
       endpointFor(options.model, generation.references.length),
-      {
-        ...buildInput(
-          prompt,
-          options,
-          index,
-          generation.references.map((r) => r.dataUrl),
-        ),
+      buildInput(
+        prompt,
+        options,
+        index,
+        generation.references.map((r) => r.dataUrl),
         // The run's size, which a tool may set outside the presets.
-        image_size: size.preset ?? { width: size.width, height: size.height },
-      },
+        size,
+      ),
       { key, signal, onState },
     )
     const image = result.images?.[0]

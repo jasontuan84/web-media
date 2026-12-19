@@ -1,6 +1,6 @@
 /**
  * Downloads the AI models the site serves itself (vocal separation, background removal,
- * speech recognition) into public/models and
+ * speech recognition, human parsing for Photo Remix) into public/models and
  * verifies their SHA-256. Models are too large for git: run `pnpm models`
  * after cloning and before building.
  */
@@ -34,6 +34,13 @@ const models = [
     url: 'https://huggingface.co/Xenova/modnet/resolve/fa2fa546052fba4c08921230a26cc69a333fca12/onnx/model.onnx',
     size: 25888640,
     sha256: '07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9',
+  },
+  {
+    // SegFormer B2 human parsing (mattmdjaga/segformer_b2_clothes), int8 ONNX export by Xenova, pinned revision.
+    file: 'segformer-clothes.onnx',
+    url: 'https://huggingface.co/Xenova/segformer_b2_clothes/resolve/cb6ac44e641faa309f29561c1afe08d87ef52631/onnx/model_quantized.onnx',
+    size: 28837959,
+    sha256: '2b18fbdd196a7ee12702c2fceaa6f812fe70d1154573a43bd62667b9157ee48d',
   },
   // OpenAI Whisper base and small (MIT), int8 ONNX export by onnx-community, pinned revisions.
   {

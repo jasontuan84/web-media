@@ -27,13 +27,13 @@ import {
   isSending,
   useGenerations,
 } from './generations'
+import { ModelSelect } from './ModelSelect'
 import {
   defaultOptions,
   examplePrompts,
   MAX_PROMPT,
   MAX_REFERENCES,
   type ModelId,
-  modelOrder,
   models,
   type OutputFormat,
   type PromptOptions,
@@ -101,13 +101,8 @@ export default function PromptToImageTool() {
   const total = each * options.count
   const priceSource = refCount ? 'list' : prices.sourceOf(options.model, options.size)
   const short = balance.status === 'ok' && balance.balance.amount < total
-  const modelOptions: SegmentOption<ModelId>[] = modelOrder.map((id) => ({
-    value: id,
-    label: models[id].label,
-    hint: `${models[id].hint} · ${formatPrice(
-      prices.price(id, options.size) + referencesCost(id, references.ready),
-    )}`,
-  }))
+  const priceOf = (model: ModelId) =>
+    prices.price(model, options.size) + referencesCost(model, references.ready)
   const trimmed = prompt.trim()
   const canGenerate =
     !!connection && trimmed.length > 0 && !references.preparing && !references.failed
@@ -242,7 +237,7 @@ export default function PromptToImageTool() {
                 <br />
                 <span className="inline-flex items-center gap-1" title="Runs on fal.ai">
                   <providers.fal.Logo className="size-3.5 rounded-[4px]" />
-                  FLUX.2 {models[options.model].label}
+                  {models[options.model].name}
                   {refCount ? ' Edit' : ''}
                 </span>
               </p>
@@ -354,14 +349,11 @@ export default function PromptToImageTool() {
       {/* Settings: beside the prompt on wide screens, under it on phones. */}
       <aside className="glass space-y-6 rounded-3xl p-5 sm:p-6 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <fieldset disabled={locked} className="min-w-0 space-y-6">
-          <Segmented
-            label="Model"
+          <ModelSelect
             value={options.model}
-            options={modelOptions}
             onChange={(model) => setOptions({ model })}
+            priceOf={priceOf}
             disabled={locked}
-            size="card"
-            columns={3}
           />
           <Segmented
             label="Images"

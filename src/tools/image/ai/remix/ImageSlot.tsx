@@ -8,13 +8,15 @@ import {
   REFERENCE_MAX_BYTES,
   referenceAccept,
 } from '../prompt/references'
-import { REMIX_REFERENCE_SIDE } from './recipe'
+import { ORIGINAL_SIDE, REMIX_REFERENCE_SIDE } from './recipe'
 
 export interface SlotState {
   status: 'empty' | 'preparing' | 'ready' | 'error'
   name?: string
   thumbUrl?: string
   prepared?: PreparedReference
+  /** A lossless copy at up to ORIGINAL_SIDE, kept here: the result is laid over it. */
+  original?: PreparedReference
   error?: string
 }
 
@@ -22,8 +24,11 @@ function looksLikeImage(file: File) {
   return file.type.startsWith('image/') || /\.(heic|heif|avif)$/i.test(file.name)
 }
 
-/** One image of a remix, prepared (decoded, scaled, without metadata) as soon as it is set. */
-export function useSlot() {
+/**
+ * One image of a remix, prepared (decoded, scaled, without metadata) as soon
+ * as it is set; with `keepOriginal`, a full-size lossless copy too.
+ */
+export function useSlot(keepOriginal = false) {
   const [state, setState] = useState<SlotState>({ status: 'empty' })
   const stateRef = useRef(state)
   stateRef.current = state
@@ -56,14 +61,18 @@ export function useSlot() {
       }
       const mine = ++turn.current
       swap({ status: 'preparing', name: file.name, thumbUrl: URL.createObjectURL(file) })
-      prepareReference(file, REMIX_REFERENCE_SIDE)
-        .then((prepared) => {
+      Promise.all([
+        prepareReference(file, REMIX_REFERENCE_SIDE),
+        keepOriginal ? prepareReference(file, ORIGINAL_SIDE, true) : undefined,
+      ])
+        .then(([prepared, original]) => {
           if (mine !== turn.current) return
           // The original may not render (HEIC): show the prepared copy.
           swap({
             status: 'ready',
             name: file.name,
             prepared,
+            original,
             thumbUrl: URL.createObjectURL(prepared.blob),
           })
         })
@@ -72,7 +81,7 @@ export function useSlot() {
             swap({ status: 'error', name: file.name, error: 'Could not read this image' })
         })
     },
-    [swap],
+    [swap, keepOriginal],
   )
 
   const clear = useCallback(() => {
@@ -82,7 +91,7 @@ export function useSlot() {
 
   /** Puts back an image of an earlier run. */
   const restore = useCallback(
-    (prepared: PreparedReference | undefined) => {
+    (prepared: PreparedReference | undefined, original?: PreparedReference) => {
       turn.current++
       swap(
         prepared
@@ -90,6 +99,7 @@ export function useSlot() {
               status: 'ready',
               name: prepared.name,
               prepared,
+              original,
               thumbUrl: URL.createObjectURL(prepared.blob),
             }
           : { status: 'empty' },

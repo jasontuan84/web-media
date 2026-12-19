@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   buildBlendPrompt,
   buildRemixPrompt,
+  canKeepOriginal,
   imageNumbers,
+  keptSize,
   outputSize,
   ratioLabel,
   recipeLines,
@@ -33,6 +35,36 @@ describe('steps', () => {
     expect(remixSteps(swaps('setting'), 'golden hour')).toEqual(['cutout', 'blend'])
     expect(remixSteps(swaps(), 'add sunglasses')).toEqual(['swap'])
     expect(remixSteps(swaps())).toEqual([])
+  })
+
+  it('keep the template only for an outfit swap, and only when asked', () => {
+    expect(remixSteps(swaps('outfit'), '', true)).toEqual(['swap', 'keep'])
+    expect(remixSteps(swaps('outfit'), 'red lipstick', true)).toEqual(['swap', 'keep'])
+    expect(remixSteps(swaps('outfit'))).toEqual(['swap'])
+    expect(remixSteps(swaps('person', 'outfit'), '', true)).toEqual(['swap'])
+    expect(remixSteps(swaps('outfit', 'setting'), '', true)).toEqual(['swap', 'cutout', 'blend'])
+    expect(canKeepOriginal(swaps('outfit'))).toBe(true)
+    expect(canKeepOriginal(swaps('person'))).toBe(false)
+  })
+
+  it('a kept run has the template’s own size', () => {
+    expect(keptSize(1025, 1536)).toMatchObject({ width: 1025, height: 1536, label: 'Original 2:3' })
+  })
+
+  it('a height reshapes the body: the swap step runs, the template is not kept', () => {
+    expect(remixSteps(swaps('outfit'), 'nữ, cao 1m75', true)).toEqual(['swap'])
+    expect(canKeepOriginal(swaps('outfit'), '175cm')).toBe(false)
+    expect(remixSteps(swaps('setting'), '175cm')).toEqual(['swap', 'cutout', 'blend'])
+  })
+
+  it('sends a height as proportions, and lets the body change size in the frame', () => {
+    const prompt = buildRemixPrompt(swaps('outfit'), 'nữ, cao 1m75')
+    expect(prompt).toContain('Head-to-body ratio')
+    expect(prompt).toContain('Only their body takes the proportions below')
+    expect(prompt).not.toContain('at the same place and size')
+    // With a setting the details go to the blend step, the proportions still to the swap.
+    expect(buildRemixPrompt(swaps('setting'), '', '175cm')).toContain('Head-to-body ratio')
+    expect(buildRemixPrompt(swaps('outfit'))).not.toContain('Head-to-body')
   })
 
   it('price every FLUX.2 step: output plus inputs', () => {

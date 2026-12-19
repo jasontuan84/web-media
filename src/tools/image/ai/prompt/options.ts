@@ -152,53 +152,202 @@ export const sizeGroups: { title: string; ids: SizeId[] }[] = [
   },
 ]
 
-export type ModelId = 'turbo' | 'dev' | 'pro'
+export type ModelId = 'turbo' | 'dev' | 'pro' | 'nano-banana' | 'nano-banana-pro' | 'seedream'
+
+export type ModelFamily = 'FLUX.2' | 'Nano Banana' | 'Seedream'
+
+/**
+ * How a model takes the size: FLUX.2 and Seedream take width and height;
+ * Nano Banana takes an aspect ratio (and Pro a 1K, 2K or 4K resolution).
+ */
+export type Sizing = 'pixels' | 'ratio'
 
 export interface ModelInfo {
   id: ModelId
+  family: ModelFamily
+  /** Short name inside its family, e.g. "Pro". */
+  label: string
+  /** Full name, e.g. "Nano Banana Pro". */
+  name: string
+  hint: string
   endpoint: string
   /** The same model taking reference images (up to MAX_REFERENCES). */
   editEndpoint: string
-  label: string
-  hint: string
-  /** fal list price in USD for one image of this many megapixels. */
-  price: (megapixels: number) => number
-  /** fal list price in USD per megapixel of reference images, on top. */
+  sizing: Sizing
+  /** Seedream 4.5 makes nothing smaller than this many pixels: asked smaller, it is scaled up, then back down. */
+  minPixels?: number
+  /** fal list price in USD for one image of this size. */
+  price: (size: { width: number; height: number }) => number
+  /** fal list price in USD per megapixel of reference images, on top (0: included). */
   inputRate: number
+}
+
+const mpOf = (size: { width: number; height: number }) => (size.width * size.height) / 1_000_000
+
+/** Nano Banana Pro's resolution for a longest side: the smallest that covers it. */
+export function nanoResolution(width: number, height: number): '1K' | '2K' | '4K' {
+  const side = Math.max(width, height)
+  return side <= 1024 ? '1K' : side <= 2048 ? '2K' : '4K'
 }
 
 export const models: Record<ModelId, ModelInfo> = {
   turbo: {
     id: 'turbo',
+    family: 'FLUX.2',
+    label: 'Turbo',
+    name: 'FLUX.2 Turbo',
+    hint: 'Fastest, lowest cost',
     endpoint: 'fal-ai/flux-2/turbo',
     editEndpoint: 'fal-ai/flux-2/turbo/edit',
+    sizing: 'pixels',
     inputRate: 0.008,
-    label: 'Turbo',
-    hint: 'Fastest, lowest cost',
-    price: (mp) => 0.008 * mp,
+    price: (size) => 0.008 * mpOf(size),
   },
   dev: {
     id: 'dev',
+    family: 'FLUX.2',
+    label: 'Standard',
+    name: 'FLUX.2',
+    hint: 'More detail',
     endpoint: 'fal-ai/flux-2',
     editEndpoint: 'fal-ai/flux-2/edit',
+    sizing: 'pixels',
     inputRate: 0.012,
-    label: 'Standard',
-    hint: 'More detail',
-    price: (mp) => 0.012 * mp,
+    price: (size) => 0.012 * mpOf(size),
   },
   pro: {
     id: 'pro',
+    family: 'FLUX.2',
+    label: 'Pro',
+    name: 'FLUX.2 Pro',
+    hint: 'Sharp, exact size',
     endpoint: 'fal-ai/flux-2-pro',
     editEndpoint: 'fal-ai/flux-2-pro/edit',
+    sizing: 'pixels',
     inputRate: 0.015,
-    label: 'Pro',
-    hint: 'Best quality',
     // $0.03 for the first megapixel, $0.015 for each further one, rounded up.
-    price: (mp) => 0.03 + 0.015 * Math.max(0, Math.ceil(mp) - 1),
+    price: (size) => 0.03 + 0.015 * Math.max(0, Math.ceil(mpOf(size)) - 1),
+  },
+  'nano-banana': {
+    id: 'nano-banana',
+    family: 'Nano Banana',
+    label: 'Standard',
+    name: 'Nano Banana',
+    hint: 'Good edits, low cost, about 1K',
+    endpoint: 'fal-ai/nano-banana',
+    editEndpoint: 'fal-ai/nano-banana/edit',
+    sizing: 'ratio',
+    inputRate: 0,
+    price: () => 0.0398,
+  },
+  'nano-banana-pro': {
+    id: 'nano-banana-pro',
+    family: 'Nano Banana',
+    label: 'Pro',
+    name: 'Nano Banana Pro',
+    hint: 'Best quality and likeness',
+    endpoint: 'fal-ai/nano-banana-pro',
+    editEndpoint: 'fal-ai/nano-banana-pro/edit',
+    sizing: 'ratio',
+    inputRate: 0,
+    // $0.15 an image; 4K is billed double.
+    price: (size) => (nanoResolution(size.width, size.height) === '4K' ? 0.3 : 0.15),
+  },
+  seedream: {
+    id: 'seedream',
+    family: 'Seedream',
+    label: '4.5',
+    name: 'Seedream 4.5',
+    hint: 'Detailed, flat price',
+    endpoint: 'fal-ai/bytedance/seedream/v4.5/text-to-image',
+    editEndpoint: 'fal-ai/bytedance/seedream/v4.5/edit',
+    sizing: 'pixels',
+    minPixels: 2560 * 1440,
+    inputRate: 0,
+    price: () => 0.04,
   },
 }
 
-export const modelOrder: ModelId[] = ['turbo', 'dev', 'pro']
+export const modelOrder: ModelId[] = [
+  'nano-banana-pro',
+  'nano-banana',
+  'pro',
+  'dev',
+  'turbo',
+  'seedream',
+]
+
+/** The model each AI tool starts with: the best result, not the cheapest. */
+export const RECOMMENDED_MODEL: ModelId = 'nano-banana-pro'
+
+/** Aspect ratios Nano Banana takes. */
+const NANO_RATIOS = ['21:9', '16:9', '3:2', '4:3', '5:4', '1:1', '4:5', '3:4', '2:3', '9:16']
+
+/** The Nano Banana ratio nearest to a size's shape. */
+export function nearestRatio(width: number, height: number): string {
+  const target = Math.log(width / height)
+  let best = '1:1'
+  let gap = Number.POSITIVE_INFINITY
+  for (const ratio of NANO_RATIOS) {
+    const [w, h] = ratio.split(':').map(Number)
+    const d = Math.abs(Math.log(w / h) - target)
+    if (d < gap) {
+      gap = d
+      best = ratio
+    }
+  }
+  return best
+}
+
+/** The size sent to a pixels model: Seedream's minimum met, shape kept, multiples of 16. */
+export function requestSize(model: ModelId, width: number, height: number) {
+  const min = models[model].minPixels
+  if (!min || width * height >= min) return { width, height }
+  const scale = Math.sqrt(min / (width * height))
+  const up = (v: number) => Math.min(4096, Math.ceil((v * scale) / 16) * 16)
+  return { width: up(width), height: up(height) }
+}
+
+/** One image to ask for, whatever the model. */
+export interface ImageRequest {
+  prompt: string
+  width: number
+  height: number
+  /** fal size preset, for models that take one. */
+  preset?: string
+  format: OutputFormat
+  seed?: number
+  /** Reference images (data URIs or URLs), for the edit endpoints. */
+  imageUrls?: string[]
+}
+
+/** The request body of one image, in the model's own terms. */
+export function modelInput(model: ModelId, request: ImageRequest): Record<string, unknown> {
+  const info = models[model]
+  const { prompt, width, height, preset, format, seed, imageUrls = [] } = request
+  const common = {
+    prompt,
+    ...(seed === undefined ? {} : { seed }),
+    ...(imageUrls.length ? { image_urls: imageUrls.slice(0, MAX_REFERENCES) } : {}),
+  }
+  if (info.sizing === 'ratio') {
+    return {
+      ...common,
+      aspect_ratio: nearestRatio(width, height),
+      ...(model === 'nano-banana-pro' ? { resolution: nanoResolution(width, height) } : {}),
+      output_format: format,
+      num_images: 1,
+    }
+  }
+  if (model === 'seedream') {
+    return { ...common, image_size: requestSize(model, width, height), num_images: 1 }
+  }
+  return {
+    ...common,
+    image_size: preset ?? { width, height },
+    output_format: format,
+  }
+}
 
 export type OutputFormat = 'png' | 'jpeg'
 
@@ -209,14 +358,27 @@ export interface PromptOptions {
   format: OutputFormat
   /** Empty for a random seed each time. */
   seed: string
+  /** The model list the choice was made from: an older one gives way to the recommended model. */
+  catalog?: number
 }
+
+/** Raised when the model list changes in a way every saved choice should start over from. */
+export const MODEL_CATALOG = 2
 
 export const defaultOptions: PromptOptions = {
   size: 'full_hd_portrait',
-  model: 'turbo',
+  model: RECOMMENDED_MODEL,
   count: 1,
   format: 'png',
   seed: '',
+  catalog: MODEL_CATALOG,
+}
+
+/** A saved model choice, or the recommended model when it is unknown or from an older list. */
+export function savedModel(value: { model?: unknown; catalog?: unknown }): ModelId {
+  return value.catalog === MODEL_CATALOG && typeof value.model === 'string' && value.model in models
+    ? (value.model as ModelId)
+    : RECOMMENDED_MODEL
 }
 
 export const MAX_PROMPT = 2000
@@ -226,10 +388,11 @@ export function sanitizeOptions(value: unknown): PromptOptions {
   const v = (value && typeof value === 'object' ? value : {}) as Partial<PromptOptions>
   return {
     size: v.size && v.size in sizes ? v.size : defaultOptions.size,
-    model: v.model && v.model in models ? v.model : defaultOptions.model,
+    model: savedModel(v),
     count: [1, 2, 3, 4].includes(v.count as number) ? (v.count as PromptOptions['count']) : 1,
     format: v.format === 'jpeg' ? 'jpeg' : 'png',
     seed: typeof v.seed === 'string' && /^\d{0,10}$/.test(v.seed) ? v.seed : '',
+    catalog: MODEL_CATALOG,
   }
 }
 
@@ -240,6 +403,7 @@ export function megapixels(size: SizePreset): number {
 /**
  * The request body for one image. Several images are several requests (FLUX.2
  * [pro] takes one image a request), each with the next seed when one is set.
+ * In the model's own terms (see modelInput).
  */
 export function buildInput(
   prompt: string,
@@ -247,16 +411,19 @@ export function buildInput(
   index: number,
   /** Reference images (data URIs or URLs), for the edit endpoints. */
   imageUrls: string[] = [],
+  /** The run's size when a tool sets one outside the presets. */
+  size: SizePreset = sizes[options.size],
 ) {
-  const size = sizes[options.size]
   const seed = options.seed === '' ? undefined : Number(options.seed) + index
-  return {
+  return modelInput(options.model, {
     prompt: prompt.trim(),
-    image_size: size.preset ?? { width: size.width, height: size.height },
-    output_format: options.format,
-    ...(seed === undefined ? {} : { seed }),
-    ...(imageUrls.length ? { image_urls: imageUrls.slice(0, MAX_REFERENCES) } : {}),
-  }
+    width: size.width,
+    height: size.height,
+    preset: size.preset,
+    format: options.format,
+    seed,
+    imageUrls,
+  })
 }
 
 /**

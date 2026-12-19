@@ -4,7 +4,6 @@ import {
   buildInput,
   defaultOptions,
   type ModelId,
-  megapixels,
   modelOrder,
   models,
   type SizeId,
@@ -29,12 +28,12 @@ const cells = modelOrder.flatMap((model) =>
 
 /** fal's list price, known in advance: shown until the account's prices arrive. */
 export function listPrice(model: ModelId, size: SizeId): number {
-  return models[model].price(megapixels(sizes[size]))
+  return models[model].price(sizes[size])
 }
 
 /**
  * Prices one image of every model and size at this account's prices, through
- * fal's free estimator: 24 requests, in calls of at most 20.
+ * fal's free estimator: every model and size, in calls of at most 20.
  */
 async function load(key: string) {
   if (loadingKey === key || table?.key === key) return
