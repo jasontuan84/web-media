@@ -145,13 +145,19 @@ export function viewOf(angle: number): { name: string; detail: string; prompt: s
       : abs === 180
         ? 'Back view: the person stands with their back to the camera; the face is not visible, only the back of the head.'
         : abs === 90
-          ? `Side profile: the body is turned 90°, facing the ${side} edge of the picture; one side of the face in pure profile.`
+          ? `True side profile, exactly 90°: the head, shoulders, chest, hips and feet all turned the same way, the whole body seen edge-on from the side. Only one side of the face is visible, in pure profile: one eye, the nose and lips in outline. The shoulders look narrow, as seen side-on; the far arm and far leg are mostly hidden behind the body; the front of the clothes and any chest print are seen from the side and mostly hidden. Both feet point toward the ${side} edge of the picture. Not a three-quarter view, and the head is not turned separately from the body.`
           : abs === 45
             ? `Three-quarter front view: the body and face are turned 45° toward the ${side} of the picture; both eyes visible, the far cheek partly hidden.`
             : abs === 135
               ? `Three-quarter back view: the body is turned 135°, mostly the back toward the camera, facing away to the ${side}; only the edge of the cheek is visible.`
               : `The body is turned ${abs}° from facing the camera, toward the ${side} of the picture (0° faces the camera, 90° is a side profile, 180° is the back).`
-  return { name, detail, prompt }
+  // "Toward the right" is read as the person's own right as often as the
+  // picture's, and the pose comes out mirrored: say which side is nearer.
+  const sides =
+    abs === 0 || abs === 180
+      ? ''
+      : ` Direction, exactly as seen in the picture: the nose and chest point toward the ${side} edge of the image (the viewer's ${side}). The ${side} side of their body (their ${side} shoulder, arm, hip and cheek) is nearer the camera, the other side farther away. Do not mirror this.`
+  return { name, detail, prompt: prompt + sides }
 }
 
 /** Under this age the default outfit is loose and knee-length. */
@@ -306,6 +312,27 @@ const identityLine = (n: number) =>
 const guideLine = (n: number) =>
   `PROPORTION GUIDE: image ${n} is a grey mannequin drawn at exactly these proportions. Match its head size (not bigger), leg length, shoulder width and overall build. It is only a guide: show a real person, not a mannequin, and turn them as the view below says.`
 
+/**
+ * The outfit photo, copied garment by garment. Asked only to "keep the
+ * details", models drew a simpler outfit of the same style; "fitted to the
+ * body" also slimmed flowing clothes and cut their trains.
+ */
+export function outfitLine(n: number, spec: Pick<CharacterSpec, 'framing' | 'turnaround'>): string {
+  const whole = spec.turnaround || spec.framing === 'full'
+  return [
+    `OUTFIT: dress the person in exactly the outfit from image ${n}, the same garments, not a similar outfit of the same style.`,
+    'Copy it layer by layer: every garment and layer, its colours and colour gradients, the fabric and its sheerness, trims, lace and borders, embroidery and printed patterns, ribbons, sashes, ties and bows, brooches and ornaments, the width of the sleeves, the length of the hem and any train.',
+    'Do not simplify, recolour, shorten or leave out any part.',
+    "Wear it as it is designed: loose and flowing pieces stay loose and flowing, wide sleeves stay wide; only fit it to the person's shoulders and height.",
+    whole
+      ? 'A long skirt or train spreads on the floor as in the photo, and stays inside the picture.'
+      : '',
+    `Take only the clothes from image ${n}: ignore any mannequin, dress form, hanger, person, background, text, logo or watermark in it.`,
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
 const styleLine = (young: boolean) =>
   `STYLE: photorealistic, sharp focus, natural skin texture, true-to-life colours${young ? '; age-appropriate and modest' : ''}.`
 
@@ -328,11 +355,7 @@ export function buildCharacterPrompt(spec: CharacterSpec, images: PromptImages =
   lines.push(bodyBlock(spec))
   if (images.guide) lines.push(guideLine(images.guide))
 
-  lines.push(
-    images.outfit
-      ? `OUTFIT: dress the person in the outfit from image ${images.outfit}, fitted to their body: keep its colours, fabric, cut, prints and details; take only the clothes from that photo.`
-      : `OUTFIT: ${outfit.prompt}.`,
-  )
+  lines.push(images.outfit ? outfitLine(images.outfit, spec) : `OUTFIT: ${outfit.prompt}.`)
 
   if (spec.turnaround)
     lines.push(
@@ -426,17 +449,27 @@ export function characterSize(
   }
 }
 
+/** A side view, give or take: the person seen more from the side than the front or back. */
+export function isSideView(angle: number): boolean {
+  const abs = Math.abs(normalizeAngle(angle))
+  return abs >= 60 && abs <= 120
+}
+
 /**
  * The proportion guide is sent for one person in a body shot; a close-up
- * shows too little of the body, and a turnaround has three people.
+ * shows too little of the body, and a turnaround has three people. The
+ * mannequin faces the camera, so a side view goes without it: with it the
+ * body stayed turned to the front and only the head turned.
  */
-export function usesGuide(spec: Pick<CharacterSpec, 'framing' | 'turnaround'>): boolean {
-  return !spec.turnaround && spec.framing !== 'face'
+export function usesGuide(
+  spec: Pick<CharacterSpec, 'framing' | 'turnaround'> & { angle?: number },
+): boolean {
+  return !spec.turnaround && spec.framing !== 'face' && !isSideView(spec.angle ?? 0)
 }
 
 /** The images a plan sends, in order, and their numbers for the prompt. */
 export function planImages(plan: {
-  spec: Pick<CharacterSpec, 'framing' | 'turnaround'>
+  spec: Pick<CharacterSpec, 'framing' | 'turnaround'> & { angle?: number }
   result?: unknown
   character?: unknown
   outfit?: unknown

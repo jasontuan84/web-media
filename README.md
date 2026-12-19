@@ -7,7 +7,7 @@
 **Audio, video and image tools for creators, running 100% in the browser with WebAssembly.**
 Your files never leave your device.
 
-[![Version](https://img.shields.io/badge/version-1.2.0-8b5cf6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.3.0-8b5cf6)](CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%E2%89%A524-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-required-F69220?logo=pnpm&logoColor=white)](https://pnpm.io)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
@@ -41,7 +41,7 @@ Your files never leave your device.
 
 |              |                                                                                             |
 | ------------ | ------------------------------------------------------------------------------------------- |
-| Version      | **1.2.0** ([CHANGELOG](CHANGELOG.md))                                                       |
+| Version      | **1.3.0** ([CHANGELOG](CHANGELOG.md))                                                       |
 | Demo         | [web-media.tuanquynh.com](https://web-media.tuanquynh.com/)                                 |
 | Author       | Jason Tuan · [tuanquynh.com](https://tuanquynh.com) · jasontuan.dev@gmail.com               |
 | Requirements | Node 24+, pnpm, a browser with WebAssembly support (recent Chrome, Edge, Firefox or Safari) |
@@ -49,7 +49,7 @@ Your files never leave your device.
 ## Features
 
 - **Private by design**: media tools process everything locally in the browser. Nothing is uploaded to a server.
-- **Optional cloud AI**: connect your own fal.ai key in Settings to unlock AI image tools (Prompt to Image). They are the only tools that send anything out: the prompt, straight to fal.ai, billed to your fal account.
+- **Optional cloud AI**: connect your own fal.ai key in Settings to unlock AI image tools (Prompt to Image, Photo Remix, Character Create). They are the only tools that send anything out: the prompt and the images you attach, straight to fal.ai, billed to your fal account.
 - **Nothing to install**: open the page and start. Drop a file on the home page to see the tools that fit.
 - **Installable and offline**: install it as an app (PWA) from Chrome, Edge or Safari. It opens in its own window, works without a connection, and on desktop Chrome and Edge offers "Open with WebMedia" for media files.
 - **WebAssembly power**: ffmpeg.wasm for encoding and decoding, libheif and libavif for images, onnxruntime-web (WebGPU or WASM) for AI.
@@ -241,7 +241,7 @@ Pure logic lives in `src/tools/image/convert/formats.ts`, `heif.ts` and `gif.ts`
 - **Prompt** with example prompts, a character count and Ctrl/⌘+Enter to generate.
 - **Reference images**: attach up to 4 images to edit, restyle or combine them ("put the cat from image 2 on the sofa in image 1"). Add them with the Add tile, by dropping them on the prompt card or by pasting into the prompt; a counter with four dots shows how many more fit (`2/4 · 2 more`, then `limit reached`), and extra files are left out with a notice. Each image is decoded in the image worker (HEIC and AVIF too), turned upright, scaled to 2048 px at most and re-encoded as JPEG (PNG when transparent), so EXIF, camera details and GPS location are not sent. With references, the run goes to the model's edit endpoint (`…/edit`) with the images as `image_urls` (data URIs), and each result can be attached again to keep editing. fal documents a limit of 4 for FLUX.2 Turbo and Standard edit; Pro states none, and the tool uses 4 for all.
 - **Image size** as thumbnails drawn at their real aspect ratio, each with its price per image: TikTok 9:16, 1080×1920 (default) and Full HD 16:9, 1920×1080; 2K with a longest side of 2048, the most FLUX.2 takes (9:16 1152×2048, 16:9 2048×1152, Square 2048×2048, Portrait 3:4 1536×2048); then fal's presets (Square HD 1024×1024, Landscape 4:3, Portrait 3:4, Wide 16:9, Tall 9:16, Square 512×512).
-- **Model**: FLUX.2 Turbo (`fal-ai/flux-2/turbo`, default), Standard (`fal-ai/flux-2`) or Pro (`fal-ai/flux-2-pro`); 1 to 4 images; advanced PNG or JPEG and a seed.
+- **Model**: a dropdown of fal.ai models, each with its price for the run: Nano Banana Pro (default, recommended for quality and likeness), Nano Banana, FLUX.2 Pro, FLUX.2, FLUX.2 Turbo and Seedream 4.5; 1 to 4 images; advanced PNG or JPEG and a seed. Models that take only an aspect ratio are asked for the nearest one and cropped to the exact size.
 - **Price**: the price of one image and of the whole run, next to the Generate button. Reference images add their megapixels at the model's list input rate ($0.008, $0.012 or $0.015 per megapixel), for every image of the run. Prices come from fal's free estimator (`/v1/models/pricing/estimate` with `expand=account_pricing`), so they match the account's own prices; fal's list prices are shown until they load. A warning appears when the balance may not cover the run.
 - **Runs**: one fal queue request per image, all at once, with the queue position, an elapsed timer and a Stop button (which cancels on fal's side). Results stay while the page is open, even when leaving the tool; they are lost on reload.
 - **Locked while running**: once Generate is pressed, the prompt, references and settings are locked until the run finishes, fails or is stopped. The button reads "Sending…" until fal has the request in its queue, then "Generating…"; a note under it says to press Stop to change something.
@@ -257,7 +257,8 @@ Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, reque
 - **2. Swap in** (each optional): **Person** (face, hair, skin tone and body shape), **Outfit** (clothes, shoes, accessories) and **Setting** (background and location). What is not swapped comes from the template. Each slot takes a click, a drop or a paste while focused.
 - **The result**: chips under the slots show where each part comes from (for example "Outfit ← Template", "Face, hair & body ← Person") and update as slots fill.
 - **3. Extra details** (optional): free text added to the end of the prompt, for what the images cannot say. With a template and only details, it works as a plain edit.
-- **Settings**: model (Pro by default, the best at likeness), 1 to 4 images, and resolution 1K, HD or 2K. The result keeps the template's shape: its longest side becomes 1024, 1536 or 2048, sides are multiples of 16 and at least 512.
+- **Keeps the original**: in an outfit swap (no new person or setting), a human parsing model (SegFormer, a one-time 29 MB download, run in the browser) finds the clothes in the template and the result, and only those are laid over the template: face, hair, skin, background and light stay the template's own pixels.
+- **Settings**: model (the same dropdown as Prompt to Image, Nano Banana Pro by default), 1 to 4 images, and resolution 1K, HD or 2K. The result keeps the template's shape: its longest side becomes 1024, 1536 or 2048, sides are multiples of 16 and at least 512.
 - **Steps**: sent together with a photo of a whole place, FLUX.2 composes a new picture and loses the template's person, pose and camera. So a remix runs in up to three steps per image, shown on the result card ("Step 2 of 3: cutting out the person"):
   1. **Swap** (when a person or an outfit is set, or only details): FLUX.2 edit with the template as image 1, then the person and the outfit. The background of the template is kept.
   2. **Cut out** (with a setting): BiRefNet on fal (`fal-ai/birefnet/v2`) removes the background of that result, and the browser lays the person over the setting, which is cropped to fill the frame. The person stays at exactly the same place, size and pose. The setting photo itself is never uploaded.
@@ -266,6 +267,20 @@ Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, reque
 - **Price**: fal's list price per FLUX.2 step (its result plus the images sent to it, per megapixel); the cut-out costs a fraction of a cent and is left out.
 - **Runs**: the same result cards as Prompt to Image (the two tools list only their own runs). Reuse puts the images, details and settings back; a result can become the next template. The form locks while a run is in progress.
 - The page asks to use photos of people only with their consent; fal's safety checker applies.
+
+### Character Create
+
+`/tools/character-create`, shown only once fal.ai is connected. It makes a person on a grey studio backdrop, true to their height, age and gender:
+
+- **1. Character** and **2. Outfit** (each optional): the face and hair to keep, and the clothes to wear. Without an outfit photo the person wears the QT studio set (white T-shirt with a big red "QT", white shorts, white sneakers with a red "QT"; regular fit and knee-length under 18). An outfit photo is copied garment by garment and worn as designed; any mannequin, hanger, text or watermark in it is ignored.
+- **3. Body**: height, age and gender (175 cm, 24 years and Female to start). The proportions follow the age, from about 4.5 head lengths at 2 to 7.5 for an average adult, nudged by how tall the person is for their age and gender; an unusual height is flagged. A mannequin photo, stretched band by band to these proportions, shows the body with numbered head lines.
+- **4. Framing**: Close-up (4:5, the default), Half body (3:4) or Full body (9:16).
+- **5. View**: drag a camera around the person, seen from above. It snaps to front, ¾, profile and back and stops at any angle in between; arrow keys step 45° (Shift 5°). A Turnaround sheet puts front, profile and back side by side in one 16:9 image.
+- **6. Expression**: 12 of them, from Neutral and Smile to Crying and Thinking. **7. Description** for anything else.
+- **The prompt** (`src/tools/image/ai/character/spec.ts`, unit tested) names a build from the height for the age (tall, average or petite), gives the head-to-body ratio, head size, leg length and shoulders, describes the anatomy in words, and spells out the face and hair to copy. Views say which side of the body is nearer the camera, so they are not mirrored.
+- **Proportion guide**: for half and full body shots from the front, ¾ or back, the mannequin is drawn at the body's proportions in the browser and sent as an extra image. Side views go without it (it faces the camera), and so do close-ups and turnarounds.
+- **Settings**: the model dropdown (Nano Banana Pro by default), 1 to 4 images, resolution 1K, HD or 2K (2K by default, the same price as HD on Nano Banana Pro), PNG or JPEG and a seed. The background is always the grey studio.
+- **Results**: **Use as the character** makes a result the character photo, to make other views and expressions with the same face. **Refine the body** runs a result again with the body corrected toward the proportions and the face brought back to the character photo (one more run). Reuse puts the form back.
 
 ### Video Extract
 

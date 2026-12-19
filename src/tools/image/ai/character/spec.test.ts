@@ -9,8 +9,10 @@ import {
   characterSize,
   characterTitle,
   defaultOutfit,
+  isSideView,
   missingInput,
   normalizeAngle,
+  outfitLine,
   personWords,
   planImages,
   snapAngle,
@@ -89,6 +91,14 @@ describe('view angle', () => {
     expect(viewOf(60).name).toBe('Turned 60° right')
     expect(viewOf(-90).prompt).toContain('left edge')
     expect(viewOf(180).prompt).toContain('face is not visible')
+    expect(viewOf(45).prompt).toContain(
+      "point toward the right edge of the image (the viewer's right)",
+    )
+    expect(viewOf(45).prompt).toContain(
+      'their right shoulder, arm, hip and cheek) is nearer the camera',
+    )
+    expect(viewOf(-90).prompt).toContain('their left shoulder')
+    expect(viewOf(0).prompt).not.toContain('Do not mirror')
   })
 })
 
@@ -176,10 +186,27 @@ describe('prompt', () => {
     expect(prompt).toContain('the parting and its side')
     expect(prompt).toContain('every mole')
     expect(prompt).toContain('outfit from image 2')
+    expect(prompt).toContain('not a similar outfit of the same style')
+    expect(prompt).toContain('layer by layer')
+    expect(prompt).toContain('ignore any mannequin, dress form, hanger')
+    expect(prompt).not.toContain('fitted to their body')
+    expect(prompt).toContain('train spreads on the floor')
+    expect(outfitLine(1, { framing: 'half', turnaround: false })).not.toContain('train spreads')
     expect(prompt).toContain('image 3 is a grey mannequin')
   })
 
   it('sends no guide for a close-up or a turnaround', () => {
+    expect(usesGuide({ framing: 'full', turnaround: false, angle: 90 })).toBe(false)
+    expect(usesGuide({ framing: 'full', turnaround: false, angle: -90 })).toBe(false)
+    expect(usesGuide({ framing: 'half', turnaround: false, angle: 70 })).toBe(false)
+    expect(usesGuide({ framing: 'full', turnaround: false, angle: 45 })).toBe(true)
+    expect(usesGuide({ framing: 'full', turnaround: false, angle: 180 })).toBe(true)
+    expect(planImages({ spec: { ...adult, angle: -90 }, character: {} }).order).toEqual([
+      'character',
+    ])
+    expect(isSideView(-90) && isSideView(270) && !isSideView(45)).toBe(true)
+    expect(viewOf(-90).prompt).toContain('True side profile')
+    expect(viewOf(-90).prompt).toContain('Both feet point toward the left edge')
     expect(usesGuide({ framing: 'face', turnaround: false })).toBe(false)
     expect(usesGuide({ framing: 'full', turnaround: true })).toBe(false)
     expect(planImages({ spec: { ...adult, framing: 'face' } }).order).toEqual([])
