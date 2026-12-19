@@ -7,6 +7,7 @@ import {
   type Proportions,
 } from '../remix/body'
 import { type Resolution, ratioLabel, remixSize, resolutions } from '../remix/recipe'
+import { CROP_AT, landmarkAt } from './figure'
 
 /*
  * Character Create: one person on a grey studio backdrop, drawn to the
@@ -28,14 +29,14 @@ export const framings: Record<
     hint: 'Head and shoulders, for expressions',
     ratio: [4, 5],
     prompt:
-      'Close-up portrait: the head and the top of the shoulders fill the frame, a little space above the hair.',
+      'Close-up portrait, cropped at the upper chest: the head near the top with a little space above the hair, and the bottom edge of the picture cutting across the chest just below the collarbones. The head (top of the hair to the chin) fills about half of the picture height; the shoulders reach the sides of the frame. Nothing below the upper chest is in the picture: no waist, belt, sash, hands or arms below the shoulders. Not a half-body shot, however long the hair or clothes are.',
   },
   half: {
     label: 'Half body',
-    hint: 'From the head to the hips',
+    hint: 'From the head to the waist',
     ratio: [3, 4],
     prompt:
-      'Half-body shot: from the top of the head to just below the hips, the arms in frame, a little space above the hair.',
+      'Medium shot, waist up: the head near the top with a little space above the hair, and the bottom edge of the picture cutting across the waist, just below the belt line. The person fills the frame from top to bottom: the head (top of the skull to the chin) takes about a quarter of the picture height. The hips, thighs, knees and legs are not in the picture; the hands may be cut off by the bottom edge. Not a three-quarter or full-length shot, however long the clothes are.',
   },
   full: {
     label: 'Full body',
@@ -55,6 +56,8 @@ export type Expression =
   | 'laugh'
   | 'sad'
   | 'cry'
+  | 'tearfulSmile'
+  | 'silentTears'
   | 'angry'
   | 'surprised'
   | 'scared'
@@ -69,6 +72,8 @@ export const expressionOrder: Expression[] = [
   'laugh',
   'sad',
   'cry',
+  'tearfulSmile',
+  'silentTears',
   'angry',
   'surprised',
   'scared',
@@ -84,6 +89,16 @@ export const expressions: Record<Expression, { label: string; prompt: string }> 
   laugh: { label: 'Laughing', prompt: 'laughing openly, eyes creased, teeth showing' },
   sad: { label: 'Sad', prompt: 'a sad expression, downturned mouth, eyes lowered' },
   cry: { label: 'Crying', prompt: 'crying, tears on the cheeks, eyebrows drawn together' },
+  tearfulSmile: {
+    label: 'Tearful smile',
+    prompt:
+      'smiling through tears, moved and relieved: a gentle, slightly trembling smile, the eyes glistening and a little red at the rims, a tear running down one cheek, the eyebrows softly raised in the middle',
+  },
+  silentTears: {
+    label: 'Silent tears',
+    prompt:
+      'crying silently: the face still and composed, the mouth closed and the lips pressed lightly together, wet eyes looking ahead, tears running quietly down both cheeks; not sobbing, the face not scrunched',
+  },
   angry: { label: 'Angry', prompt: 'an angry expression, furrowed brows, tight lips' },
   surprised: { label: 'Surprised', prompt: 'surprised, eyebrows raised, eyes wide, mouth open' },
   scared: { label: 'Scared', prompt: 'scared, eyes wide, eyebrows raised and drawn together' },
@@ -279,6 +294,44 @@ function anatomyLine(spec: Pick<CharacterSpec, 'age' | 'gender'>): string {
     : '- Anatomy: natural collarbones and broad shoulder structure; a realistic male pelvis with narrow hips; knees at the right height; natural ankles; hands and feet of real size; arms reaching mid-thigh; natural muscle and soft-tissue distribution.'
 }
 
+/** What a close-up shows of the body: the build, the head and the shoulders. */
+export function portraitBody(spec: Pick<CharacterSpec, 'cm' | 'age' | 'gender'>): string {
+  const p = proportionsOf(spec)
+  // The build without limbs: "long-limbed" asked for a shot that shows them.
+  const build = buildLine(spec)
+    .replace(' and long-limbed', '')
+    .replace(', lean and long-limbed', ' and lean')
+  return [
+    'BODY',
+    build,
+    `- Head and shoulders in natural proportion: the head about ${p.headCm} cm from the top of the skull to the chin, the shoulders about ${p.shoulderCm} cm across; a natural neck. Do not enlarge the head.`,
+    '- A real, living person with natural skin, not a mannequin or a doll.',
+  ].join('\n')
+}
+
+/**
+ * What a waist-up shot shows of the body: no legs, knees or ankles, which
+ * asked for a shot that shows them.
+ */
+export function halfBody(spec: Pick<CharacterSpec, 'cm' | 'age' | 'gender'>): string {
+  const p = proportionsOf(spec)
+  return [
+    'BODY PROPORTIONS (upper body)',
+    buildLine(spec).replace(' and long-limbed', '').replace(', lean and long-limbed', ' and lean'),
+    `- Head size: from the top of the skull to the chin the head is ${p.headCm} cm, 1/${p.heads} of the person's ${spec.cm} cm height; hair volume does not count. Do not enlarge or shrink the head.`,
+    `- Shoulders about ${p.shoulderCm} cm across; natural collarbones, neck, arms and hands of real size.`,
+    '- A real, living person with natural skin, not a mannequin or a doll.',
+  ].join('\n')
+}
+
+/** The body block for the framing: only what the picture shows. */
+export function bodyFor(
+  spec: Pick<CharacterSpec, 'cm' | 'age' | 'gender' | 'framing' | 'turnaround'>,
+): string {
+  if (spec.turnaround || spec.framing === 'full') return bodyBlock(spec)
+  return spec.framing === 'face' ? portraitBody(spec) : halfBody(spec)
+}
+
 /** The proportions block: what the model can draw, for this age. */
 export function bodyBlock(spec: Pick<CharacterSpec, 'cm' | 'age' | 'gender'>): string {
   const p = proportionsOf(spec)
@@ -309,8 +362,10 @@ export interface PromptImages {
 const identityLine = (n: number) =>
   `IDENTITY: the person is the one in image ${n}, recognisable at a glance as the same person. Copy exactly: the face shape and jawline, the chin, the eyes (size, shape, eyelids, colour), the eyebrows (shape and thickness), the nose, the lips, the skin tone and texture, and every mole, freckle or mark in the same place. Copy the hair exactly: length, colour, texture and waves or curls, the parting and its side, the volume at the crown, the fringe, and how it falls over the shoulders. Do not beautify, slim or restyle the face or hair. The face is small in a body shot: keep it sharp and detailed so the likeness holds. Take nothing else from that photo (not its clothes, pose, light or background).`
 
-const guideLine = (n: number) =>
-  `PROPORTION GUIDE: image ${n} is a grey mannequin drawn at exactly these proportions. Match its head size (not bigger), leg length, shoulder width and overall build. It is only a guide: show a real person, not a mannequin, and turn them as the view below says.`
+const guideLine = (n: number, framing: Framing = 'full') =>
+  framing === 'half'
+    ? `PROPORTION AND FRAMING GUIDE: image ${n} is a grey mannequin drawn at exactly these proportions and framed exactly like the picture to make, cut off at the waist. Match its head size (not smaller, not bigger), its shoulder width and its framing: the head as big in the frame and the bottom edge at the same place on the body. It is only a guide: show a real person, not a mannequin, and turn them as the view below says.`
+    : `PROPORTION GUIDE: image ${n} is a grey mannequin drawn at exactly these proportions. Match its head size (not bigger), leg length, shoulder width and overall build. It is only a guide: show a real person, not a mannequin, and turn them as the view below says.`
 
 /**
  * The outfit photo, copied garment by garment. Asked only to "keep the
@@ -319,9 +374,15 @@ const guideLine = (n: number) =>
  */
 export function outfitLine(n: number, spec: Pick<CharacterSpec, 'framing' | 'turnaround'>): string {
   const whole = spec.turnaround || spec.framing === 'full'
+  const face = !spec.turnaround && spec.framing === 'face'
   return [
     `OUTFIT: dress the person in exactly the outfit from image ${n}, the same garments, not a similar outfit of the same style.`,
-    'Copy it layer by layer: every garment and layer, its colours and colour gradients, the fabric and its sheerness, trims, lace and borders, embroidery and printed patterns, ribbons, sashes, ties and bows, brooches and ornaments, the width of the sleeves, the length of the hem and any train.',
+    face
+      ? 'Copy what shows at the neck and shoulders exactly: the neckline and collar, every layer there, its colours, fabric and sheerness, trims, lace, embroidery and any necklace or ornament.'
+      : `Copy it layer by layer: every garment and layer, its colours and colour gradients, the fabric and its sheerness, trims, lace and borders, embroidery and printed patterns, ribbons, sashes, ties and bows, brooches and ornaments, the width of the sleeves${whole ? ', the length of the hem and any train' : ''}.`,
+    whole
+      ? ''
+      : 'Only the part of the outfit inside this framing is shown: do not widen the shot to show more of it.',
     'Do not simplify, recolour, shorten or leave out any part.',
     "Wear it as it is designed: loose and flowing pieces stay loose and flowing, wide sleeves stay wide; only fit it to the person's shoulders and height.",
     whole
@@ -333,6 +394,60 @@ export function outfitLine(n: number, spec: Pick<CharacterSpec, 'framing' | 'tur
     .join(' ')
 }
 
+/**
+ * The first sentence names the shot in a photographer's words. Said only in
+ * a FRAMING section after the long outfit text, close-ups and half-body shots
+ * came out stepped back to the waist or the knees to show the clothes.
+ */
+export function shotLine(
+  spec: Pick<CharacterSpec, 'framing' | 'age' | 'gender' | 'cm'>,
+  outfit?: number,
+): string {
+  // The outfit in the same sentence as the person, so it is worn, not shown off.
+  const wearing = outfit
+    ? `wearing the outfit from image ${outfit}`
+    : spec.framing === 'face'
+      ? 'wearing a white "QT" T-shirt'
+      : 'wearing the white "QT" studio set'
+  const who = `${personWords(spec.age, spec.gender)} ${wearing}`
+  if (spec.framing === 'face') {
+    const { metres } = closeShot(spec, 'face')
+    return `A photorealistic close-up headshot of ${who}: a tight head-and-shoulders crop, not a bust shot or a medium close-up. Shot on an 85 mm portrait lens at f/2.8 from about ${metres} m, the lens at eye level, in a grey photo studio.`
+  }
+  if (spec.framing === 'half') {
+    const { metres } = closeShot(spec, 'half')
+    return `A photorealistic medium shot of ${who}, cropped at the waist: not a three-quarter, cowboy or full-length shot. Shot on an 85 mm lens from about ${metres} m, the lens at chest height, in a grey photo studio.`
+  }
+  return `A photorealistic full-length studio photo of ${who}, head to toe.`
+}
+
+/** The lens of close-ups and half-body shots, on a full-frame camera. */
+const PORTRAIT_MM = 85
+
+/**
+ * How tall the frame of a close-up or half-body shot is on the person, and how
+ * far an 85 mm lens stands to fill it: a full-frame sensor is 36 mm on its
+ * long side, upright here. The lens alone did not set the crop: with only
+ * "85 mm", close-ups came out as bust shots and half-body shots stepped back
+ * to the thighs. A distance and a frame size in cm pin it down.
+ */
+export function closeShot(
+  spec: Pick<CharacterSpec, 'cm' | 'age' | 'gender'>,
+  framing: 'face' | 'half',
+): { frameCm: number; metres: string } {
+  const p = proportionsOf(spec)
+  // Framed as the guide is: 6% of the height above the head.
+  const frameCm = Math.round((p.headCm * landmarkAt(p, CROP_AT[framing])) / 0.94)
+  const metres = ((frameCm * PORTRAIT_MM) / 36 / 100).toFixed(1)
+  return { frameCm, metres }
+}
+
+/** Said again at the end, where the model also looks. */
+const framingReminder: Partial<Record<Framing, string>> = {
+  face: 'FRAMING, again: a head-and-shoulders headshot, cropped just below the collarbones; nothing below the upper chest is in the picture.',
+  half: 'FRAMING, again: a medium shot, waist up, cropped at the waist; no hips, thighs, knees or legs in the picture.',
+}
+
 const styleLine = (young: boolean) =>
   `STYLE: photorealistic, sharp focus, natural skin texture, true-to-life colours${young ? '; age-appropriate and modest' : ''}.`
 
@@ -342,18 +457,27 @@ export function buildCharacterPrompt(spec: CharacterSpec, images: PromptImages =
   const young = spec.age < 18
   const outfit = defaultOutfit(spec.age)
   const description = spec.description.trim()
+  // A close-up or a half-body shot: no floor, no hanging arms to show.
+  const tight = !spec.turnaround && spec.framing !== 'full'
+  const pose = tight
+    ? spec.framing === 'face'
+      ? 'upright and relaxed, the shoulders loose'
+      : 'upright and relaxed, the arms loose at the sides, the hands below the bottom edge of the picture'
+    : 'standing upright and relaxed, arms hanging naturally at the sides'
   const lines: string[] = []
 
   lines.push(
     spec.turnaround
       ? `Create a photorealistic character turnaround sheet of ${personWords(spec.age, spec.gender)}.`
-      : `Create a photorealistic studio photo of ${personWords(spec.age, spec.gender)}.`,
+      : shotLine(spec, images.outfit),
   )
   if (images.character) lines.push(identityLine(images.character))
   if (description) lines.push(`APPEARANCE: ${description}`)
 
-  lines.push(bodyBlock(spec))
-  if (images.guide) lines.push(guideLine(images.guide))
+  // A close-up shows no body to measure, and the whole-body numbers made the
+  // model step back to show it.
+  lines.push(bodyFor(spec))
+  if (images.guide) lines.push(guideLine(images.guide, spec.turnaround ? 'full' : spec.framing))
 
   lines.push(images.outfit ? outfitLine(images.outfit, spec) : `OUTFIT: ${outfit.prompt}.`)
 
@@ -366,15 +490,20 @@ export function buildCharacterPrompt(spec: CharacterSpec, images: PromptImages =
     lines.push(`FRAMING: ${framing.prompt}`)
   }
 
-  if (spec.turnaround || spec.framing !== 'face') lines.push(cameraLine(spec))
+  lines.push(cameraLine(spec))
 
+  lines.push(`POSE AND EXPRESSION: ${pose}; ${expressions[spec.expression].prompt}.`)
   lines.push(
-    `POSE AND EXPRESSION: standing upright and relaxed, arms hanging naturally at the sides; ${expressions[spec.expression].prompt}.`,
-  )
-  lines.push(
-    'BACKGROUND: a seamless medium-grey studio backdrop, soft even studio lighting, a soft shadow on the floor. Nothing else in the picture: no props, no text, no watermark.',
+    `BACKGROUND: a seamless medium-grey studio backdrop, soft even studio lighting${tight ? '' : ', a soft shadow on the floor'}. Nothing else in the picture: no props, no text, no watermark.`,
   )
   lines.push(styleLine(young))
+  lines.push(
+    spec.framing === 'face' && !spec.turnaround
+      ? 'DETAIL: visible skin pores and fine natural skin texture, subtle catchlights in the eyes, a few stray hairs catching the light.'
+      : 'DETAIL: detailed fabric texture, the weave, sheen and folds of the cloth.',
+  )
+  const reminder = spec.turnaround ? undefined : framingReminder[spec.framing]
+  if (reminder) lines.push(reminder)
   return lines.join('\n\n')
 }
 
@@ -395,7 +524,7 @@ export function buildRefinePrompt(spec: CharacterSpec, images: PromptImages): st
         'IDENTITY: if the face or hair drifted, bring them back to the person in image',
       ),
     )
-  lines.push(bodyBlock(spec))
+  lines.push(bodyFor(spec))
   if (images.guide)
     lines.push(
       guideLine(images.guide).replace(
@@ -415,11 +544,21 @@ export function buildRefinePrompt(spec: CharacterSpec, images: PromptImages): st
  * Where the camera stands. A camera close to the face, as in a portrait,
  * enlarges the head and shortens the legs; a long lens from far away, level
  * with the middle of the body, keeps the proportions true, as on a reference
- * sheet.
+ * sheet. A close-up or a half-body shot names its distance and frame
+ * instead: "from far away" made them step back to the knees.
  */
-export function cameraLine(spec: Pick<CharacterSpec, 'framing' | 'turnaround'>): string {
-  const level = spec.turnaround || spec.framing === 'full' ? 'waist' : 'chest'
-  return `CAMERA: shot from far away with a long telephoto lens (about 135 mm), the camera at ${level} height, level and square to the person. No perspective distortion: the head is not enlarged, the legs are not shortened, the person is not seen from above or below. A clean photo: no measuring lines, rulers, numbers or labels.`
+export function cameraLine(
+  spec: Pick<CharacterSpec, 'framing' | 'turnaround' | 'cm' | 'age' | 'gender'>,
+): string {
+  const clean = 'A clean photo: no measuring lines, rulers, numbers or labels.'
+  if (spec.turnaround || spec.framing === 'full')
+    return `CAMERA: shot from far away with a long telephoto lens (about 135 mm), the camera at waist height, level and square to the person. No perspective distortion: the head is not enlarged, the legs are not shortened, the person is not seen from above or below. ${clean}`
+  const face = spec.framing === 'face'
+  const { frameCm, metres } = closeShot(spec, face ? 'face' : 'half')
+  const span = face
+    ? 'from just above the hair to the upper chest'
+    : 'from just above the hair to the waist'
+  return `CAMERA: an ${PORTRAIT_MM} mm lens on a full-frame camera, about ${metres} m from the person, the lens at ${face ? 'eye' : 'chest'} height, level and square to them. At that distance the frame is only about ${frameCm} cm tall on the person: ${span}. Do not step back to show more of the body or the clothes. No perspective distortion: the head is not enlarged, not seen from above or below. ${clean}`
 }
 
 /** "Female · 170 cm · 25 y · Full body · Front · Smile". */

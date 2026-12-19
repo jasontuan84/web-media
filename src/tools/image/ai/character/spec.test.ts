@@ -8,6 +8,7 @@ import {
   type CharacterSpec,
   characterSize,
   characterTitle,
+  closeShot,
   defaultOutfit,
   isSideView,
   missingInput,
@@ -193,6 +194,106 @@ describe('prompt', () => {
     expect(prompt).toContain('train spreads on the floor')
     expect(outfitLine(1, { framing: 'half', turnaround: false })).not.toContain('train spreads')
     expect(prompt).toContain('image 3 is a grey mannequin')
+  })
+
+  it('crops a half-body shot at the waist, framed close', () => {
+    const half = buildCharacterPrompt({ ...adult, framing: 'half' })
+    expect(half).toContain('cutting across the waist')
+    expect(half).toContain('The hips, thighs, knees and legs are not in the picture')
+    expect(half).toContain('the lens at chest height')
+    expect(half).not.toContain('from far away')
+    expect(buildCharacterPrompt(adult)).toContain('from far away')
+  })
+
+  it('pins the crop with a lens, a distance and a frame size', () => {
+    // 175 cm woman, 8 heads: 42 cm and 75 cm frames, 1.0 m and 1.8 m on 85 mm.
+    const tall = { ...adult, cm: 175 }
+    expect(closeShot(tall, 'face')).toEqual({ frameCm: 42, metres: '1.0' })
+    expect(closeShot(tall, 'half')).toEqual({ frameCm: 75, metres: '1.8' })
+    const face = buildCharacterPrompt({ ...tall, framing: 'face' })
+    expect(face).toContain('85 mm portrait lens at f/2.8 from about 1.0 m, the lens at eye level')
+    expect(face).toContain('the frame is only about 42 cm tall on the person')
+    expect(face).toContain('not a bust shot or a medium close-up')
+    const half = buildCharacterPrompt({ ...tall, framing: 'half' })
+    expect(half).toContain('85 mm lens from about 1.8 m, the lens at chest height')
+    expect(half).toContain('the frame is only about 75 cm tall on the person')
+    expect(half).toContain('not a three-quarter, cowboy or full-length shot')
+    expect(half).toContain('Do not step back')
+    // A child is smaller: the camera comes closer for the same crop.
+    expect(Number(closeShot({ cm: 120, age: 7, gender: 'female' }, 'half').metres)).toBeLessThan(
+      1.8,
+    )
+  })
+
+  it('frames a half-body shot like its guide, with no legs to show', () => {
+    const half = buildCharacterPrompt({ ...adult, framing: 'half' }, { guide: 1 })
+    expect(half).toContain('PROPORTION AND FRAMING GUIDE')
+    expect(half).toContain('cut off at the waist')
+    expect(half).not.toContain('leg length')
+    expect(half).not.toContain('Legs: floor to crotch')
+    expect(half).not.toContain('knees at the right height')
+    expect(half).not.toContain('long-limbed')
+    expect(half).toContain('the hands below the bottom edge')
+    const full = buildCharacterPrompt(adult, { guide: 1 })
+    expect(full).toContain('leg length')
+    expect(full).toContain('Legs: floor to crotch')
+    expect(full).not.toContain('FRAMING GUIDE')
+  })
+
+  it('names the shot first and again at the end', () => {
+    expect(
+      buildCharacterPrompt({ ...adult, framing: 'half' }, { character: 1, outfit: 2 }),
+    ).toMatch(
+      /^A photorealistic medium shot of a 25-year-old woman wearing the outfit from image 2, cropped at the waist/,
+    )
+    expect(buildCharacterPrompt({ ...adult, framing: 'half' })).toContain('detailed fabric texture')
+    expect(buildCharacterPrompt({ ...adult, framing: 'face' })).not.toContain(
+      'detailed fabric texture',
+    )
+    const face = buildCharacterPrompt({ ...adult, framing: 'face' })
+    expect(face).toMatch(
+      /^A photorealistic close-up headshot of a 25-year-old woman wearing a white "QT" T-shirt: a tight head-and-shoulders crop/,
+    )
+    expect(face).toContain('catchlights')
+    expect(face).not.toContain('long-limbed')
+    expect(face).not.toContain('floor')
+    expect(face).not.toContain('arms hanging')
+    expect(buildCharacterPrompt({ ...adult, framing: 'half' })).not.toContain('shadow on the floor')
+    expect(buildCharacterPrompt(adult)).toContain('a soft shadow on the floor')
+    expect(face.trim().split('\n\n').at(-1)).toMatch(
+      /^FRAMING, again: a head-and-shoulders headshot/,
+    )
+    const half = buildCharacterPrompt({ ...adult, framing: 'half' })
+    expect(half).toMatch(
+      /^A photorealistic medium shot of a 25-year-old woman wearing the white "QT" studio set, cropped at the waist/,
+    )
+    expect(half.trim().split('\n\n').at(-1)).toContain('no hips, thighs, knees or legs')
+    expect(half).not.toContain('catchlights')
+    const full = buildCharacterPrompt(adult)
+    expect(full).toMatch(
+      /^A photorealistic full-length studio photo of a 25-year-old woman wearing the white "QT" studio set, head to toe\./,
+    )
+    expect(full).not.toContain('FRAMING, again')
+    expect(buildCharacterPrompt({ ...adult, turnaround: true })).toMatch(
+      /^Create a photorealistic character turnaround sheet/,
+    )
+  })
+
+  it('crops a close-up at the upper chest, with no whole-body numbers', () => {
+    const face = buildCharacterPrompt({ ...adult, framing: 'face' }, { outfit: 1 })
+    expect(face).toContain('cropped at the upper chest')
+    expect(face).toContain('no waist, belt, sash')
+    expect(face).toContain('the shoulders about')
+    expect(face).not.toContain('Legs: floor to crotch')
+    expect(face).not.toContain('length of the hem')
+    expect(face).toContain('neckline and collar')
+    expect(face).toContain('do not widen the shot')
+    const half = buildCharacterPrompt({ ...adult, framing: 'half' }, { outfit: 1 })
+    expect(half).toContain('do not widen the shot')
+    expect(half).not.toContain('Legs: floor to crotch')
+    expect(half).not.toContain('length of the hem')
+    expect(buildCharacterPrompt(adult, { outfit: 1 })).toContain('length of the hem')
+    expect(buildCharacterPrompt(adult, { outfit: 1 })).not.toContain('do not widen the shot')
   })
 
   it('sends no guide for a close-up or a turnaround', () => {

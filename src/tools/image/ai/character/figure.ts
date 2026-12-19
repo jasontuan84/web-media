@@ -80,8 +80,8 @@ export function landmarkAt(p: Pick<Proportions, 'heads' | 'legShare'>, at: numbe
   return at <= 4 ? 1 + ((at - 1) / 3) * (crotch - 1) : crotch + ((at - 4) / 4) * (p.heads - crotch)
 }
 
-/** The 8-head figure's hips and shoulders: where Half body and Close-up crop. */
-export const CROP_AT = { half: 3.35, face: 1.75 } as const
+/** The 8-head figure's waist and upper chest: where Half body and Close-up crop. */
+export const CROP_AT = { half: 3.1, face: 1.75 } as const
 
 /**
  * A figure whose head top is at `top`, centred on `cx`, `height` pixels tall
