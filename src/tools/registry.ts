@@ -10,6 +10,7 @@ import {
   Replace,
   Scissors,
   Shirt,
+  UsersRound,
   WandSparkles,
 } from 'lucide-react'
 import { mimeOf } from '@/lib/mime'
@@ -316,6 +317,32 @@ export const tools: ToolDefinition[] = [
     requires: 'fal',
     projects: true,
     load: () => import('./image/ai/fashion/FashionExtractTool'),
+  },
+  {
+    slug: 'clone-pose',
+    name: 'Clone Pose',
+    description:
+      'Copy the pose of anyone in a photo onto a white female or male mannequin, on a grey studio backdrop, with the same framing. Runs on fal.ai with your key.',
+    category: 'image',
+    icon: UsersRound,
+    accepts: [],
+    keywords: [
+      'ai',
+      'pose',
+      'mannequin',
+      'clone',
+      'copy',
+      'reference',
+      'figure',
+      'body',
+      'gesture',
+      'studio',
+      'fal',
+    ],
+    badge: 'ai',
+    requires: 'fal',
+    projects: true,
+    load: () => import('./image/ai/pose/ClonePoseTool'),
   },
 ]
 
