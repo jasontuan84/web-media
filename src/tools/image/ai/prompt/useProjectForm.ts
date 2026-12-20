@@ -11,7 +11,9 @@ const SAVE_DELAY = 600
  * opening the project puts the form back as it was left: its images, every
  * option and the text. A project saved before forms were kept gets the form
  * of its newest run; a new, empty project (the one a first run starts) takes
- * the form as it is.
+ * the form as it is. Starting a new project from an open one (New, or the
+ * open one deleted) empties the form: `reset` puts every input back to its
+ * default.
  *
  * `form` must keep its identity while nothing in it changes (useMemo).
  */
@@ -20,11 +22,14 @@ export function useProjectForm<T>(
   form: T,
   apply: (form: T) => void,
   applyRun: (run: Generation) => Promise<void> | void,
+  reset: () => void,
 ) {
   useEffect(startProjects, [])
   const projectId = useSyncExternalStore(subscribeProjects, () => currentProjectId(tool))
-  const latest = useRef({ form, apply, applyRun })
-  latest.current = { form, apply, applyRun }
+  const latest = useRef({ form, apply, applyRun, reset })
+  latest.current = { form, apply, applyRun, reset }
+  /** The project open at the last render; undefined before the first. */
+  const opened = useRef<string | null | undefined>(undefined)
   /** The project the form belongs to; undefined until the first one is read. */
   const owner = useRef<string | null | undefined>(undefined)
   const pending = useRef<{ projectId: string; form: T } | null>(null)
@@ -40,9 +45,13 @@ export function useProjectForm<T>(
   // Opening a project: the last change of the one before is saved first.
   useEffect(() => {
     flush()
+    const before = opened.current
+    opened.current = projectId
     owner.current = undefined
     if (!projectId) {
       owner.current = null
+      // A new project from an open one starts from an empty form.
+      if (before) latest.current.reset()
       return
     }
     let stale = false

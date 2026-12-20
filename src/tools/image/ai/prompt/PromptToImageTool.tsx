@@ -60,6 +60,9 @@ interface PromptForm {
   references: PreparedReference[]
 }
 
+/** The form of a new project: every input at its default. */
+const EMPTY_FORM: PromptForm = { prompt: '', options: defaultOptions, references: [] }
+
 function loadOptions(): PromptOptions {
   try {
     return sanitizeOptions(JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? 'null'))
@@ -153,18 +156,16 @@ export default function PromptToImageTool() {
     }),
     [prompt, options, references.items],
   )
-  useProjectForm(
-    PROMPT_TOOL,
-    form,
-    (f) => {
-      setPrompt(f.prompt ?? '')
-      const next = sanitizeOptions(f.options)
-      setOptionsState(next)
-      localStorage.setItem(OPTIONS_KEY, JSON.stringify(next))
-      setAdvanced(next.seed !== '')
-      references.replace(f.references ?? [])
-    },
-    (run) => reuse(run, false),
+  function applyForm(f: PromptForm) {
+    setPrompt(f.prompt ?? '')
+    const next = sanitizeOptions(f.options)
+    setOptionsState(next)
+    localStorage.setItem(OPTIONS_KEY, JSON.stringify(next))
+    setAdvanced(next.seed !== '')
+    references.replace(f.references ?? [])
+  }
+  useProjectForm(PROMPT_TOOL, form, applyForm, (run) => reuse(run, false), () =>
+    applyForm(EMPTY_FORM),
   )
 
   return (

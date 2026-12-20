@@ -20,7 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- Projects keep the whole form of the AI image tools, not only the runs: every image, option and line of text is saved to the open project as it changes, and opening the project, coming back to the tool or reloading puts it back as it was left. Older projects open with their newest run's form. Exports carry the form. A refined Character Create run keeps the outfit, setting, objects and custom pose or face of the run it refined, so Reuse brings them back
+- Projects keep the whole form of the AI image tools, not only the runs: every image, option and line of text is saved to the open project as it changes, and opening the project, coming back to the tool or reloading puts it back as it was left. Older projects open with their newest run's form, and New starts from an empty form with every input at its default. Exports carry the form. A refined Character Create run keeps the outfit, setting, objects and custom pose or face of the run it refined, so Reuse brings them back
 
 - Character Create follows a picked pose and expression more closely: every one of the 150 poses and 90 faces is described in words, part by part (hips, weight leg, each leg and foot; eyebrows, lids, gaze, mouth, teeth), with the image winning where they differ. The expression is placed right after the identity and kept at full strength, not softened
 

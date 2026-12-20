@@ -8,7 +8,7 @@ Manual test of each reference cell in Character Create. Tick a cell when a gener
 
 Each row shows the reference cell; click it for the full image. To tick a cell, change ⬜ to ✅ and write the date and settings in Note.
 
-Progress: 6 / 75 passed.
+Progress: 7 / 75 passed.
 
 ## Standing (`standing`)
 
@@ -81,7 +81,7 @@ Progress: 6 / 75 passed.
 | ⬜ | <a href="../../../public/character-refs/female/pose/seated-05.webp"><img src="../../../public/character-refs/female/pose/seated-05.thumb.webp" width="72" alt="seated-05"></a> | `seated-05` | Foot up, arm on knee |  |
 | ⬜ | <a href="../../../public/character-refs/female/pose/seated-06.webp"><img src="../../../public/character-refs/female/pose/seated-06.thumb.webp" width="72" alt="seated-06"></a> | `seated-06` | Peace sign |  |
 | ⬜ | <a href="../../../public/character-refs/female/pose/seated-07.webp"><img src="../../../public/character-refs/female/pose/seated-07.thumb.webp" width="72" alt="seated-07"></a> | `seated-07` | Heart over head |  |
-| ⬜ | <a href="../../../public/character-refs/female/pose/seated-08.webp"><img src="../../../public/character-refs/female/pose/seated-08.thumb.webp" width="72" alt="seated-08"></a> | `seated-08` | Hand in hair, side-on |  |
+| ✅ | <a href="../../../public/character-refs/female/pose/seated-08.webp"><img src="../../../public/character-refs/female/pose/seated-08.thumb.webp" width="72" alt="seated-08"></a> | `seated-08` | Hand in hair, side-on | PASS 2026-12-20: full body, front, with Wink and the object @ghe-an-pula-ga01-mau |
 | ⬜ | <a href="../../../public/character-refs/female/pose/seated-09.webp"><img src="../../../public/character-refs/female/pose/seated-09.thumb.webp" width="72" alt="seated-09"></a> | `seated-09` | Hand over face |  |
 | ⬜ | <a href="../../../public/character-refs/female/pose/seated-10.webp"><img src="../../../public/character-refs/female/pose/seated-10.thumb.webp" width="72" alt="seated-10"></a> | `seated-10` | Arm up, leg kicked out |  |
 | ⬜ | <a href="../../../public/character-refs/female/pose/seated-11.webp"><img src="../../../public/character-refs/female/pose/seated-11.thumb.webp" width="72" alt="seated-11"></a> | `seated-11` | On the floor, leaning on a hand |  |

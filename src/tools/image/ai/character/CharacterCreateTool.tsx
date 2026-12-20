@@ -159,6 +159,20 @@ interface CharacterForm {
   options: CharacterOptions
 }
 
+/** The form of a new project: every input at its default. */
+const EMPTY_FORM: CharacterForm = {
+  heightText: '175',
+  ageText: '24',
+  gender: 'female',
+  framing: 'face',
+  angle: 0,
+  turnaround: false,
+  expression: 'neutral',
+  description: '',
+  objects: [],
+  options: defaults,
+}
+
 /** What a run keeps to be put back in the form. */
 interface CharacterMeta {
   spec: CharacterSpec
@@ -510,29 +524,27 @@ export default function CharacterCreateTool() {
       options,
     ],
   )
-  useProjectForm(
-    TOOL,
-    form,
-    (f) => {
-      setHeightText(f.heightText)
-      setAgeText(f.ageText)
-      setGender(f.gender)
-      setFraming(f.framing)
-      setAngle(f.angle)
-      setTurnaround(f.turnaround)
-      setExpression(f.expression)
-      setPose(f.pose && freshPick('pose', f.pose))
-      setFace(f.face && freshPick('expression', f.face))
-      setDescription(f.description)
-      character.restore(f.character)
-      outfit.restore(f.outfit)
-      setting.restore(f.setting)
-      objects.restore(f.objects ?? [])
-      const next = optionsFrom(f.options ?? {})
-      setOptions(next)
-      setAdvanced(next.seed !== '')
-    },
-    (run) => reuse(run, false),
+  function applyForm(f: CharacterForm) {
+    setHeightText(f.heightText)
+    setAgeText(f.ageText)
+    setGender(f.gender)
+    setFraming(f.framing)
+    setAngle(f.angle)
+    setTurnaround(f.turnaround)
+    setExpression(f.expression)
+    setPose(f.pose && freshPick('pose', f.pose))
+    setFace(f.face && freshPick('expression', f.face))
+    setDescription(f.description)
+    character.restore(f.character)
+    outfit.restore(f.outfit)
+    setting.restore(f.setting)
+    objects.restore(f.objects ?? [])
+    const next = optionsFrom(f.options ?? {})
+    setOptions(next)
+    setAdvanced(next.seed !== '')
+  }
+  useProjectForm(TOOL, form, applyForm, (run) => reuse(run, false), () =>
+    applyForm(EMPTY_FORM),
   )
 
   /** Opens the form's images in the viewer: a slot by role, or an object by its id. */

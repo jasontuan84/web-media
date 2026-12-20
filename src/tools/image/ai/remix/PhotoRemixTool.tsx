@@ -127,6 +127,9 @@ interface RemixForm {
   options: RemixOptions
 }
 
+/** The form of a new project: every input at its default. */
+const EMPTY_FORM: RemixForm = { details: '', options: defaults }
+
 /** What a run keeps to be put back in the form. */
 interface RemixMeta {
   details: string
@@ -312,20 +315,18 @@ export default function PhotoRemixTool() {
       options,
     }
   }, [template.state, person.state, outfit.state, setting.state, details, options])
-  useProjectForm(
-    TOOL,
-    form,
-    (f) => {
-      template.restore(f.template, f.original)
-      person.restore(f.person)
-      outfit.restore(f.outfit)
-      setting.restore(f.setting)
-      setDetails(f.details ?? '')
-      const next = optionsFrom(f.options ?? {})
-      setOptions(next)
-      setAdvanced(next.seed !== '')
-    },
-    (run) => reuse(run, false),
+  function applyForm(f: RemixForm) {
+    template.restore(f.template, f.original)
+    person.restore(f.person)
+    outfit.restore(f.outfit)
+    setting.restore(f.setting)
+    setDetails(f.details ?? '')
+    const next = optionsFrom(f.options ?? {})
+    setOptions(next)
+    setAdvanced(next.seed !== '')
+  }
+  useProjectForm(TOOL, form, applyForm, (run) => reuse(run, false), () =>
+    applyForm(EMPTY_FORM),
   )
 
   /** Opens the form's images in the viewer, starting at one of them. */

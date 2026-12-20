@@ -8,7 +8,7 @@ Manual test of each reference cell in Character Create. Tick a cell when a gener
 
 Each row shows the reference cell; click it for the full image. To tick a cell, change ⬜ to ✅ and write the date and settings in Note.
 
-Progress: 2 / 45 passed.
+Progress: 3 / 45 passed.
 
 ## Set 1 (`set-1`)
 
@@ -25,7 +25,7 @@ Progress: 2 / 45 passed.
 | ⬜ | <a href="../../../public/character-refs/female/expression/set-1-09.webp"><img src="../../../public/character-refs/female/expression/set-1-09.thumb.webp" width="72" alt="set-1-09"></a> | `set-1-09` | Shocked |  |
 | ⬜ | <a href="../../../public/character-refs/female/expression/set-1-10.webp"><img src="../../../public/character-refs/female/expression/set-1-10.thumb.webp" width="72" alt="set-1-10"></a> | `set-1-10` | Annoyed frown |  |
 | ⬜ | <a href="../../../public/character-refs/female/expression/set-1-11.webp"><img src="../../../public/character-refs/female/expression/set-1-11.thumb.webp" width="72" alt="set-1-11"></a> | `set-1-11` | Side glance |  |
-| ⬜ | <a href="../../../public/character-refs/female/expression/set-1-12.webp"><img src="../../../public/character-refs/female/expression/set-1-12.thumb.webp" width="72" alt="set-1-12"></a> | `set-1-12` | Wink |  |
+| ✅ | <a href="../../../public/character-refs/female/expression/set-1-12.webp"><img src="../../../public/character-refs/female/expression/set-1-12.thumb.webp" width="72" alt="set-1-12"></a> | `set-1-12` | Wink | PASS 2026-12-20: with Hand in hair, side-on |
 | ⬜ | <a href="../../../public/character-refs/female/expression/set-1-13.webp"><img src="../../../public/character-refs/female/expression/set-1-13.thumb.webp" width="72" alt="set-1-13"></a> | `set-1-13` | Shy smile |  |
 | ⬜ | <a href="../../../public/character-refs/female/expression/set-1-14.webp"><img src="../../../public/character-refs/female/expression/set-1-14.thumb.webp" width="72" alt="set-1-14"></a> | `set-1-14` | Smirk, raised eyebrow |  |
 | ⬜ | <a href="../../../public/character-refs/female/expression/set-1-15.webp"><img src="../../../public/character-refs/female/expression/set-1-15.thumb.webp" width="72" alt="set-1-15"></a> | `set-1-15` | Eyes closed, calm |  |
