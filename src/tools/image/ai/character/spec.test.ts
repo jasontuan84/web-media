@@ -519,6 +519,8 @@ describe('pose and expression references', () => {
     const salute = pickPose('female', 'playful', 5)
     expect(salute?.detail).toContain('salute')
     expect(pickExpression('male', 'set-1', 1)?.detail).toMatch(/^Neutral/)
+    // A hand whose arm the mannequin hides in front of its body: still two arms.
+    expect(pickPose('female', 'playful', 9)?.detail).toContain('hidden in front of the body')
     for (const g of ['female', 'male'] as const)
       for (const kind of ['pose', 'expression'] as const)
         for (const set of refSets(g, kind)) expect(set.details).toHaveLength(15)
@@ -569,6 +571,8 @@ describe('pose and expression references', () => {
     expect(prompt).toContain('Do not fall back to a neutral, symmetrical stance')
     expect(prompt.indexOf('POSE:')).toBeLessThan(prompt.indexOf('IDENTITY:'))
     expect(prompt).toContain('they never change the stance or bring the legs together')
+    expect(prompt).toContain('Exactly two arms and two hands')
+    expect(prompt).toContain('no hand or arm is added to hold it')
     expect(prompt).toContain('the expression does not change the pose')
     expect(prompt).not.toContain('let the body language fit it')
     expect(prompt).not.toContain('arms reaching mid-thigh')

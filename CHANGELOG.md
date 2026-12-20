@@ -28,6 +28,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Remove and Clear all on AI results delete the runs from their project, and ask first
 - Each model sends as many reference images as fal documents for it (14 for Nano Banana Pro, 10 for Seedream 4.5, 4 for FLUX.2 Turbo and Standard, and 4 for Nano Banana and FLUX.2 Pro, which state none) instead of 4 for all. Character Create stops a run with more images than its model takes, with a note, instead of fal dropping some
 
+### Fixed
+
+- Character Create: a pose whose mannequin hides an arm in front of its body (back view, peace sign) could give the person a third arm; the cell's description was wrong and is corrected, the prompt now asks for exactly two arms and hands, and a bag from the outfit photo goes only in a free hand
+
 ## 1.3.0 - 2026-12-20
 
 ### Added

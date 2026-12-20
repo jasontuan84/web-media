@@ -8,6 +8,9 @@
  *   public/character-refs/<female|male>/<pose|expression>/<set>-<nn>.thumb.webp (240 px, the picker)
  *   src/tools/image/ai/character/refs.json  (the list the app reads)
  *
+ * With --words, only the labels and descriptions in refs.json are rewritten
+ * from character-ref-sets.mjs: no sheets needed, the images stay as they are.
+ *
  * Each sheet is a 5 × 3 grid of numbered cells on white gutters; the gutters
  * are found from the pixels, so outer margins may differ from sheet to sheet.
  * The cell number in the top-left corner is painted over with the backdrop,
@@ -24,7 +27,10 @@ import encodeWebp, { init as initWebp } from '@jsquash/webp/encode.js'
 import { SETS } from './character-ref-sets.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const sheets = process.argv[2] ?? join(root, 'docs', 'Character Reference Sheets')
+const args = process.argv.slice(2)
+const wordsOnly = args.includes('--words')
+const sheets = args.find((a) => !a.startsWith('--')) ?? join(root, 'docs', 'Character Reference Sheets')
+const manifestPath = join(root, 'src/tools/image/ai/character/refs.json')
 const out = join(root, 'public', 'character-refs')
 
 const COLS = 5
@@ -213,7 +219,24 @@ function resize(img, side) {
   return { width: w, height: h, data }
 }
 
+/** Rewrites the labels and descriptions of refs.json, keeping its sets and image sizes. */
+function updateWords() {
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  for (const set of SETS) {
+    if (set.labels.length !== COLS * ROWS || set.details.length !== COLS * ROWS)
+      throw new Error(`${set.file}: needs ${COLS * ROWS} labels and details`)
+    const entry = manifest[set.gender][set.kind].find((e) => e.id === set.id)
+    if (!entry) throw new Error(`${set.gender}/${set.kind}/${set.id} is not in refs.json: slice it`)
+    entry.label = set.label
+    entry.items = set.labels
+    entry.details = set.details
+  }
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+  console.log('refs.json: labels and descriptions updated')
+}
+
 async function main() {
+  if (wordsOnly) return updateWords()
   // init() picks the SIMD build where WebAssembly SIMD works, as it does in Node.
   const wasm = await WebAssembly.compile(
     readFileSync(join(root, 'node_modules/@jsquash/webp/codec/enc/webp_enc_simd.wasm')),
@@ -260,10 +283,7 @@ async function main() {
     })
     console.log(`${set.gender}/${set.kind}/${set.id}: ${items.length} cells`)
   }
-  writeFileSync(
-    join(root, 'src/tools/image/ai/character/refs.json'),
-    `${JSON.stringify(manifest, null, 2)}\n`,
-  )
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
   console.log(`${(bytes / 1024 / 1024).toFixed(1)} MB written to public/character-refs`)
 }
 

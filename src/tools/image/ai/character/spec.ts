@@ -531,6 +531,7 @@ export function poseLine(
       : spec.framing === 'half'
         ? `Only the upper body is in the picture, waist up: the head, shoulders, arms and hands follow image ${n}; the legs are below the bottom edge${pose.seat === 'none' ? '' : ', but the body sits or kneels as it does there'}. A hand raised by or above the head stays in the frame: leave room above the head for it.`
         : `Only the head and shoulders are in the picture: copy the tilt and turn of the head and shoulders from image ${n}, and any hand at the face or head; the rest of the pose is out of the picture.`,
+    `Exactly two arms and two hands: an arm image ${n} hides behind or in front of the body stays hidden there, and a hand seen without its arm belongs to that hidden arm. Never draw an extra arm or hand, and never give one hand two things to do.`,
     scene.objects && scene.description
       ? 'They hold or use the objects as the description says, within this pose.'
       : '',
@@ -801,7 +802,7 @@ export function buildCharacterPrompt(spec: CharacterSpec, images: PromptImages =
   // A narrow skirt drew the legs together: the clothes give way, not the pose.
   lines.push(
     picked && images.pose
-      ? `${outfitText} The clothes follow the pose of image ${images.pose}: a narrow skirt or tight trousers stretch, ride up or wrinkle with it; they never change the stance or bring the legs together.`
+      ? `${outfitText} The clothes follow the pose of image ${images.pose}: a narrow skirt or tight trousers stretch, ride up or wrinkle with it; they never change the stance or bring the legs together. A bag, clutch or other thing held in the outfit photo goes in a hand this pose leaves free, or is left out: it never takes a hand the pose uses, and no hand or arm is added to hold it.`
       : outfitText,
   )
   if (objects.length) lines.push(objectsLine(objects, spec))
