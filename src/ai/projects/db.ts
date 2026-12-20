@@ -6,12 +6,16 @@
  * - projects: one record per project, small, listed on the Projects page.
  * - generations: one record per run, with its result and reference images.
  * - thumbs: one small cover image per project, keyed by the project id.
+ * - drafts: the tool's form as it was last left in each project (its images,
+ *   options and text), keyed by the project id; opening the project puts it back.
  */
 
 const NAME = 'webmedia-projects'
-const VERSION = 1
+const VERSION = 2
 
-export type StoreName = 'projects' | 'generations' | 'thumbs'
+export type StoreName = 'projects' | 'generations' | 'thumbs' | 'drafts'
+
+const ALL: StoreName[] = ['projects', 'generations', 'thumbs', 'drafts']
 
 let opening: Promise<IDBDatabase> | null = null
 
@@ -27,6 +31,7 @@ export function openDb(): Promise<IDBDatabase> {
         db.createObjectStore('generations', { keyPath: 'id' }).createIndex('projectId', 'projectId')
       }
       if (!db.objectStoreNames.contains('thumbs')) db.createObjectStore('thumbs')
+      if (!db.objectStoreNames.contains('drafts')) db.createObjectStore('drafts')
     }
     request.onsuccess = () => {
       const db = request.result
@@ -101,12 +106,13 @@ export async function remove(store: StoreName, key: string): Promise<void> {
   await committed(tx)
 }
 
-/** Deletes a project with its runs and cover, in one transaction. */
+/** Deletes a project with its runs, cover and form, in one transaction. */
 export async function removeProject(id: string): Promise<void> {
   const db = await openDb()
-  const tx = db.transaction(['projects', 'generations', 'thumbs'], 'readwrite')
+  const tx = db.transaction(ALL, 'readwrite')
   tx.objectStore('projects').delete(id)
   tx.objectStore('thumbs').delete(id)
+  tx.objectStore('drafts').delete(id)
   const runs = tx.objectStore('generations').index('projectId')
   const keys = (await done(runs.getAllKeys(id))) as IDBValidKey[]
   for (const key of keys) tx.objectStore('generations').delete(key)
@@ -116,7 +122,7 @@ export async function removeProject(id: string): Promise<void> {
 /** Empties every store: all projects are gone. */
 export async function clearAll(): Promise<void> {
   const db = await openDb()
-  const tx = db.transaction(['projects', 'generations', 'thumbs'], 'readwrite')
-  for (const store of ['projects', 'generations', 'thumbs'] as const) tx.objectStore(store).clear()
+  const tx = db.transaction(ALL, 'readwrite')
+  for (const store of ALL) tx.objectStore(store).clear()
   await committed(tx)
 }

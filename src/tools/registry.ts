@@ -267,7 +267,7 @@ export const tools: ToolDefinition[] = [
     slug: 'character-create',
     name: 'Character Create',
     description:
-      'Design a character on a grey studio backdrop, true to their height, age and gender: front, side or back, any expression. Runs on fal.ai with your key.',
+      'Design a character true to their height, age and gender, on a grey studio backdrop or in your own setting, with objects you add: front, side or back, in a pose and expression picked from reference sheets. Runs on fal.ai with your key.',
     category: 'image',
     icon: PersonStanding,
     accepts: [],

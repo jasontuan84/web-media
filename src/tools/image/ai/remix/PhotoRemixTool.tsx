@@ -14,7 +14,7 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { formatMoney, useFalBalance } from '@/ai/fal/balance'
 import { useFalConnection } from '@/ai/fal/connection'
@@ -48,6 +48,7 @@ import {
 import { formatPrice } from '../prompt/prices'
 import type { PreparedReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
+import { useProjectForm } from '../prompt/useProjectForm'
 import { bodyProportions, parseHeight } from './body'
 import { ImageSlot, type Slot, useSlot } from './ImageSlot'
 import { remixRunner } from './pipeline'
@@ -91,7 +92,16 @@ const defaults: RemixOptions = {
 
 function loadOptions(): RemixOptions {
   try {
-    const v = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? 'null') ?? {}
+    return optionsFrom(JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? 'null') ?? {})
+  } catch {
+    return defaults
+  }
+}
+
+/** Options as saved (in this browser or in a project), checked against this version. */
+// biome-ignore lint/suspicious/noExplicitAny: read from storage, every field is checked.
+function optionsFrom(v: any): RemixOptions {
+  try {
     return {
       model: savedModel(v),
       count: [1, 2, 3, 4].includes(v.count) ? v.count : 1,
@@ -103,6 +113,18 @@ function loadOptions(): RemixOptions {
   } catch {
     return defaults
   }
+}
+
+/** The whole form as a project keeps it, run or not: put back when the project opens. */
+interface RemixForm {
+  template?: PreparedReference
+  /** The template's full-size copy. */
+  original?: PreparedReference
+  person?: PreparedReference
+  outfit?: PreparedReference
+  setting?: PreparedReference
+  details: string
+  options: RemixOptions
 }
 
 /** What a run keeps to be put back in the form. */
@@ -256,7 +278,7 @@ export default function PhotoRemixTool() {
     )
   }
 
-  async function reuse(saved: Generation) {
+  async function reuse(saved: Generation, scroll = true) {
     // A run read back from its project gets its images ready for fal again.
     const generation = await hydrate(saved)
     const meta = generation.meta as RemixMeta | undefined
@@ -268,8 +290,43 @@ export default function PhotoRemixTool() {
     const { model, count, format, seed } = generation.options
     setOptions({ model, count, format, seed, resolution: meta.resolution })
     if (seed) setAdvanced(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' })
   }
+
+  // The form is kept with the open project, and comes back when it opens. The slots'
+  // states are what changes; the slot objects are new each render.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
+  const form = useMemo<RemixForm>(() => {
+    const ready = (slot: Slot) =>
+      slot.state.status === 'ready' ? slot.state.prepared : undefined
+    const images = {
+      template: ready(template),
+      original: template.state.status === 'ready' ? template.state.original : undefined,
+      person: ready(person),
+      outfit: ready(outfit),
+      setting: ready(setting),
+    }
+    return {
+      ...Object.fromEntries(Object.entries(images).filter(([, v]) => v)),
+      details,
+      options,
+    }
+  }, [template.state, person.state, outfit.state, setting.state, details, options])
+  useProjectForm(
+    TOOL,
+    form,
+    (f) => {
+      template.restore(f.template, f.original)
+      person.restore(f.person)
+      outfit.restore(f.outfit)
+      setting.restore(f.setting)
+      setDetails(f.details ?? '')
+      const next = optionsFrom(f.options ?? {})
+      setOptions(next)
+      setAdvanced(next.seed !== '')
+    },
+    (run) => reuse(run, false),
+  )
 
   /** Opens the form's images in the viewer, starting at one of them. */
   function view(role: 'template' | SwapRole) {

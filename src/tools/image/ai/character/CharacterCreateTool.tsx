@@ -6,13 +6,15 @@ import {
   Dices,
   LoaderCircle,
   Lock,
+  MapPin,
   PersonStanding,
   Shirt,
+  Smile,
   Sparkles,
   Trash2,
   UserRound,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { formatMoney, useFalBalance } from '@/ai/fal/balance'
 import { useFalConnection } from '@/ai/fal/connection'
@@ -45,20 +47,33 @@ import {
   savedModel,
 } from '../prompt/options'
 import { formatPrice } from '../prompt/prices'
-import { prepareReference } from '../prompt/references'
+import { type PreparedReference, prepareReference } from '../prompt/references'
+import { useProjectForm } from '../prompt/useProjectForm'
 import { AspectFrame } from '../prompt/SizePicker'
 import { type BodyGender, heightScore, MIN_AGE, typicalHeight } from '../remix/body'
 import { ImageSlot, useSlot } from '../remix/ImageSlot'
 import { type Resolution, resolutions } from '../remix/recipe'
 import { Mannequin } from './Mannequin'
+import { ObjectPicker, type ReadyObject, useObjects } from './ObjectPicker'
+import { preparedOf, restoreCustomRef, useCustomRefs } from './customRefs'
 import { characterRunner } from './pipeline'
+import { RefPicker, type WordChoice } from './RefPicker'
+import {
+  customPick,
+  freshPick,
+  type PosePick,
+  pickExpression,
+  pickPose,
+  pickTitle,
+  type RefPick,
+  refSize,
+} from './refs'
 import {
   type CharacterSpec,
   characterSize,
   characterTitle,
   defaultOutfit,
   type Expression,
-  expressionOrder,
   expressions,
   type Framing,
   framingOrder,
@@ -66,12 +81,16 @@ import {
   MAX_AGE,
   MAX_DESCRIPTION,
   MAX_HEIGHT,
+  MAX_OBJECTS,
   MIN_HEIGHT,
   missingInput,
+  planImages,
+  poseOf,
   proportionsOf,
   usesGuide,
   viewOf,
 } from './spec'
+import { TaggedDescription } from './TaggedDescription'
 import { ViewDial } from './ViewDial'
 
 export const TOOL = 'character-create'
@@ -98,7 +117,16 @@ const defaults: CharacterOptions = {
 
 function loadOptions(): CharacterOptions {
   try {
-    const v = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? 'null') ?? {}
+    return optionsFrom(JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? 'null') ?? {})
+  } catch {
+    return defaults
+  }
+}
+
+/** Options as saved (in this browser or in a project), checked against this version. */
+// biome-ignore lint/suspicious/noExplicitAny: read from storage, every field is checked.
+function optionsFrom(v: any): CharacterOptions {
+  try {
     return {
       model: savedModel(v),
       count: [1, 2, 3, 4].includes(v.count) ? v.count : 1,
@@ -112,13 +140,36 @@ function loadOptions(): CharacterOptions {
   }
 }
 
+/** The whole form as a project keeps it, run or not: put back when the project opens. */
+interface CharacterForm {
+  heightText: string
+  ageText: string
+  gender: BodyGender
+  framing: Framing
+  angle: number
+  turnaround: boolean
+  expression: Expression
+  pose?: PosePick
+  face?: RefPick
+  description: string
+  character?: PreparedReference
+  outfit?: PreparedReference
+  setting?: PreparedReference
+  objects: ReadyObject[]
+  options: CharacterOptions
+}
+
 /** What a run keeps to be put back in the form. */
 interface CharacterMeta {
   spec: CharacterSpec
   resolution: Resolution
   /** What each reference was, in order; a refine run starts with the result. */
-  roles: ('result' | 'character' | 'outfit')[]
+  roles: ('result' | 'character' | 'outfit' | 'setting' | 'object' | 'pose' | 'face')[]
+  /** The @tag of each object reference, in order. */
+  objectTags?: string[]
 }
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const countOptions: SegmentOption<PromptOptions['count']>[] = [1, 2, 3, 4].map((n) => ({
   value: n as PromptOptions['count'],
@@ -134,6 +185,27 @@ const genderOptions: SegmentOption<BodyGender>[] = [
   { value: 'female', label: 'Female' },
   { value: 'male', label: 'Male' },
 ]
+
+/** The expressions the sheets have no face for, chosen in words. */
+const WORDS: WordChoice[] = [
+  {
+    id: 'tearfulSmile',
+    label: expressions.tearfulSmile.label,
+    hint: 'Smiling through tears, moved and relieved',
+  },
+  {
+    id: 'silentTears',
+    label: expressions.silentTears.label,
+    hint: 'A still face, tears running quietly down both cheeks',
+  },
+]
+
+/** How much of a picked pose the framing shows. */
+const poseFraming: Record<Framing, string> = {
+  face: 'Close-up: only the head, the shoulders and a hand at the face show of this pose.',
+  half: 'Half body: the upper body of the pose, waist up; the legs are out of the picture.',
+  full: 'Full body: the whole pose; a seated or floor pose gets a squarer picture.',
+}
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
@@ -177,11 +249,15 @@ export default function CharacterCreateTool() {
   const [angle, setAngle] = useState(0)
   const [turnaround, setTurnaround] = useState(false)
   const [expression, setExpression] = useState<Expression>('neutral')
+  const [pose, setPose] = useState<PosePick>()
+  const [face, setFace] = useState<RefPick>()
   const [description, setDescription] = useState('')
 
   const character = useSlot()
   const outfit = useSlot()
-  const slots = [character, outfit]
+  const setting = useSlot()
+  const objects = useObjects()
+  const slots = [character, outfit, setting]
 
   const setOptions = (change: Partial<CharacterOptions>) => {
     setOptionsState((current) => {
@@ -220,11 +296,29 @@ export default function CharacterCreateTool() {
     angle,
     turnaround,
     expression,
+    ...(pose ? { pose } : {}),
+    ...(face ? { face } : {}),
     description: description.trim(),
   }
+  const posed = poseOf(spec)
   const characterImage = character.state.status === 'ready' ? character.state.prepared : undefined
   const outfitImage = outfit.state.status === 'ready' ? outfit.state.prepared : undefined
-  const size = characterSize(framing, turnaround, options.resolution)
+  const settingImage = setting.state.status === 'ready' ? setting.state.prepared : undefined
+  const objectImages = objects.ready
+  const objectIds = objects.items.filter((i) => i.status === 'ready' && i.prepared).map((i) => i.id)
+  // The images as fal will receive them, numbered as the prompt names them.
+  const formPlan = planImages({
+    spec,
+    character: characterImage,
+    outfit: outfitImage,
+    setting: settingImage,
+    objects: objectImages.map((o) => ({ name: o.tag })),
+  })
+  const imageNumbers = formPlan.numbers
+  const objectNumbers = new Map(
+    (imageNumbers.objects ?? []).map((o, i) => [objectIds[i], o.n] as const),
+  )
+  const size = characterSize(framing, turnaround, options.resolution, posed?.seat)
   const view = viewOf(angle)
   const outfitDefault = defaultOutfit(body.age)
 
@@ -233,6 +327,10 @@ export default function CharacterCreateTool() {
   const inputs = [
     ...(characterImage ? [characterImage] : []),
     ...(outfitImage ? [outfitImage] : []),
+    ...(settingImage ? [settingImage] : []),
+    ...objectImages,
+    ...(posed ? [refSize('pose', posed)] : []),
+    ...(face ? [refSize('expression', face)] : []),
     ...(usesGuide(spec)
       ? [{ width: size.width * guideScale, height: size.height * guideScale }]
       : []),
@@ -243,27 +341,62 @@ export default function CharacterCreateTool() {
   const short = balance.status === 'ok' && balance.balance.amount < total
   const sendsImages = inputs.length > 0
 
-  const preparing = slots.some((s) => s.state.status === 'preparing')
-  const failed = slots.some((s) => s.state.status === 'error')
-  const canGenerate = !!connection && !bodyMissing && !preparing && !failed && !locked
+  const preparing = slots.some((s) => s.state.status === 'preparing') || objects.preparing
+  const failed = slots.some((s) => s.state.status === 'error') || objects.failed
+  // Each model takes so many images; more would be dropped by fal without a word.
+  const imageCount = formPlan.order.length
+  const maxImages = models[options.model].maxImages
+  const tooMany = imageCount > maxImages
+  // The user's own pose and face images, kept with the run so its project has them.
+  const customPoses = useCustomRefs('pose', body.gender).items
+  const customFaces = useCustomRefs('expression', body.gender).items
+  const customPose = posed?.custom && customPoses.find((i) => i.id === posed.custom?.id)
+  const customFace = face?.custom && customFaces.find((i) => i.id === face.custom?.id)
+  const customMissing = (!!posed?.custom && !customPose) || (!!face?.custom && !customFace)
+  const canGenerate =
+    !!connection &&
+    !bodyMissing &&
+    !preparing &&
+    !failed &&
+    !locked &&
+    !tooMany &&
+    !customMissing
 
   function start() {
     if (!connection || !canGenerate) return
     const roles: CharacterMeta['roles'] = [
       ...(characterImage ? (['character'] as const) : []),
       ...(outfitImage ? (['outfit'] as const) : []),
+      ...(settingImage ? (['setting'] as const) : []),
+      ...objectImages.map(() => 'object' as const),
+      ...(customPose ? (['pose'] as const) : []),
+      ...(customFace ? (['face'] as const) : []),
     ]
-    const references = roles.map((role) =>
-      role === 'character'
-        ? { ...(characterImage as NonNullable<typeof characterImage>), role: 'Character' }
-        : { ...(outfitImage as NonNullable<typeof outfitImage>), role: 'Outfit' },
-    )
-    const title = characterTitle(spec)
-    const meta: CharacterMeta = { spec, resolution: options.resolution, roles }
+    const references = [
+      ...(characterImage ? [{ ...characterImage, role: 'Character' }] : []),
+      ...(outfitImage ? [{ ...outfitImage, role: 'Outfit' }] : []),
+      ...(settingImage ? [{ ...settingImage, role: 'Setting' }] : []),
+      ...objectImages.map(({ tag, ...o }) => ({ ...o, role: `@${tag}` })),
+      ...(customPose ? [{ ...preparedOf(customPose), role: 'Pose' }] : []),
+      ...(customFace ? [{ ...preparedOf(customFace), role: 'Expression' }] : []),
+    ]
+    const extras = [
+      ...(settingImage ? ['Setting'] : []),
+      ...objectImages.map((o) => `@${o.tag}`),
+    ]
+    const title = [characterTitle(spec), ...extras].join(' · ')
+    const meta: CharacterMeta = {
+      spec,
+      resolution: options.resolution,
+      roles,
+      objectTags: objectImages.map((o) => o.tag),
+    }
     const runner = characterRunner({
       spec,
       character: characterImage,
       outfit: outfitImage,
+      setting: settingImage,
+      objects: objectImages,
       model: options.model,
       format: options.format,
       seed: options.seed,
@@ -281,7 +414,7 @@ export default function CharacterCreateTool() {
     )
   }
 
-  async function reuse(saved: Generation) {
+  async function reuse(saved: Generation, scroll = true) {
     // A run read back from its project gets its images ready for fal again.
     const generation = await hydrate(saved)
     const meta = generation.meta as CharacterMeta | undefined
@@ -289,6 +422,15 @@ export default function CharacterCreateTool() {
     const byRole = new Map(meta.roles.map((role, i) => [role, generation.references[i]]))
     character.restore(byRole.get('character'))
     outfit.restore(byRole.get('outfit'))
+    setting.restore(byRole.get('setting'))
+    const restored: ReadyObject[] = []
+    meta.roles.forEach((role, i) => {
+      const reference = generation.references[i]
+      if (role !== 'object' || !reference) return
+      const { url: _url, role: _role, ...prepared } = reference
+      restored.push({ ...prepared, tag: meta.objectTags?.[restored.length] ?? 'object' })
+    })
+    objects.restore(restored)
     const s = meta.spec
     setHeightText(String(s.cm))
     setAgeText(String(s.age))
@@ -297,34 +439,149 @@ export default function CharacterCreateTool() {
     setAngle(s.angle)
     setTurnaround(s.turnaround)
     setExpression(s.expression)
+    setPose(s.pose && freshPick('pose', s.pose))
+    setFace(s.face && freshPick('expression', s.face))
+    // A custom image deleted since, or from another browser, comes back from the run.
+    for (const [role, pick, kind] of [
+      ['pose', s.pose, 'pose'],
+      ['face', s.face, 'expression'],
+    ] as const) {
+      const at = meta.roles.indexOf(role)
+      const reference = at >= 0 ? generation.references[at] : undefined
+      if (pick?.custom && reference)
+        restoreCustomRef(
+          {
+            id: pick.custom.id,
+            kind,
+            gender: pick.gender,
+            label: pick.label,
+            ...('seat' in pick ? { seat: pick.seat } : {}),
+          },
+          reference,
+        ).catch(() => {})
+    }
     setDescription(s.description)
     const { model, count, format, seed } = generation.options
     setOptions({ model, count, format, seed, resolution: meta.resolution })
     if (seed) setAdvanced(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  function view2(role: 'character' | 'outfit') {
-    const filled = (['character', 'outfit'] as const).flatMap((r) => {
-      const s = (r === 'character' ? character : outfit).state
-      return s.status === 'ready' && s.thumbUrl && s.prepared
-        ? [
-            {
-              role: r,
-              item: {
+  // The form is kept with the open project, and comes back when it opens.
+  const readyOf = (state: typeof character.state) =>
+    state.status === 'ready' ? state.prepared : undefined
+  // The slots' states are what changes; the slot objects are new each render.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
+  const form = useMemo<CharacterForm>(
+    () => ({
+      heightText,
+      ageText,
+      gender,
+      framing,
+      angle,
+      turnaround,
+      expression,
+      ...(pose ? { pose } : {}),
+      ...(face ? { face } : {}),
+      description,
+      ...(readyOf(character.state) ? { character: readyOf(character.state) } : {}),
+      ...(readyOf(outfit.state) ? { outfit: readyOf(outfit.state) } : {}),
+      ...(readyOf(setting.state) ? { setting: readyOf(setting.state) } : {}),
+      objects: objects.items.flatMap((i) =>
+        i.status === 'ready' && i.prepared ? [{ ...i.prepared, tag: i.tag }] : [],
+      ),
+      options,
+    }),
+    [
+      heightText,
+      ageText,
+      gender,
+      framing,
+      angle,
+      turnaround,
+      expression,
+      pose,
+      face,
+      description,
+      character.state,
+      outfit.state,
+      setting.state,
+      objects.items,
+      options,
+    ],
+  )
+  useProjectForm(
+    TOOL,
+    form,
+    (f) => {
+      setHeightText(f.heightText)
+      setAgeText(f.ageText)
+      setGender(f.gender)
+      setFraming(f.framing)
+      setAngle(f.angle)
+      setTurnaround(f.turnaround)
+      setExpression(f.expression)
+      setPose(f.pose && freshPick('pose', f.pose))
+      setFace(f.face && freshPick('expression', f.face))
+      setDescription(f.description)
+      character.restore(f.character)
+      outfit.restore(f.outfit)
+      setting.restore(f.setting)
+      objects.restore(f.objects ?? [])
+      const next = optionsFrom(f.options ?? {})
+      setOptions(next)
+      setAdvanced(next.seed !== '')
+    },
+    (run) => reuse(run, false),
+  )
+
+  /** Opens the form's images in the viewer: a slot by role, or an object by its id. */
+  function view2(key: 'character' | 'outfit' | 'setting' | string) {
+    const named = { character: 'Character', outfit: 'Outfit', setting: 'Setting' } as const
+    const filled = [
+      ...(['character', 'outfit', 'setting'] as const).flatMap((r) => {
+        const s = { character, outfit, setting }[r].state
+        return s.status === 'ready' && s.thumbUrl && s.prepared
+          ? [
+              {
+                key: r as string,
                 src: s.thumbUrl,
                 name: s.name ?? r,
-                blob: s.prepared.blob,
-                caption: `${r === 'character' ? 'Character' : 'Outfit'} · ${s.prepared.width}×${s.prepared.height}`,
+                prepared: s.prepared,
+                label: named[r],
               },
-            },
-          ]
-        : []
-    })
+            ]
+          : []
+      }),
+      ...objects.items.flatMap((i) =>
+        i.status === 'ready' && i.thumbUrl && i.prepared
+          ? [
+              {
+                key: i.id,
+                src: i.thumbUrl,
+                name: i.prepared.name,
+                prepared: i.prepared,
+                label: `@${i.tag}`,
+              },
+            ]
+          : [],
+      ),
+    ]
     openLightbox(
-      filled.map((f) => f.item),
-      filled.findIndex((f) => f.role === role),
+      filled.map((f) => ({
+        src: f.src,
+        name: f.name,
+        blob: f.prepared.blob,
+        caption: `${f.label} · ${f.prepared.width}×${f.prepared.height}`,
+      })),
+      Math.max(0, filled.findIndex((f) => f.key === key)),
     )
+  }
+
+  /** An object's tag changed: the description's @tags follow it. */
+  function retagDescription(from: string, to: string) {
+    const pattern = new RegExp(`@${escapeRegExp(from)}(?![\\p{L}\\p{N}_-])`, 'giu')
+    setDescription((d) => d.replace(pattern, `@${to}`))
   }
 
   /**
@@ -342,18 +599,21 @@ export default function CharacterCreateTool() {
     const spec = meta.spec
     const { size } = generation
     const title = `Refined · ${generation.title ?? characterTitle(spec)}`
-    const roles: CharacterMeta['roles'] = ['result', ...(character ? (['character'] as const) : [])]
-    const references = [
-      { ...result, role: 'Result' },
-      ...(character ? [{ ...character, role: 'Character' }] : []),
-    ]
+    // The run's other images are kept too (not sent): Reuse of the refined run puts them all back.
+    const roles: CharacterMeta['roles'] = ['result', ...meta.roles]
+    const references = [{ ...result, role: 'Result' }, ...generation.references]
     const runOptions = { ...generation.options, count: 1 as const, seed: '' }
     setActiveId(
       generate(title, runOptions, connection.key, references, {
         tool: TOOL,
         title,
         size,
-        meta: { spec, resolution: meta.resolution, roles } satisfies CharacterMeta,
+        meta: {
+          spec,
+          resolution: meta.resolution,
+          roles,
+          objectTags: meta.objectTags,
+        } satisfies CharacterMeta,
         runner: characterRunner({
           spec,
           result,
@@ -386,7 +646,7 @@ export default function CharacterCreateTool() {
   const resolutionOptions: SegmentOption<Resolution>[] = (
     Object.keys(resolutions) as Resolution[]
   ).map((id) => {
-    const s = characterSize(framing, turnaround, id)
+    const s = characterSize(framing, turnaround, id, posed?.seat)
     return { value: id, label: resolutions[id].label, hint: `${s.width}×${s.height}` }
   })
 
@@ -408,8 +668,24 @@ export default function CharacterCreateTool() {
       custom: true,
     },
     ...(turnaround ? [] : [{ what: 'View', from: view.name, custom: true }]),
-    { what: 'Expression', from: expressions[expression].label, custom: true },
-    { what: 'Background', from: 'Grey studio', custom: false },
+    {
+      what: 'Pose',
+      from: posed ? pickTitle('pose', posed) : 'Standing, relaxed',
+      custom: !!posed,
+    },
+    {
+      what: 'Expression',
+      from: face ? face.label : expressions[expression].label,
+      custom: !!face || expression !== 'neutral',
+    },
+    ...(objectImages.length
+      ? [{ what: 'Objects', from: objectImages.map((o) => `@${o.tag}`).join(', '), custom: true }]
+      : []),
+    {
+      what: 'Background',
+      from: settingImage ? 'Setting photo' : 'Grey studio',
+      custom: !!settingImage,
+    },
   ]
 
   return (
@@ -420,8 +696,8 @@ export default function CharacterCreateTool() {
         className="glass min-w-0 rounded-3xl p-4 sm:p-5 lg:col-start-1 lg:row-start-1"
       >
         <fieldset disabled={locked} className="min-w-0 space-y-7">
-          {/* 1–2. Photos the character takes from: both optional. */}
-          <div className="grid gap-5 sm:grid-cols-2">
+          {/* 1–3. Photos the picture takes from: all optional. */}
+          <div className="grid gap-5 sm:grid-cols-3">
             <div className="min-w-0">
               <StepTitle n={1} aside="Optional">
                 Character
@@ -433,7 +709,7 @@ export default function CharacterCreateTool() {
                 takes="Face, hair and skin"
                 empty="A clear photo of the face to keep"
                 icon={<UserRound className="size-6" aria-hidden="true" />}
-                number={characterImage ? 1 : undefined}
+                number={imageNumbers.character}
                 disabled={locked}
                 onView={() => view2('character')}
               />
@@ -449,9 +725,25 @@ export default function CharacterCreateTool() {
                 takes="The clothes, fitted to the body"
                 empty="Worn, on a hanger or laid flat"
                 icon={<Shirt className="size-6" aria-hidden="true" />}
-                number={outfitImage ? (characterImage ? 2 : 1) : undefined}
+                number={imageNumbers.outfit}
                 disabled={locked}
                 onView={() => view2('outfit')}
+              />
+            </div>
+            <div className="min-w-0">
+              <StepTitle n={3} aside="Optional">
+                Setting
+              </StepTitle>
+              <ImageSlot
+                slot={setting}
+                variant="swap"
+                label="Setting photo"
+                takes="The place, instead of the grey studio"
+                empty="A street, a room, a beach…"
+                icon={<MapPin className="size-6" aria-hidden="true" />}
+                number={imageNumbers.setting}
+                disabled={locked}
+                onView={() => view2('setting')}
               />
             </div>
           </div>
@@ -475,9 +767,27 @@ export default function CharacterCreateTool() {
             </div>
           )}
 
-          {/* 3. The body: height, age and gender set the proportions. */}
+          {/* 4. Things to put in the picture, tagged by name in the description. */}
           <div>
-            <StepTitle n={3}>Body</StepTitle>
+            <StepTitle n={4} aside={`Optional, up to ${MAX_OBJECTS}`}>
+              Objects
+            </StepTitle>
+            <ObjectPicker
+              objects={objects}
+              numbers={objectNumbers}
+              disabled={locked}
+              onRetag={retagDescription}
+              onView={view2}
+            />
+            <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+              A car, a motorbike, a guitar, a pet… copied as they are, at their real size next to
+              the person. Name them in the description with their @tag: “sitting on @vespa”.
+            </p>
+          </div>
+
+          {/* 5. The body: height, age and gender set the proportions. */}
+          <div>
+            <StepTitle n={5}>Body</StepTitle>
             <div className="flex flex-col gap-5 sm:flex-row">
               <div className="min-w-0 flex-1 space-y-4">
                 <div className="grid grid-cols-2 gap-3">
@@ -527,7 +837,14 @@ export default function CharacterCreateTool() {
                   label="Gender"
                   value={gender}
                   options={genderOptions}
-                  onChange={setGender}
+                  onChange={(next) => {
+                    // The sheets differ for women and men: a pick does not carry over.
+                    if (next !== gender) {
+                      setPose(undefined)
+                      setFace(undefined)
+                    }
+                    setGender(next)
+                  }}
                   columns={2}
                   disabled={locked}
                 />
@@ -592,7 +909,7 @@ export default function CharacterCreateTool() {
           {/* 4. How much of the person is in the picture. */}
           <fieldset className={cn('min-w-0', turnaround && 'opacity-50')} disabled={turnaround}>
             <legend>
-              <StepTitle n={4} aside={turnaround ? 'The turnaround sheet is full body' : undefined}>
+              <StepTitle n={6} aside={turnaround ? 'The turnaround sheet is full body' : undefined}>
                 Framing
               </StepTitle>
             </legend>
@@ -643,14 +960,26 @@ export default function CharacterCreateTool() {
 
           {/* 5. Where the camera stands. */}
           <div>
-            <StepTitle n={5}>View</StepTitle>
+            <StepTitle n={7}>View</StepTitle>
             <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
               <ViewDial angle={angle} onChange={setAngle} disabled={turnaround || locked} />
               <div className="min-w-0 flex-1 space-y-3">
                 <div>
-                  <p className="text-xl font-bold">{turnaround ? 'Turnaround sheet' : view.name}</p>
+                  <p className="text-xl font-bold">
+                    {turnaround
+                      ? 'Turnaround sheet'
+                      : posed && angle === 0
+                        ? 'As in the pose'
+                        : view.name}
+                  </p>
                   <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                    {turnaround ? 'Front, profile and back of the same person' : view.detail}
+                    {turnaround
+                      ? 'Front, profile and back of the same person'
+                      : posed
+                        ? angle === 0
+                          ? 'Seen from the same side as the pose image'
+                          : `Turned ${Math.abs(angle)}° from the pose image`
+                        : view.detail}
                   </p>
                 </div>
                 <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
@@ -683,59 +1012,105 @@ export default function CharacterCreateTool() {
             </div>
           </div>
 
-          {/* 6. The face. */}
-          <fieldset className="min-w-0">
-            <legend>
-              <StepTitle n={6}>Expression</StepTitle>
-            </legend>
-            <div className="flex flex-wrap gap-2">
-              {expressionOrder.map((id) => {
-                const checked = expression === id
-                return (
-                  <label
-                    key={id}
-                    className={cn(
-                      'inline-flex h-10 cursor-pointer items-center rounded-full border px-4 text-sm font-medium transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-purple-500',
-                      checked
-                        ? 'border-purple-500 bg-purple-600 text-white'
-                        : 'border-zinc-200/80 bg-white/50 hover:border-purple-300 dark:border-white/10 dark:bg-white/[0.03]',
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name="character-expression"
-                      checked={checked}
-                      onChange={() => setExpression(id)}
-                      className="sr-only"
-                    />
-                    {expressions[id].label}
-                  </label>
-                )
-              })}
+          {/* 8–9. The pose and the face, picked from the reference sheets. */}
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div className="min-w-0">
+              <StepTitle
+                n={8}
+                aside={turnaround ? 'The turnaround sheet stands straight' : 'Optional'}
+              >
+                Pose
+              </StepTitle>
+              <RefPicker
+                kind="pose"
+                gender={body.gender}
+                value={pose}
+                onPick={(set, n) => setPose(pickPose(body.gender, set, n))}
+                onCustom={(item) => setPose(customPick(item))}
+                onClear={() => setPose(undefined)}
+                empty="Standing, relaxed"
+                emptyHint="Pick a pose from the sheets"
+                icon={<PersonStanding className="size-6" aria-hidden="true" />}
+                number={imageNumbers.pose}
+                disabled={locked || turnaround}
+              />
+              <p className="mt-2 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                {posed
+                  ? poseFraming[framing]
+                  : 'Without a pose the person stands upright, arms at the sides.'}
+              </p>
             </div>
-          </fieldset>
+            <div className="min-w-0">
+              <StepTitle n={9} aside="Optional">
+                Expression
+              </StepTitle>
+              <RefPicker
+                kind="expression"
+                gender={body.gender}
+                value={face}
+                onPick={(set, n) => {
+                  setFace(pickExpression(body.gender, set, n))
+                  setExpression('neutral')
+                }}
+                onCustom={(item) => {
+                  const { seat: _seat, ...pick } = customPick(item)
+                  setFace(pick)
+                  setExpression('neutral')
+                }}
+                onClear={() => {
+                  setFace(undefined)
+                  setExpression('neutral')
+                }}
+                words={WORDS}
+                wordValue={
+                  expression === 'neutral'
+                    ? undefined
+                    : (WORDS.find((w) => w.id === expression) ?? {
+                        id: expression,
+                        label: expressions[expression].label,
+                        hint: '',
+                      })
+                }
+                onWord={(id) => {
+                  setFace(undefined)
+                  setExpression(id as Expression)
+                }}
+                empty="Neutral"
+                emptyHint="Pick a face from the sheets"
+                icon={<Smile className="size-6" aria-hidden="true" />}
+                number={imageNumbers.face}
+                disabled={locked}
+              />
+              <p className="mt-2 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                {face
+                  ? framing === 'face' && !turnaround
+                    ? 'Close-up: the expression shows in full.'
+                    : 'The face is smaller in this framing; the expression is kept sharp so it reads.'
+                  : 'Without one the face is calm and neutral.'}
+              </p>
+            </div>
+          </div>
 
-          {/* 7. Anything else. */}
+          {/* 9. Anything else, with the objects tagged. */}
           <div>
             <label htmlFor="character-description" className="block">
-              <StepTitle n={7} aside="Optional">
+              <StepTitle n={10} aside="Optional">
                 Description
               </StepTitle>
             </label>
-            <textarea
+            <TaggedDescription
               id="character-description"
               value={description}
+              onChange={setDescription}
+              onSubmit={start}
+              tags={objects.items.filter((i) => i.status !== 'error').map((i) => i.tag)}
               maxLength={MAX_DESCRIPTION}
-              rows={2}
-              onChange={(event) => setDescription(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                  event.preventDefault()
-                  start()
-                }
-              }}
-              placeholder="Short black bob, freckles, light brown skin, silver hoop earrings…"
-              className="block min-h-16 w-full resize-y rounded-2xl border border-zinc-200 bg-white/70 px-4 py-3 text-[15px] leading-relaxed transition outline-none placeholder:text-zinc-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-black/20 dark:focus:border-purple-400/60"
+              disabled={locked}
+              placeholder={
+                objects.items.length
+                  ? `Sitting on @${objects.items[0].tag}, short black bob, silver hoop earrings…`
+                  : 'Short black bob, freckles, light brown skin, silver hoop earrings…'
+              }
             />
           </div>
 
@@ -829,6 +1204,35 @@ export default function CharacterCreateTool() {
               </p>
             )}
 
+            {customMissing && !locked && (
+              <p
+                role="alert"
+                className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+              >
+                <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  The custom {posed?.custom && !customPose ? 'pose' : 'expression'} picked here
+                  is no longer in this browser. Pick another one, or clear it.
+                </span>
+              </p>
+            )}
+
+            {tooMany && !locked && (
+              <p
+                role="alert"
+                className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+              >
+                <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  This run sends {imageCount} images
+                  {usesGuide(spec) ? ' (with the mannequin guide)' : ''}, and{' '}
+                  {models[options.model].name} takes {maxImages} at most. Remove some photos, or
+                  pick Nano Banana Pro (up to {models['nano-banana-pro'].maxImages}) or Seedream
+                  4.5 (up to {models.seedream.maxImages}).
+                </span>
+              </p>
+            )}
+
             {locked && (
               <p
                 role="status"
@@ -895,17 +1299,31 @@ export default function CharacterCreateTool() {
               Background
             </p>
             <div className="flex items-center gap-3 rounded-2xl bg-zinc-900/[0.03] p-3 dark:bg-white/[0.04]">
-              <span
-                className="size-10 shrink-0 rounded-xl"
-                style={{ background: 'radial-gradient(circle at 50% 35%, #b4b4b4, #858585 75%)' }}
-                aria-hidden="true"
-              />
+              {setting.state.status === 'ready' && setting.state.thumbUrl ? (
+                <img
+                  src={setting.state.thumbUrl}
+                  alt=""
+                  className="size-10 shrink-0 rounded-xl object-cover"
+                />
+              ) : (
+                <span
+                  className="size-10 shrink-0 rounded-xl"
+                  style={{ background: 'radial-gradient(circle at 50% 35%, #b4b4b4, #858585 75%)' }}
+                  aria-hidden="true"
+                />
+              )}
               <p className="text-xs leading-relaxed">
-                <span className="font-semibold">Grey studio</span>{' '}
-                <span className="text-zinc-500 dark:text-zinc-400">· always</span>
+                <span className="font-semibold">
+                  {settingImage ? 'Setting photo' : 'Grey studio'}
+                </span>{' '}
+                <span className="text-zinc-500 dark:text-zinc-400">
+                  · {settingImage ? 'from step 3' : 'without a setting photo'}
+                </span>
                 <br />
                 <span className="text-zinc-500 dark:text-zinc-400">
-                  Seamless backdrop, soft even light, a floor shadow
+                  {settingImage
+                    ? 'The person is put in that place, in its light'
+                    : 'Seamless backdrop, soft even light, a floor shadow'}
                 </span>
               </p>
             </div>

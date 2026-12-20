@@ -330,6 +330,8 @@ export function useCover(id: string): string | null {
 interface ProjectArchive {
   project: Project
   generations: SavedRunShape[]
+  /** The tool's form as it was left; older files have none. */
+  draft?: unknown
 }
 
 function fileName(name: string) {
@@ -346,7 +348,8 @@ export async function exportProject(id: string) {
   if (!project) return
   const generations = await db.getByIndex<SavedRunShape>('generations', 'projectId', id)
   generations.sort((a, b) => a.startedAt - b.startedAt)
-  const archive: ProjectArchive = { project, generations }
+  const draft = await db.get<unknown>('drafts', id)
+  const archive: ProjectArchive = { project, generations, ...(draft ? { draft } : {}) }
   downloadBlob(await writeArchive(archive), fileName(project.name))
 }
 
@@ -382,6 +385,8 @@ export async function importProject(file: Blob, knownTools: string[]): Promise<P
   }))
   await db.put('projects', project)
   if (generations.length) await db.put('generations', ...generations)
+  if (data.draft && typeof data.draft === 'object')
+    await db.putKeyed('drafts', project.id, data.draft)
   projects = [project, ...projects]
   emit()
   await refreshProject(project.id)

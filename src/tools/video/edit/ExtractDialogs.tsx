@@ -1,6 +1,7 @@
 import { AudioLines, Camera, Check, Images, LoaderCircle, Square } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
+import { Modal } from '@/components/ui/Modal'
 import { Segmented } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
 import type { ProbeInfo } from '@/lib/probe'
@@ -13,7 +14,6 @@ import {
 } from '../extract/keyframes'
 import { useFrames } from '../extract/useFrames'
 import type { VideoSource } from '../extract/useVideoSource'
-import { Modal } from './Modal'
 import type { MediaItem } from './media'
 import { type Channel, DEFAULT_IMAGE_DURATION } from './project'
 

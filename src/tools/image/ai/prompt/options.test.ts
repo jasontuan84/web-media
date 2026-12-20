@@ -165,9 +165,16 @@ describe('reference images', () => {
     expect(endpointFor('pro', 4)).toBe('fal-ai/flux-2-pro/edit')
   })
 
-  it('sends them as image_urls, at most four', () => {
+  it('sends them as image_urls, up to the model’s limit', () => {
     const urls = ['a', 'b', 'c', 'd', 'e']
-    expect(buildInput('x', defaultOptions, 0, urls).image_urls).toEqual(['a', 'b', 'c', 'd'])
+    expect(buildInput('x', { ...defaultOptions, model: 'dev' }, 0, urls).image_urls).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+    ])
+    // Nano Banana Pro takes up to 14.
+    expect(buildInput('x', defaultOptions, 0, urls).image_urls).toHaveLength(5)
     expect(buildInput('x', defaultOptions, 0, [])).not.toHaveProperty('image_urls')
   })
 

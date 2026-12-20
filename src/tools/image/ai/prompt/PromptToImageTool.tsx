@@ -9,7 +9,7 @@ import {
   Trash2,
   Wand2,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { formatMoney, useFalBalance } from '@/ai/fal/balance'
 import { useFalConnection } from '@/ai/fal/connection'
@@ -27,6 +27,7 @@ import {
   hydrate,
   isRunning,
   isSending,
+  PROMPT_TOOL,
   useGenerations,
 } from './generations'
 import { ModelSelect } from './ModelSelect'
@@ -46,9 +47,18 @@ import {
 } from './options'
 import { formatPrice, sourceLabel, usePrices } from './prices'
 import { ReferencePicker, useReferences } from './ReferencePicker'
+import type { PreparedReference } from './references'
 import { AspectFrame, SizePicker } from './SizePicker'
+import { useProjectForm } from './useProjectForm'
 
 const OPTIONS_KEY = 'prompt-to-image:options'
+
+/** The whole form as a project keeps it, run or not: put back when the project opens. */
+interface PromptForm {
+  prompt: string
+  options: PromptOptions
+  references: PreparedReference[]
+}
 
 function loadOptions(): PromptOptions {
   try {
@@ -121,7 +131,7 @@ export default function PromptToImageTool() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  async function reuse(saved: Generation) {
+  async function reuse(saved: Generation, scroll = true) {
     // A run read back from its project gets its images ready for fal again.
     const generation = await hydrate(saved)
     setPrompt(generation.prompt)
@@ -129,9 +139,33 @@ export default function PromptToImageTool() {
     localStorage.setItem(OPTIONS_KEY, JSON.stringify(generation.options))
     if (generation.options.seed) setAdvanced(true)
     references.replace(generation.references)
+    if (!scroll) return
     promptRef.current?.focus()
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
+
+  // The form is kept with the open project, and comes back when it opens.
+  const form = useMemo<PromptForm>(
+    () => ({
+      prompt,
+      options,
+      references: references.items.flatMap((item) => (item.prepared ? [item.prepared] : [])),
+    }),
+    [prompt, options, references.items],
+  )
+  useProjectForm(
+    PROMPT_TOOL,
+    form,
+    (f) => {
+      setPrompt(f.prompt ?? '')
+      const next = sanitizeOptions(f.options)
+      setOptionsState(next)
+      localStorage.setItem(OPTIONS_KEY, JSON.stringify(next))
+      setAdvanced(next.seed !== '')
+      references.replace(f.references ?? [])
+    },
+    (run) => reuse(run, false),
+  )
 
   return (
     // Row 1 fits the prompt; row 2 takes the rest of the settings' height, so

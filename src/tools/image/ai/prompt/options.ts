@@ -171,8 +171,14 @@ export interface ModelInfo {
   name: string
   hint: string
   endpoint: string
-  /** The same model taking reference images (up to MAX_REFERENCES). */
+  /** The same model taking reference images. */
   editEndpoint: string
+  /**
+   * How many images its edit endpoint takes. fal documents 4 for FLUX.2
+   * Turbo and Standard, 10 for Seedream 4.5 and 14 references for Nano Banana
+   * Pro; Nano Banana and FLUX.2 Pro state none, so they keep 4.
+   */
+  maxImages: number
   sizing: Sizing
   /** Seedream 4.5 makes nothing smaller than this many pixels: asked smaller, it is scaled up, then back down. */
   minPixels?: number
@@ -199,6 +205,7 @@ export const models: Record<ModelId, ModelInfo> = {
     hint: 'Fastest, lowest cost',
     endpoint: 'fal-ai/flux-2/turbo',
     editEndpoint: 'fal-ai/flux-2/turbo/edit',
+    maxImages: 4,
     sizing: 'pixels',
     inputRate: 0.008,
     price: (size) => 0.008 * mpOf(size),
@@ -211,6 +218,7 @@ export const models: Record<ModelId, ModelInfo> = {
     hint: 'More detail',
     endpoint: 'fal-ai/flux-2',
     editEndpoint: 'fal-ai/flux-2/edit',
+    maxImages: 4,
     sizing: 'pixels',
     inputRate: 0.012,
     price: (size) => 0.012 * mpOf(size),
@@ -223,6 +231,7 @@ export const models: Record<ModelId, ModelInfo> = {
     hint: 'Sharp, exact size',
     endpoint: 'fal-ai/flux-2-pro',
     editEndpoint: 'fal-ai/flux-2-pro/edit',
+    maxImages: 4,
     sizing: 'pixels',
     inputRate: 0.015,
     // $0.03 for the first megapixel, $0.015 for each further one, rounded up.
@@ -236,6 +245,7 @@ export const models: Record<ModelId, ModelInfo> = {
     hint: 'Good edits, low cost, about 1K',
     endpoint: 'fal-ai/nano-banana',
     editEndpoint: 'fal-ai/nano-banana/edit',
+    maxImages: 4,
     sizing: 'ratio',
     inputRate: 0,
     price: () => 0.0398,
@@ -248,6 +258,7 @@ export const models: Record<ModelId, ModelInfo> = {
     hint: 'Best quality and likeness',
     endpoint: 'fal-ai/nano-banana-pro',
     editEndpoint: 'fal-ai/nano-banana-pro/edit',
+    maxImages: 14,
     sizing: 'ratio',
     inputRate: 0,
     // $0.15 an image; 4K is billed double.
@@ -261,6 +272,7 @@ export const models: Record<ModelId, ModelInfo> = {
     hint: 'Detailed, flat price',
     endpoint: 'fal-ai/bytedance/seedream/v4.5/text-to-image',
     editEndpoint: 'fal-ai/bytedance/seedream/v4.5/edit',
+    maxImages: 10,
     sizing: 'pixels',
     minPixels: 2560 * 1440,
     inputRate: 0,
@@ -328,7 +340,7 @@ export function modelInput(model: ModelId, request: ImageRequest): Record<string
   const common = {
     prompt,
     ...(seed === undefined ? {} : { seed }),
-    ...(imageUrls.length ? { image_urls: imageUrls.slice(0, MAX_REFERENCES) } : {}),
+    ...(imageUrls.length ? { image_urls: imageUrls.slice(0, info.maxImages) } : {}),
   }
   if (info.sizing === 'ratio') {
     return {

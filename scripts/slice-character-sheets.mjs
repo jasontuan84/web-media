@@ -1,0 +1,272 @@
+#!/usr/bin/env node
+/**
+ * Cuts the pose and expression sheets in docs/Character Reference Sheets into
+ * one image per pose or expression, for Character Create's pickers:
+ *
+ *   public/character-refs/<female|male>/<pose|expression>/<set>-<nn>.webp   (768 px, sent to the model)
+ *   public/character-refs/<female|male>/<pose|expression>/<set>-<nn>.thumb.webp (240 px, the picker)
+ *   src/tools/image/ai/character/refs.json  (the list the app reads)
+ *
+ * Each sheet is a 5 × 3 grid of numbered cells on white gutters; the gutters
+ * are found from the pixels, so outer margins may differ from sheet to sheet.
+ * The cell number in the top-left corner is painted over with the backdrop,
+ * so the model never sees text. Pure Node: PNG is read with zlib and WebP is
+ * written with @jsquash/webp (WebAssembly), no native image library.
+ *
+ * Run after changing the sheets: `node scripts/slice-character-sheets.mjs`.
+ */
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { inflateSync } from 'node:zlib'
+import encodeWebp, { init as initWebp } from '@jsquash/webp/encode.js'
+import { SETS } from './character-ref-sets.mjs'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const sheets = join(root, 'docs', 'Character Reference Sheets')
+const out = join(root, 'public', 'character-refs')
+
+const COLS = 5
+const ROWS = 3
+const REF_SIDE = 768
+const THUMB_SIDE = 240
+
+
+/** An 8-bit RGB or RGBA PNG, non-interlaced, as RGBA pixels. */
+function readPng(path) {
+  const buf = readFileSync(path)
+  let pos = 8
+  let width = 0
+  let height = 0
+  let channels = 0
+  const idat = []
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos)
+    const type = buf.toString('ascii', pos + 4, pos + 8)
+    const data = buf.subarray(pos + 8, pos + 8 + len)
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0)
+      height = data.readUInt32BE(4)
+      const depth = data[8]
+      const color = data[9]
+      if (depth !== 8 || (color !== 2 && color !== 6) || data[12] !== 0)
+        throw new Error(`${path}: only 8-bit RGB/RGBA non-interlaced PNG`)
+      channels = color === 2 ? 3 : 4
+    } else if (type === 'IDAT') idat.push(data)
+    else if (type === 'IEND') break
+    pos += 12 + len
+  }
+  const raw = inflateSync(Buffer.concat(idat))
+  const stride = width * channels
+  const px = new Uint8ClampedArray(width * height * 4)
+  let prev = new Uint8Array(stride)
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)]
+    const line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1))
+    const cur = new Uint8Array(stride)
+    for (let x = 0; x < stride; x++) {
+      const a = x >= channels ? cur[x - channels] : 0
+      const b = prev[x]
+      const c = x >= channels ? prev[x - channels] : 0
+      let v = line[x]
+      if (filter === 1) v += a
+      else if (filter === 2) v += b
+      else if (filter === 3) v += (a + b) >> 1
+      else if (filter === 4) {
+        const p = a + b - c
+        const pa = Math.abs(p - a)
+        const pb = Math.abs(p - b)
+        const pc = Math.abs(p - c)
+        v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c
+      }
+      cur[x] = v & 255
+    }
+    for (let x = 0; x < width; x++) {
+      const o = (y * width + x) * 4
+      px[o] = cur[x * channels]
+      px[o + 1] = cur[x * channels + 1]
+      px[o + 2] = cur[x * channels + 2]
+      px[o + 3] = channels === 4 ? cur[x * channels + 3] : 255
+    }
+    prev = cur
+  }
+  return { width, height, data: px }
+}
+
+const isWhite = (d, o) => d[o] > 235 && d[o + 1] > 235 && d[o + 2] > 235
+
+/**
+ * The cells' spans along one axis: runs of lines that are not (almost) all
+ * white, the gutters and margins between them. The `count` longest runs win.
+ */
+function spans(img, axis, count) {
+  const { width, height, data } = img
+  const n = axis === 'x' ? width : height
+  const m = axis === 'x' ? height : width
+  const content = []
+  for (let i = 0; i < n; i++) {
+    let white = 0
+    for (let j = 0; j < m; j += 4) {
+      const o = axis === 'x' ? (j * width + i) * 4 : (i * width + j) * 4
+      if (isWhite(data, o)) white++
+    }
+    content.push(white / Math.ceil(m / 4) < 0.9)
+  }
+  const runs = []
+  let start = -1
+  for (let i = 0; i <= n; i++) {
+    if (i < n && content[i]) {
+      if (start < 0) start = i
+    } else if (start >= 0) {
+      runs.push([start, i])
+      start = -1
+    }
+  }
+  const best = runs
+    .sort((a, b) => b[1] - b[0] - (a[1] - a[0]))
+    .slice(0, count)
+    .sort((a, b) => a[0] - b[0])
+  if (best.length !== count) throw new Error(`found ${best.length} ${axis} cells, not ${count}`)
+  return best
+}
+
+function crop(img, x0, y0, w, h) {
+  const data = new Uint8ClampedArray(w * h * 4)
+  for (let y = 0; y < h; y++) {
+    const from = ((y0 + y) * img.width + x0) * 4
+    data.set(img.data.subarray(from, from + w * 4), y * w * 4)
+  }
+  return { width: w, height: h, data }
+}
+
+/**
+ * The corner box that holds the cell number, as a share of the cell. The
+ * expression sheets print bigger, bolder numbers than the pose sheets; the
+ * pose box stays small because raised hands and feet reach the top corner.
+ */
+const NUMBER_BOX = { pose: [0.15, 0.12], expression: [0.25, 0.2] }
+
+/** The mean colour of a short run of pixels on one line. */
+function meanOf(cell, y, x0, x1) {
+  const sum = [0, 0, 0]
+  for (let x = x0; x < x1; x++)
+    for (let c = 0; c < 3; c++) sum[c] += cell.data[(y * cell.width + x) * 4 + c]
+  return sum.map((s) => s / (x1 - x0))
+}
+
+/**
+ * Paints over the cell number: each line of the corner box blends from the
+ * backdrop at the cell's left edge to the backdrop just right of the box, so
+ * a vignette or gradient carries on. Returns how much the right-hand samples
+ * vary, which is high when a figure reaches into them.
+ */
+function eraseNumber(cell, kind) {
+  const { width, data } = cell
+  const boxW = Math.round(width * NUMBER_BOX[kind][0])
+  const boxH = Math.round(cell.height * NUMBER_BOX[kind][1])
+  const rights = []
+  for (let y = 0; y < boxH; y++) {
+    const left = meanOf(cell, y, 1, 6)
+    const right = meanOf(cell, y, boxW, boxW + 5)
+    rights.push(right[0])
+    for (let x = 0; x < boxW; x++) {
+      const t = x / boxW
+      const o = (y * width + x) * 4
+      for (let c = 0; c < 3; c++) data[o + c] = left[c] + (right[c] - left[c]) * t
+    }
+  }
+  return Math.max(...rights) - Math.min(...rights)
+}
+
+/** Area-average downscale to a longest side (never up). */
+function resize(img, side) {
+  const scale = Math.min(1, side / Math.max(img.width, img.height))
+  const w = Math.max(1, Math.round(img.width * scale))
+  const h = Math.max(1, Math.round(img.height * scale))
+  const data = new Uint8ClampedArray(w * h * 4)
+  const fx = img.width / w
+  const fy = img.height / h
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.floor(y * fy)
+    const y1 = Math.max(y0 + 1, Math.floor((y + 1) * fy))
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.floor(x * fx)
+      const x1 = Math.max(x0 + 1, Math.floor((x + 1) * fx))
+      const sum = [0, 0, 0]
+      let n = 0
+      for (let yy = y0; yy < y1; yy++)
+        for (let xx = x0; xx < x1; xx++) {
+          const o = (yy * img.width + xx) * 4
+          sum[0] += img.data[o]
+          sum[1] += img.data[o + 1]
+          sum[2] += img.data[o + 2]
+          n++
+        }
+      const o = (y * w + x) * 4
+      data[o] = sum[0] / n
+      data[o + 1] = sum[1] / n
+      data[o + 2] = sum[2] / n
+      data[o + 3] = 255
+    }
+  }
+  return { width: w, height: h, data }
+}
+
+async function main() {
+  // init() picks the SIMD build where WebAssembly SIMD works, as it does in Node.
+  const wasm = await WebAssembly.compile(
+    readFileSync(join(root, 'node_modules/@jsquash/webp/codec/enc/webp_enc_simd.wasm')),
+  )
+  await initWebp(wasm)
+  const manifest = { female: { pose: [], expression: [] }, male: { pose: [], expression: [] } }
+  let bytes = 0
+  for (const set of SETS) {
+    const img = readPng(join(sheets, set.file))
+    const xs = spans(img, 'x', COLS)
+    const ys = spans(img, 'y', ROWS)
+    const dir = join(out, set.gender, set.kind)
+    mkdirSync(dir, { recursive: true })
+    if (set.labels.length !== COLS * ROWS) throw new Error(`${set.file}: ${set.labels.length} labels`)
+    if (set.details.length !== COLS * ROWS)
+      throw new Error(`${set.file}: ${set.details.length} details`)
+    const items = []
+    let size = [0, 0]
+    let n = 0
+    for (const [y0, y1] of ys)
+      for (const [x0, x1] of xs) {
+        n++
+        // A few pixels in from the edge: no white gutter line in the crop.
+        const cell = crop(img, x0 + 3, y0 + 3, x1 - x0 - 6, y1 - y0 - 6)
+        const spread = eraseNumber(cell, set.kind)
+        const name = `${set.id}-${String(n).padStart(2, '0')}`
+        if (spread > 40) console.warn(`  check ${set.gender}/${set.kind}/${name}: figure near the number`)
+        const big = resize(cell, REF_SIDE)
+        size = [big.width, big.height]
+        const ref = Buffer.from(await encodeWebp(big, { quality: 82 }))
+        const thumb = Buffer.from(await encodeWebp(resize(cell, THUMB_SIDE), { quality: 75 }))
+        writeFileSync(join(dir, `${name}.webp`), ref)
+        writeFileSync(join(dir, `${name}.thumb.webp`), thumb)
+        bytes += ref.length + thumb.length
+        items.push(set.labels[n - 1])
+      }
+    manifest[set.gender][set.kind].push({
+      id: set.id,
+      label: set.label,
+      ...(set.seat ? { seat: set.seat } : {}),
+      size,
+      items,
+      details: set.details,
+    })
+    console.log(`${set.gender}/${set.kind}/${set.id}: ${items.length} cells`)
+  }
+  writeFileSync(
+    join(root, 'src/tools/image/ai/character/refs.json'),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+  )
+  console.log(`${(bytes / 1024 / 1024).toFixed(1)} MB written to public/character-refs`)
+}
+
+main().catch((error) => {
+  console.error(error)
+  process.exit(1)
+})

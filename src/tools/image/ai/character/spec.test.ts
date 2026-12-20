@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest'
 import { bodyProportions, typicalHeight } from '../remix/body'
 import { figureBands, fitFigure, MANNEQUINS, mannequinFor } from './figure'
 import {
+  customPick,
+  freshPick,
+  labelFrom,
+  type PosePick,
+  pickExpression,
+  pickPose,
+  pickTitle,
+  refSets,
+  refSize,
+  refUrl,
+} from './refs'
+import {
   buildCharacterPrompt,
   buildOf,
   buildRefinePrompt,
@@ -10,13 +22,18 @@ import {
   characterTitle,
   closeShot,
   defaultOutfit,
+  expandTags,
   isSideView,
   missingInput,
   normalizeAngle,
   outfitLine,
   personWords,
   planImages,
+  poseOf,
   snapAngle,
+  tagName,
+  tagsIn,
+  uniqueTag,
   usesGuide,
   viewOf,
 } from './spec'
@@ -152,7 +169,7 @@ describe('prompt', () => {
   it('refines a result: keeps the picture, fixes the body, no lines', () => {
     const plan = { spec: adult, result: {}, character: {} }
     const { order, numbers } = planImages(plan)
-    expect(order).toEqual(['result', 'character', 'guide'])
+    expect(order.map((o) => o.role)).toEqual(['result', 'character', 'guide'])
     const prompt = buildRefinePrompt(adult, numbers)
     expect(prompt).toContain('Refine the person in image 1')
     expect(prompt).toContain('Change only the anatomy')
@@ -181,7 +198,7 @@ describe('prompt', () => {
   it('numbers the photos and the guide as they are sent', () => {
     const plan = { spec: adult, character: {} as never, outfit: {} as never }
     const { order, numbers } = planImages(plan)
-    expect(order).toEqual(['character', 'outfit', 'guide'])
+    expect(order.map((o) => o.role)).toEqual(['character', 'outfit', 'guide'])
     const prompt = buildCharacterPrompt(adult, numbers)
     expect(prompt).toContain('the one in image 1')
     expect(prompt).toContain('the parting and its side')
@@ -302,9 +319,8 @@ describe('prompt', () => {
     expect(usesGuide({ framing: 'half', turnaround: false, angle: 70 })).toBe(false)
     expect(usesGuide({ framing: 'full', turnaround: false, angle: 45 })).toBe(true)
     expect(usesGuide({ framing: 'full', turnaround: false, angle: 180 })).toBe(true)
-    expect(planImages({ spec: { ...adult, angle: -90 }, character: {} }).order).toEqual([
-      'character',
-    ])
+    const side = planImages({ spec: { ...adult, angle: -90 }, character: {} })
+    expect(side.order.map((o) => o.role)).toEqual(['character'])
     expect(isSideView(-90) && isSideView(270) && !isSideView(45)).toBe(true)
     expect(viewOf(-90).prompt).toContain('True side profile')
     expect(viewOf(-90).prompt).toContain('Both feet point toward the left edge')
@@ -364,5 +380,288 @@ describe('mannequin figure', () => {
     expect(full.bands[0].clipTop + full.height).toBeLessThanOrEqual(160)
     const face = fitFigure(p, 'male', 30, { width: 80, height: 100 }, 'face')
     expect(face.height).toBeGreaterThan(160)
+  })
+})
+
+describe('setting and objects', () => {
+  it('makes tag names from typed text and file names', () => {
+    expect(tagName('Red car.jpg')).toBe('Red-car')
+    expect(tagName('  xe máy  ')).toBe('xe-máy')
+    expect(tagName('@guitar!')).toBe('guitar')
+    expect(tagName('a'.repeat(40))).toHaveLength(20)
+    expect(uniqueTag('car', ['Car'])).toBe('car2')
+    expect(uniqueTag('car', ['car', 'car2'])).toBe('car3')
+    expect(uniqueTag('', [])).toBe('object')
+  })
+
+  it('finds and expands @tags, case-insensitive, leaving unknown ones', () => {
+    expect(tagsIn('on @xe-máy next to @Car')).toEqual(['xe-máy', 'Car'])
+    expect(
+      expandTags('sitting on @xe-máy next to @car and @boat', [
+        { name: 'xe-máy', n: 3 },
+        { name: 'CAR', n: 4 },
+      ]),
+    ).toBe('sitting on the xe máy (image 3) next to the CAR (image 4) and @boat')
+  })
+
+  it('numbers the setting and objects before the guide', () => {
+    const { order, numbers } = planImages({
+      spec: adult,
+      character: {},
+      setting: {},
+      objects: [{ name: 'car' }, { name: 'dog' }],
+    })
+    expect(order.map((o) => o.role)).toEqual(['character', 'setting', 'object', 'object', 'guide'])
+    expect(numbers).toMatchObject({
+      character: 1,
+      setting: 2,
+      objects: [
+        { name: 'car', n: 3 },
+        { name: 'dog', n: 4 },
+      ],
+      guide: 5,
+    })
+  })
+
+  it('sends no objects to a refine: they are in the picture already', () => {
+    const { order } = planImages({ spec: adult, result: {}, objects: [{ name: 'car' }] })
+    expect(order.map((o) => o.role)).toEqual(['result', 'guide'])
+  })
+
+  it('puts the person in the setting instead of the studio', () => {
+    const prompt = buildCharacterPrompt(
+      { ...adult, framing: 'half' },
+      { setting: 1, guide: 2 },
+    )
+    expect(prompt).toContain('in the place shown in image 1')
+    expect(prompt).toContain('SETTING: the background is the place in image 1')
+    expect(prompt).toContain('not its grey background')
+    expect(prompt).not.toContain('grey studio backdrop')
+    expect(prompt).not.toContain('grey photo studio')
+  })
+
+  it('keeps the studio without a setting', () => {
+    const prompt = buildCharacterPrompt(adult, {})
+    expect(prompt).toContain('studio photo')
+    expect(prompt).toContain('Nothing else in the picture: no props')
+    expect(prompt).not.toContain('SETTING')
+  })
+
+  it('copies tagged objects at real scale and lets the description pose with them', () => {
+    const prompt = buildCharacterPrompt(
+      { ...adult, description: 'Sitting on @vespa, smiling' },
+      { objects: [{ name: 'vespa', n: 1 }] },
+    )
+    expect(prompt).toContain('SCENE AND APPEARANCE: Sitting on the vespa (image 1), smiling')
+    expect(prompt).toContain('OBJECTS: put these exact things in the picture: image 1 is the vespa')
+    expect(prompt).toContain('true size next to a 170 cm tall person')
+    expect(prompt).toContain('unless the description asks for another pose')
+    expect(prompt).toContain('besides the objects above')
+  })
+
+  it('does not widen a close-up for a large object', () => {
+    const prompt = buildCharacterPrompt(
+      { ...adult, framing: 'face' },
+      { objects: [{ name: 'car', n: 1 }] },
+    )
+    expect(prompt).toContain('show only the part of a large object that fits')
+  })
+})
+
+describe('pose and expression references', () => {
+  const chair = pickPose('female', 'chair', 3)
+  const floor = pickPose('male', 'floor', 9)
+  const standing = pickPose('female', 'standing', 1)
+  const laugh = pickExpression('female', 'set-1', 4)
+
+  it('reads the women’s and men’s sheets as separate lists', () => {
+    for (const gender of ['female', 'male'] as const) {
+      expect(refSets(gender, 'pose').map((s) => s.id)).toEqual([
+        'standing',
+        'playful',
+        'chair',
+        'seated',
+        'floor',
+      ])
+      expect(refSets(gender, 'expression')).toHaveLength(3)
+      for (const set of [...refSets(gender, 'pose'), ...refSets(gender, 'expression')])
+        expect(set.items).toHaveLength(15)
+    }
+    expect(refSets('male', 'pose')[1].items).toContain('Dab')
+    expect(refSets('female', 'pose')[1].items).not.toContain('Dab')
+    expect(chair).toMatchObject({ label: 'Arm on backrest', seat: 'chair' })
+    expect(floor?.seat).toBe('floor')
+    expect(pickPose('female', 'chair', 16)).toBeUndefined()
+    expect(refUrl('pose', { gender: 'male', set: 'floor', n: 9 })).toBe(
+      '/character-refs/male/pose/floor-09.webp',
+    )
+    expect(refUrl('expression', { gender: 'female', set: 'set-1', n: 4 }, true)).toBe(
+      '/character-refs/female/expression/set-1-04.thumb.webp',
+    )
+  })
+
+  it('leaves the prompt as it was when nothing is picked', () => {
+    const prompt = buildCharacterPrompt(adult, planImages({ spec: adult }).numbers)
+    expect(prompt).toContain('POSE AND EXPRESSION: standing upright and relaxed')
+    expect(prompt).not.toContain('mannequin in image')
+  })
+
+  it('sends the pose and the face after the objects, and drops the standing guide', () => {
+    const spec = { ...adult, pose: chair, face: laugh }
+    const { order, numbers } = planImages({ spec, character: {}, objects: [{ name: 'cup' }] })
+    expect(order.map((o) => o.role)).toEqual(['character', 'object', 'pose', 'face'])
+    expect(numbers).toMatchObject({ character: 1, pose: 3, face: 4 })
+    expect(usesGuide(spec)).toBe(false)
+    expect(usesGuide({ ...adult })).toBe(true)
+  })
+
+  it('carries each cell in words', () => {
+    const salute = pickPose('female', 'playful', 5)
+    expect(salute?.detail).toContain('salute')
+    expect(pickExpression('male', 'set-1', 1)?.detail).toMatch(/^Neutral/)
+    for (const g of ['female', 'male'] as const)
+      for (const kind of ['pose', 'expression'] as const)
+        for (const set of refSets(g, kind)) expect(set.details).toHaveLength(15)
+    const old = { gender: 'female' as const, set: 'playful', n: 5, label: 'Salute' }
+    expect(freshPick<PosePick>('pose', { ...old, seat: 'none' }).detail).toBe(salute?.detail)
+  })
+
+
+  it('ignores the pose on a turnaround sheet and on a refine', () => {
+    const spec = { ...adult, turnaround: true, pose: chair, face: laugh }
+    expect(poseOf(spec)).toBeUndefined()
+    expect(planImages({ spec }).order.map((o) => o.role)).toEqual(['face'])
+    const refine = planImages({ spec: { ...adult, pose: chair, face: laugh }, result: {} })
+    expect(refine.order.map((o) => o.role)).toEqual(['result'])
+  })
+
+  it('copies a seated pose in full body, with its chair in the studio', () => {
+    const spec = { ...adult, pose: chair }
+    const prompt = buildCharacterPrompt(spec, planImages({ spec }).numbers)
+    expect(prompt).toContain(
+      'POSE: the person takes exactly the pose of the white mannequin in image 1',
+    )
+    expect(prompt).toContain('Where these words and image 1 differ, image 1 is right.')
+    expect(prompt).toContain('plain white wooden chair like the one in image 1')
+    expect(prompt).toContain('Nothing else in the picture besides the white chair')
+    expect(prompt).toContain('the whole person in the pose')
+    expect(prompt).not.toContain('both feet on the floor')
+    expect(prompt).not.toContain('standing upright')
+    expect(prompt).toContain('level with the middle of the seated person')
+    expect(prompt).toContain(
+      'VIEW: the camera sees the person from the same side and angle as image 1',
+    )
+    expect(prompt).toContain('EXPRESSION: a calm, neutral expression')
+  })
+
+  it('reads the whole pose, hips and legs too, before the face, body and outfit', () => {
+    const salute = pickPose('female', 'playful', 5)
+    const spec = { ...adult, pose: salute, face: laugh }
+    const prompt = buildCharacterPrompt(
+      spec,
+      planImages({ spec, character: {}, outfit: {} }).numbers,
+    )
+    const [first, second] = prompt.split('\n\n')
+    expect(first).toContain('in the exact pose of the figure in image 3')
+    expect(second).toMatch(/^POSE: the person takes exactly the pose of the white mannequin/)
+    expect(second).toContain('The arm on the left of the picture raised in a salute')
+    expect(prompt).toContain('which hip is higher and pushed out to the side')
+    expect(prompt).toContain('Do not fall back to a neutral, symmetrical stance')
+    expect(prompt.indexOf('POSE:')).toBeLessThan(prompt.indexOf('IDENTITY:'))
+    expect(prompt).toContain('they never change the stance or bring the legs together')
+    expect(prompt).toContain('the expression does not change the pose')
+    expect(prompt).not.toContain('let the body language fit it')
+    expect(prompt).not.toContain('arms reaching mid-thigh')
+  })
+
+  it('takes the seat from the setting when there is one', () => {
+    const spec = { ...adult, pose: chair }
+    const prompt = buildCharacterPrompt(spec, planImages({ spec, setting: {} }).numbers)
+    expect(prompt).toContain('a chair or seat that fits the place')
+    expect(prompt).not.toContain('plain white wooden chair')
+  })
+
+  it('shows only the part of the pose the framing holds', () => {
+    const half = { ...adult, framing: 'half' as const, pose: chair }
+    expect(buildCharacterPrompt(half, planImages({ spec: half }).numbers)).toContain(
+      'Only the upper body is in the picture, waist up',
+    )
+    const face = { ...adult, framing: 'face' as const, pose: chair }
+    expect(buildCharacterPrompt(face, planImages({ spec: face }).numbers)).toContain(
+      'Only the head and shoulders are in the picture',
+    )
+  })
+
+  it('turns a posed person from the pose image, not from the front', () => {
+    const spec = { ...adult, pose: standing, angle: 90 }
+    const prompt = buildCharacterPrompt(spec, planImages({ spec }).numbers)
+    expect(prompt).toContain('then turn the whole posed person 90°')
+    expect(prompt).not.toContain('True side profile')
+  })
+
+  it('copies the expression onto the person’s own face', () => {
+    const spec = { ...adult, framing: 'face' as const, face: laugh }
+    const prompt = buildCharacterPrompt(spec, planImages({ spec, character: {} }).numbers)
+    expect(prompt).toContain(
+      'EXPRESSION: copy the facial expression of the white mannequin face in image 2 exactly.',
+    )
+    expect(prompt).toContain('do not soften, tone down or prettify it')
+    expect(prompt.indexOf('EXPRESSION:')).toBeLessThan(prompt.indexOf('CAMERA:'))
+    expect(prompt).toContain("on the person's own face from image 1")
+    expect(prompt).toContain('bald head')
+    expect(prompt).toContain('POSE: upright and relaxed')
+    expect(prompt).not.toContain('POSE AND EXPRESSION')
+  })
+
+  it('makes seated and floor poses squarer in full body only', () => {
+    expect(characterSize('full', false, '1k', 'floor').width).toBe(
+      characterSize('full', false, '1k', 'floor').height,
+    )
+    const seated = characterSize('full', false, '1k', 'chair')
+    expect(seated.width / seated.height).toBeCloseTo(0.8, 1)
+    expect(characterSize('half', false, '1k', 'floor')).toEqual(characterSize('half', false, '1k'))
+  })
+
+  it('names the pose and the face in the title', () => {
+    expect(characterTitle({ ...adult, pose: chair, face: laugh })).toBe(
+      'Female · 170 cm · 25 y · Full body · Front · Arm on backrest · Laughing',
+    )
+  })
+})
+
+describe('custom pose and expression images', () => {
+  const item = { id: 'abc', gender: 'male' as const, label: 'my jump', width: 900, height: 1200 }
+
+  it('names an image from its file name', () => {
+    expect(labelFrom('my-pose_02.png')).toBe('my pose 02')
+    expect(labelFrom('.png')).toBe('Custom')
+    expect(labelFrom(`${'a'.repeat(60)}.jpg`)).toHaveLength(40)
+  })
+
+  it('picks a custom image with its size and seat', () => {
+    const pick = customPick({ ...item, seat: 'floor' })
+    expect(pick).toMatchObject({ set: 'custom', n: 0, seat: 'floor', custom: { id: 'abc' } })
+    expect(customPick(item).seat).toBe('none')
+    expect(refSize('pose', pick)).toEqual({ width: 900, height: 1200 })
+    expect(pickTitle('pose', pick)).toBe('Custom · my jump')
+  })
+
+  it('copies only the pose from a custom image, not the figure in it', () => {
+    const spec = { ...adult, gender: 'male' as const, pose: customPick({ ...item, seat: 'chair' }) }
+    const prompt = buildCharacterPrompt(spec, planImages({ spec }).numbers)
+    expect(prompt).toContain('the pose of the person or figure in image 1;')
+    expect(prompt).toContain("not that figure's face, identity")
+    expect(prompt).toContain('They sit on a plain chair')
+    expect(prompt).toContain('besides the chair')
+    expect(prompt).not.toContain('white mannequin')
+  })
+
+  it('copies only the expression from a custom face, not the face itself', () => {
+    const { seat: _seat, ...face } = customPick(item)
+    const spec = { ...adult, gender: 'male' as const, framing: 'face' as const, face }
+    const prompt = buildCharacterPrompt(spec, planImages({ spec, character: {} }).numbers)
+    expect(prompt).toContain('copy the facial expression of the face in image 2 exactly.')
+    expect(prompt).toContain('not the face itself: not its identity')
+    expect(prompt).not.toContain('bald head')
   })
 })

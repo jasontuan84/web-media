@@ -13,9 +13,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Export and import: a project as one `.webmedia.zip` file (`project.json` and the images), to back it up or move it to another browser or device. Importing adds it as a new project
 - Settings, Storage: space used against what the browser allows, whether the browser may clear saved projects when the disk runs low (with Ask to keep), and Delete all projects. Saving a first project asks the browser to keep the data
 
+- Character Create, Setting (optional): a photo of a place replaces the grey studio; the person is put into it in its light, at the right scale, with a contact shadow, leaving out any people in the photo
+- Character Create, Objects (optional, up to 6): photos of things to put in the picture (a car, a motorbike, a guitar, a pet), copied as they are at their real size next to the person. Each has an editable @tag; typing @ in the description offers them (arrows, Enter or Tab), tag chips insert one at the caret, and "sitting on @vespa" reaches the model as "sitting on the vespa (image 3)". Renaming a tag renames it in the description, and an unknown @tag is flagged. Reuse puts the setting and objects back with their tags
+- Character Create, Pose and Expression (optional): pick one from a grid of the reference sheets (white mannequins, separate lists for women and men: Standing, Playful, Chair, Seated and Floor poses, three expression sets, 15 each); the image goes to the model, which copies the pose or the face onto the person. × clears it, and the picture is made as before. The framing decides how much of a pose shows, a seated or floor pose in full body gets a squarer picture, and the view dial turns the person from the pose image's angle. `scripts/slice-character-sheets.mjs` cuts the sheets into `public/character-refs`
+- Character Create, Custom poses and expressions: a Custom tab in both grids for your own images (files, drop or paste), a list per gender kept in this browser, renamed in place, deleted with a confirmation; a custom pose says whether it is standing, on a chair, on a seat or on the floor. Only the pose or the expression is copied, not the person in the image. Runs keep their custom images, and Reuse restores one deleted since
+
 ### Changed
 
+- Projects keep the whole form of the AI image tools, not only the runs: every image, option and line of text is saved to the open project as it changes, and opening the project, coming back to the tool or reloading puts it back as it was left. Older projects open with their newest run's form. Exports carry the form. A refined Character Create run keeps the outfit, setting, objects and custom pose or face of the run it refined, so Reuse brings them back
+
+- Character Create follows a picked pose and expression more closely: every one of the 150 poses and 90 faces is described in words, part by part (hips, weight leg, each leg and foot; eyebrows, lids, gaze, mouth, teeth), with the image winning where they differ. The expression is placed right after the identity and kept at full strength, not softened
+
+- Character Create: the expression chips are replaced by the Expression picker. Tearful smile and Silent tears, which the sheets have no face for, stay in its In words tab; runs saved with another chip still reuse it
 - Remove and Clear all on AI results delete the runs from their project, and ask first
+- Each model sends as many reference images as fal documents for it (14 for Nano Banana Pro, 10 for Seedream 4.5, 4 for FLUX.2 Turbo and Standard, and 4 for Nano Banana and FLUX.2 Pro, which state none) instead of 4 for all. Character Create stops a run with more images than its model takes, with a note, instead of fal dropping some
 
 ## 1.3.0 - 2026-12-20
 

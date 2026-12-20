@@ -8,12 +8,17 @@ import {
 } from '../remix/body'
 import { type Resolution, ratioLabel, remixSize, resolutions } from '../remix/recipe'
 import { CROP_AT, landmarkAt } from './figure'
+import type { PosePick, RefPick } from './refs'
 
 /*
  * Character Create: one person on a grey studio backdrop, drawn to the
  * proportions of their height, age and gender, seen from a chosen angle with
  * a chosen expression. A character photo gives the face; an outfit photo
  * gives the clothes; without one, the character wears the QT studio set.
+ * A setting photo replaces the studio with that place, and object photos
+ * (a car, a motorbike, a guitar) put those things in the picture; the
+ * description names them with @tags. A pose or an expression picked from the
+ * reference sheets (white mannequins) is copied from its image.
  */
 
 export type Framing = 'face' | 'half' | 'full'
@@ -49,6 +54,17 @@ export const framings: Record<
 
 /** A turnaround sheet shows three views side by side, so it is wide. */
 export const TURNAROUND_RATIO: [number, number] = [16, 9]
+
+/**
+ * A full-body shot of a seated or floor pose: as tall as the pose, not as a
+ * standing person. Sitting takes about two thirds of the standing height;
+ * on the floor, lying or kneeling, the pose is as wide as it is tall.
+ */
+export const POSED_RATIO: Record<'chair' | 'block' | 'floor', [number, number]> = {
+  chair: [4, 5],
+  block: [4, 5],
+  floor: [1, 1],
+}
 
 export type Expression =
   | 'neutral'
@@ -209,7 +225,16 @@ export interface CharacterSpec {
   angle: number
   turnaround: boolean
   expression: Expression
+  /** A pose from the reference sheets, copied from its image. Not on a turnaround sheet. */
+  pose?: PosePick
+  /** A face from the reference sheets: it replaces `expression`. */
+  face?: RefPick
   description: string
+}
+
+/** The picked pose, if the picture uses one: a turnaround sheet stands in the default pose. */
+export function poseOf(spec: Pick<CharacterSpec, 'pose' | 'turnaround'>): PosePick | undefined {
+  return spec.turnaround ? undefined : spec.pose
 }
 
 /** What is missing before a character can be made, or null. */
@@ -356,7 +381,232 @@ export interface PromptImages {
   result?: number
   character?: number
   outfit?: number
+  /** The place the person is put in, instead of the grey studio. */
+  setting?: number
+  /** Things to put in the picture, each with its tag name. */
+  objects?: { name: string; n: number }[]
+  /** The mannequin whose pose is copied. */
+  pose?: number
+  /** The mannequin face whose expression is copied. */
+  face?: number
   guide?: number
+}
+
+/** Object photos a run takes at most: with the other images, 10 fit Seedream 4.5 too. */
+export const MAX_OBJECTS = 6
+export const MAX_TAG = 20
+
+/** A tag name typed or taken from a file name: letters, digits, - and _, no spaces. */
+export function tagName(text: string): string {
+  return text
+    .normalize('NFC')
+    .replace(/\.[a-z0-9]{2,5}$/i, '')
+    .trim()
+    .replace(/[\s.]+/g, '-')
+    .replace(/[^\p{L}\p{N}_-]/gu, '')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, MAX_TAG)
+}
+
+/** The name, or the name with 2, 3… when another object has it already (any case). */
+export function uniqueTag(name: string, taken: string[]): string {
+  const base = tagName(name) || 'object'
+  const used = new Set(taken.map((t) => t.toLowerCase()))
+  if (!used.has(base.toLowerCase())) return base
+  for (let i = 2; ; i++) {
+    const next = `${base.slice(0, MAX_TAG - String(i).length)}${i}`
+    if (!used.has(next.toLowerCase())) return next
+  }
+}
+
+const TAG = /@([\p{L}\p{N}_-]+)/gu
+
+/** The @tags in a text, as typed. */
+export function tagsIn(text: string): string[] {
+  return [...text.matchAll(TAG)].map((m) => m[1])
+}
+
+/**
+ * The description as the model reads it: each @tag of an object becomes
+ * "the <name> (image N)", so the words point at the photo. Unknown tags stay.
+ */
+export function expandTags(text: string, objects: { name: string; n: number }[] = []): string {
+  const byName = new Map(objects.map((o) => [o.name.toLowerCase(), o]))
+  return text.replace(TAG, (whole, name: string) => {
+    const object = byName.get(name.toLowerCase())
+    return object ? `the ${object.name.replace(/[-_]+/g, ' ')} (image ${object.n})` : whole
+  })
+}
+
+const objectWords = (o: { name: string; n: number }) =>
+  `image ${o.n} is the ${o.name.replace(/[-_]+/g, ' ')}`
+
+/** The objects to put in the picture, copied from their photos at their real size. */
+export function objectsLine(
+  objects: { name: string; n: number }[],
+  spec: Pick<CharacterSpec, 'cm' | 'framing' | 'turnaround'>,
+): string {
+  const tight = !spec.turnaround && spec.framing !== 'full'
+  return [
+    `OBJECTS: put these exact things in the picture: ${objects.map(objectWords).join('; ')}.`,
+    'Copy each one as it is in its photo: the same model and design, shape and proportions, colours, materials, markings and details; do not swap it for a similar one.',
+    `Real-world scale: each object at its true size next to a ${spec.cm} cm tall person (a car or motorbike at its real size, a cup in the hand at a cup's size).`,
+    'Place and use them as the description says; otherwise beside the person, in the frame, in the same light and perspective, with contact shadows.',
+    tight
+      ? 'The framing stays as asked: show only the part of a large object that fits, do not widen the shot.'
+      : '',
+    'Take only the object from each photo: not its background, people, text or watermark.',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+/** The place the person is put in, instead of the grey studio. */
+export function settingLine(
+  n: number,
+  spec: Pick<CharacterSpec, 'framing' | 'turnaround'> & { pose?: PosePick },
+) {
+  const tight = !spec.turnaround && spec.framing !== 'full'
+  const ground = poseOf(spec) ? 'on its ground or seat' : 'standing on its ground'
+  return [
+    `SETTING: the background is the place in image ${n}: keep its location, architecture or landscape, colours, time of day and light.`,
+    `Put the person into it naturally, as if photographed there: lit by the same light from the same direction and colour, at the right scale for the camera distance${tight ? ', the background softly out of focus behind them' : `, ${ground} with a matching contact shadow`}; not pasted on like a cut-out.`,
+    `Take only the place from image ${n}: leave out any people in it. No text, no watermark.`,
+  ].join(' ')
+}
+
+/** What the person sits on for a seated pose, in the studio or in a setting. */
+function seatWords(seat: PosePick['seat'], n: number, setting: boolean, custom = false): string {
+  const who = custom ? `the figure in image ${n}` : 'the mannequin'
+  if (seat === 'chair')
+    return setting
+      ? `They sit on a chair or seat that fits the place, as ${who} sits`
+      : custom
+        ? 'They sit on a plain chair'
+        : `They sit on a plain white wooden chair like the one in image ${n}`
+  if (seat === 'block')
+    return setting
+      ? `They sit on a seat that fits the place (a bench, a low wall, a step), at the height ${who} sits at`
+      : custom
+        ? 'They sit on a plain low seat'
+        : `They sit on a plain white cube seat like the one in image ${n}`
+  if (seat === 'floor')
+    return setting
+      ? `They are on the ground of the place, as ${who} is on the floor`
+      : `They are on the studio floor, as ${who} is`
+  return ''
+}
+
+/** What a pose or face is copied from: a sheet mannequin, or the user's own image. */
+const sourceOf = (pick: RefPick, n: number, part: 'body' | 'face') =>
+  pick.custom
+    ? `the ${part === 'face' ? 'face' : 'person or figure'} in image ${n}`
+    : `the white mannequin${part === 'face' ? ' face' : ''} in image ${n}`
+
+/**
+ * A pose copied from a reference mannequin. The framing decides how much of
+ * it shows: all of it in a full-body shot, the arms and hands in a waist-up
+ * shot, only the head, shoulders and a hand at the face in a close-up. The
+ * view says the turn, so the pose is not stated again here.
+ */
+export function poseLine(
+  n: number,
+  pose: PosePick,
+  spec: Pick<CharacterSpec, 'framing'>,
+  scene: { setting?: boolean; objects?: boolean; description?: boolean } = {},
+): string {
+  const seat = seatWords(pose.seat, n, !!scene.setting, !!pose.custom)
+  const parts = [
+    `POSE: the person takes exactly the pose of ${sourceOf(pose, n, 'body')}; not mirrored, the same hand and leg doing the same thing.`,
+    pose.detail
+      ? `The pose in words, left and right as seen in image ${n}: ${pose.detail} Where these words and image ${n} differ, image ${n} is right.`
+      : '',
+    POSE_PARTS[spec.framing].replaceAll('{n}', String(n)),
+    seat
+      ? `${seat}${scene.objects && scene.description ? ', unless the description says they sit on one of the objects' : ''}.`
+      : '',
+    spec.framing === 'full'
+      ? 'The whole posed body is in the picture, nothing cropped.'
+      : spec.framing === 'half'
+        ? `Only the upper body is in the picture, waist up: the head, shoulders, arms and hands follow image ${n}; the legs are below the bottom edge${pose.seat === 'none' ? '' : ', but the body sits or kneels as it does there'}. A hand raised by or above the head stays in the frame: leave room above the head for it.`
+        : `Only the head and shoulders are in the picture: copy the tilt and turn of the head and shoulders from image ${n}, and any hand at the face or head; the rest of the pose is out of the picture.`,
+    scene.objects && scene.description
+      ? 'They hold or use the objects as the description says, within this pose.'
+      : '',
+    pose.custom
+      ? `Take only the pose from image ${n}: not that figure's face, identity, hair, body shape, clothes, drawing style, lighting or background. The person keeps their own face, hair, body proportions and outfit.`
+      : `Take only the pose from image ${n}: not the mannequin's white plastic body, its faceless head, its lighting or its backdrop. The person keeps their own face, hair, body proportions and outfit.`,
+  ]
+  return parts.filter(Boolean).join(' ')
+}
+
+/**
+ * The pose read part by part. Named only by its label ("salute, hand on
+ * hip"), the arms were copied and the rest fell back to a straight,
+ * symmetrical stance: models follow words more than the picture, so every
+ * part the framing shows is named, the hips and legs as much as the arms.
+ */
+const POSE_PARTS: Record<Framing, string> = {
+  full: 'Copy it part by part from image {n}, not only what the label names: (1) the head: its tilt and turn; (2) the shoulders: level or tilted, which one is higher; (3) each arm and hand: where it is, the elbow bent or straight, what the hand does; (4) the torso: upright, leaning or twisted; (5) the hips: level or tilted, which hip is higher and pushed out to the side; (6) the weight: on which leg, or on both; (7) each leg: straight or bent at the knee, crossed or apart, how far apart the feet are; (8) each foot: where it stands and which way the toes point, flat or on tiptoe. Most poses are not symmetrical: keep the tilt of the hips and shoulders and the difference between the two legs. Do not fall back to a neutral, symmetrical stance with the feet together and the legs straight.',
+  half: 'Copy each part the picture shows from image {n}: the tilt and turn of the head; the shoulders, level or tilted; each arm and hand, where it is and what it does; the torso, upright, leaning or twisted, and the tilt of the hips at the bottom edge. Keep the pose as asymmetrical as it is there; do not straighten it into a neutral, symmetrical stance.',
+  face: 'Copy the tilt and turn of the head and the tilt of the shoulders from image {n}.',
+}
+
+/**
+ * The view when a pose is copied: the mannequin already faces some way, so
+ * the dial turns the person from there, not from the front.
+ */
+export function posedViewLine(n: number, angle: number): string {
+  const a = normalizeAngle(angle)
+  const abs = Math.abs(a)
+  if (abs === 0)
+    return `VIEW: the camera sees the person from the same side and angle as image ${n} sees its figure: the body turned exactly as there.`
+  const side = a > 0 ? 'right' : 'left'
+  return `VIEW: start from the way the figure in image ${n} faces the camera, then turn the whole posed person ${abs}° so they face more toward the ${side} edge of the picture (the viewer's ${side})${abs === 180 ? ': seen from the opposite side' : ''}. The pose itself stays exactly the same; only the camera angle changes. Do not mirror it.`
+}
+
+/**
+ * An expression copied from a reference face. The faces are white, bald and
+ * glossy, seen from the front: the person keeps their own skin, hair and
+ * features, and the expression is shown at the picture's view and size.
+ */
+export function faceLine(
+  n: number,
+  face: RefPick,
+  spec: Pick<CharacterSpec, 'framing' | 'turnaround' | 'angle'>,
+  options: { character?: number; posed?: boolean } = {},
+): string {
+  const abs = Math.abs(normalizeAngle(spec.angle))
+  const size = spec.turnaround
+    ? 'The same expression in all three views; the faces are small, keep them sharp so it reads.'
+    : spec.framing === 'half'
+      ? 'The face is smaller in a waist-up shot: keep it sharp so the expression reads clearly.'
+      : spec.framing === 'full'
+        ? `The face is small in a full-body shot: keep it sharp so the expression reads${options.posed ? '; the expression does not change the pose' : ', and let the body language fit it'}.`
+        : ''
+  const angle =
+    spec.turnaround || (abs === 0 && !options.posed)
+      ? ''
+      : !options.posed && abs >= 135
+        ? 'From this view the face hardly shows: keep the expression wherever it is visible.'
+        : `Image ${n} is seen from the front: show the same expression as it looks from this view.`
+  return [
+    `EXPRESSION: copy the facial expression of ${sourceOf(face, n, 'face')} exactly.`,
+    face.detail
+      ? `In words, left and right as seen in image ${n}: ${face.detail} Where these words and image ${n} differ, image ${n} is right.`
+      : '',
+    `Copy each part: the eyebrows (raised, lowered, drawn together, one higher), the eyelids (wide, narrowed, half closed, closed, one shut), where the eyes look, the mouth (closed or how far open, its corners up or down, pushed to one side, puckered), whether the teeth or tongue show, the cheeks (raised, puffed) and the creases at the eyes, nose and forehead.`,
+    `At the same strength as in image ${n}: do not soften, tone down or prettify it into a pleasant look. An open mouth stays as open, closed or squinting eyes stay so, a frown stays as deep, tears stay.`,
+    `Show it on the person's own face${options.character ? ` from image ${options.character}` : ''}, as it looks on a real face; the person stays recognisable.`,
+    size,
+    angle,
+    face.custom
+      ? `Take only the expression from image ${n}, not the face itself: not its identity, face shape, skin, hair, make-up, drawing style, lighting or background; the person keeps their own hair, skin, eye colour and features.`
+      : `Take only the expression from image ${n}: not the mannequin's white glossy skin, bald head, blank eyes, lighting or dark background; the person keeps their own hair, skin, eye colour and features.`,
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 const identityLine = (n: number) =>
@@ -402,7 +652,13 @@ export function outfitLine(n: number, spec: Pick<CharacterSpec, 'framing' | 'tur
 export function shotLine(
   spec: Pick<CharacterSpec, 'framing' | 'age' | 'gender' | 'cm'>,
   outfit?: number,
+  setting?: number,
+  pose?: number,
 ): string {
+  // Named in the first sentence: a "full-length studio photo" alone reads as
+  // a catalogue shot, standing straight.
+  const posed = pose ? `, in the exact pose of the figure in image ${pose}` : ''
+  const where = setting ? `in the place shown in image ${setting}` : 'in a grey photo studio'
   // The outfit in the same sentence as the person, so it is worn, not shown off.
   const wearing = outfit
     ? `wearing the outfit from image ${outfit}`
@@ -412,13 +668,17 @@ export function shotLine(
   const who = `${personWords(spec.age, spec.gender)} ${wearing}`
   if (spec.framing === 'face') {
     const { metres } = closeShot(spec, 'face')
-    return `A photorealistic close-up headshot of ${who}: a tight head-and-shoulders crop, not a bust shot or a medium close-up. Shot on an 85 mm portrait lens at f/2.8 from about ${metres} m, the lens at eye level, in a grey photo studio.`
+    return `A photorealistic close-up headshot of ${who}: a tight head-and-shoulders crop, not a bust shot or a medium close-up. Shot on an 85 mm portrait lens at f/2.8 from about ${metres} m, the lens at eye level, ${where}.`
   }
   if (spec.framing === 'half') {
     const { metres } = closeShot(spec, 'half')
-    return `A photorealistic medium shot of ${who}, cropped at the waist: not a three-quarter, cowboy or full-length shot. Shot on an 85 mm lens from about ${metres} m, the lens at chest height, in a grey photo studio.`
+    return `A photorealistic medium shot of ${who}${posed}, cropped at the waist: not a three-quarter, cowboy or full-length shot. Shot on an 85 mm lens from about ${metres} m, the lens at chest height, ${where}.`
   }
-  return `A photorealistic full-length studio photo of ${who}, head to toe.`
+  return setting
+    ? `A photorealistic full-length photo of ${who}${posed}, head to toe, ${where}.`
+    : pose
+      ? `A photorealistic full-length photo of ${who}${posed}, head to toe, in a grey photo studio.`
+      : `A photorealistic full-length studio photo of ${who}, head to toe.`
 }
 
 /** The lens of close-ups and half-body shots, on a full-frame camera. */
@@ -440,6 +700,21 @@ export function closeShot(
   const frameCm = Math.round((p.headCm * landmarkAt(p, CROP_AT[framing])) / 0.94)
   const metres = ((frameCm * PORTRAIT_MM) / 36 / 100).toFixed(1)
   return { frameCm, metres }
+}
+
+/** A full-body shot of a pose: not always standing, so no "both feet on the floor". */
+const POSED_FULL =
+  'Full-body shot: the whole person in the pose from the top of the head to the feet, nothing cropped, some space all around.'
+
+/** The seat a pose keeps in the studio, named in the background line. */
+const SEAT_PROP: Partial<Record<PosePick['seat'], string>> = {
+  chair: 'the white chair',
+  block: 'the white cube seat',
+}
+
+const CUSTOM_SEAT_PROP: Partial<Record<PosePick['seat'], string>> = {
+  chair: 'the chair',
+  block: 'the seat',
 }
 
 /** Said again at the end, where the model also looks. */
@@ -466,35 +741,107 @@ export function buildCharacterPrompt(spec: CharacterSpec, images: PromptImages =
     : 'standing upright and relaxed, arms hanging naturally at the sides'
   const lines: string[] = []
 
+  const objects = images.objects ?? []
+  const scene = objects.length > 0 || !!images.setting
+  const picked = poseOf(spec)
+  const face = spec.face
+
   lines.push(
     spec.turnaround
-      ? `Create a photorealistic character turnaround sheet of ${personWords(spec.age, spec.gender)}.`
-      : shotLine(spec, images.outfit),
+      ? `Create a photorealistic character turnaround sheet of ${personWords(spec.age, spec.gender)}${images.setting ? `, in the place shown in image ${images.setting}` : ''}.`
+      : shotLine(
+          spec,
+          images.outfit,
+          images.setting,
+          picked && images.pose && spec.framing !== 'face' ? images.pose : undefined,
+        ),
   )
+  // Right after the first sentence: said after the face, body and outfit, it
+  // weighed less than they did.
+  const poseText =
+    picked && images.pose
+      ? poseLine(images.pose, picked, spec, {
+          setting: !!images.setting,
+          objects: objects.length > 0,
+          description: !!description,
+        })
+      : undefined
+  if (poseText) lines.push(poseText)
   if (images.character) lines.push(identityLine(images.character))
-  if (description) lines.push(`APPEARANCE: ${description}`)
+  // Right after the face it goes on: said near the end, it was softened.
+  const faceText =
+    face && images.face
+      ? faceLine(images.face, face, spec, {
+          character: images.character,
+          posed: !!(picked && images.pose),
+        })
+      : undefined
+  if (faceText) lines.push(faceText)
+  if (description)
+    lines.push(
+      `${scene ? 'SCENE AND APPEARANCE' : 'APPEARANCE'}: ${expandTags(description, objects)}`,
+    )
 
   // A close-up shows no body to measure, and the whole-body numbers made the
   // model step back to show it.
-  lines.push(bodyFor(spec))
-  if (images.guide) lines.push(guideLine(images.guide, spec.turnaround ? 'full' : spec.framing))
+  lines.push(
+    picked && images.pose
+      ? bodyFor(spec).replace('arms reaching mid-thigh', 'arms long enough to reach mid-thigh')
+      : bodyFor(spec),
+  )
+  if (images.guide) {
+    const guide = guideLine(images.guide, spec.turnaround ? 'full' : spec.framing)
+    // The mannequin stands on grey: with a setting, its backdrop must not win.
+    lines.push(
+      images.setting ? `${guide} Take nothing else from it, not its grey background.` : guide,
+    )
+  }
 
-  lines.push(images.outfit ? outfitLine(images.outfit, spec) : `OUTFIT: ${outfit.prompt}.`)
+  const outfitText = images.outfit ? outfitLine(images.outfit, spec) : `OUTFIT: ${outfit.prompt}.`
+  // A narrow skirt drew the legs together: the clothes give way, not the pose.
+  lines.push(
+    picked && images.pose
+      ? `${outfitText} The clothes follow the pose of image ${images.pose}: a narrow skirt or tight trousers stretch, ride up or wrinkle with it; they never change the stance or bring the legs together.`
+      : outfitText,
+  )
+  if (objects.length) lines.push(objectsLine(objects, spec))
 
   if (spec.turnaround)
     lines.push(
       'LAYOUT: the same person three times side by side, evenly spaced, at the same scale, standing on one floor line, all full body: on the left a front view, in the middle a side profile facing right, on the right a back view. Same outfit, same proportions, same lighting in all three.',
     )
   else {
-    lines.push(`VIEW: ${view.prompt} The head follows the body, not turned separately.`)
-    lines.push(`FRAMING: ${framing.prompt}`)
+    lines.push(
+      picked && images.pose
+        ? posedViewLine(images.pose, spec.angle)
+        : `VIEW: ${view.prompt} The head follows the body, not turned separately.`,
+    )
+    lines.push(`FRAMING: ${picked && spec.framing === 'full' ? POSED_FULL : framing.prompt}`)
   }
 
   lines.push(cameraLine(spec))
 
-  lines.push(`POSE AND EXPRESSION: ${pose}; ${expressions[spec.expression].prompt}.`)
+  // Sitting on a motorbike or leaning on a car is a pose the description asks for.
+  const posed =
+    objects.length && description
+      ? `${pose}, unless the description asks for another pose with the objects (sitting on, leaning on, holding); the body proportions stay the same`
+      : pose
+  if (!(picked && images.pose) && !(face && images.face))
+    lines.push(`POSE AND EXPRESSION: ${posed}; ${expressions[spec.expression].prompt}.`)
+  else {
+    if (!poseText) lines.push(`POSE: ${posed}.`)
+    if (!faceText) lines.push(`EXPRESSION: ${expressions[spec.expression].prompt}.`)
+  }
+  // A seated pose in the studio keeps its chair or cube.
+  const seat =
+    picked && images.pose && !images.setting
+      ? (picked.custom ? CUSTOM_SEAT_PROP : SEAT_PROP)[picked.seat]
+      : undefined
+  const besides = [objects.length ? 'the objects above' : '', seat ?? ''].filter(Boolean)
   lines.push(
-    `BACKGROUND: a seamless medium-grey studio backdrop, soft even studio lighting${tight ? '' : ', a soft shadow on the floor'}. Nothing else in the picture: no props, no text, no watermark.`,
+    images.setting
+      ? settingLine(images.setting, spec)
+      : `BACKGROUND: a seamless medium-grey studio backdrop, soft even studio lighting${tight ? '' : ', a soft shadow on the floor'}. ${besides.length ? `Nothing else in the picture besides ${besides.join(' and ')}: no other props, no text, no watermark.` : 'Nothing else in the picture: no props, no text, no watermark.'}`,
   )
   lines.push(styleLine(young))
   lines.push(
@@ -534,7 +881,7 @@ export function buildRefinePrompt(spec: CharacterSpec, images: PromptImages): st
     )
   if (spec.turnaround || spec.framing !== 'face') lines.push(cameraLine(spec))
   lines.push(
-    `The result must look like a real ${spec.cm} cm tall ${personWords(spec.age, spec.gender).replace(/^an? /, '')} photographed in a studio, not a mannequin. Same size and composition as image ${r}; no text or lines.`,
+    `The result must look like a real ${spec.cm} cm tall ${personWords(spec.age, spec.gender).replace(/^an? /, '')} photographed where image ${r} was, not a mannequin. Same size and composition as image ${r}; no text or lines.`,
   )
   lines.push(styleLine(spec.age < 18))
   return lines.join('\n\n')
@@ -548,11 +895,12 @@ export function buildRefinePrompt(spec: CharacterSpec, images: PromptImages): st
  * instead: "from far away" made them step back to the knees.
  */
 export function cameraLine(
-  spec: Pick<CharacterSpec, 'framing' | 'turnaround' | 'cm' | 'age' | 'gender'>,
+  spec: Pick<CharacterSpec, 'framing' | 'turnaround' | 'cm' | 'age' | 'gender' | 'pose'>,
 ): string {
   const clean = 'A clean photo: no measuring lines, rulers, numbers or labels.'
+  const pose = poseOf(spec)
   if (spec.turnaround || spec.framing === 'full')
-    return `CAMERA: shot from far away with a long telephoto lens (about 135 mm), the camera at waist height, level and square to the person. No perspective distortion: the head is not enlarged, the legs are not shortened, the person is not seen from above or below. ${clean}`
+    return `CAMERA: shot from far away with a long telephoto lens (about 135 mm), the camera ${!pose || pose.seat === 'none' ? 'at waist height' : pose.seat === 'floor' ? 'low, level with the middle of the person on the floor' : 'level with the middle of the seated person'}, level and square to the person. No perspective distortion: the head is not enlarged, the legs are not shortened, the person is not seen from above or below. ${clean}`
   const face = spec.framing === 'face'
   const { frameCm, metres } = closeShot(spec, face ? 'face' : 'half')
   const span = face
@@ -569,7 +917,8 @@ export function characterTitle(spec: CharacterSpec): string {
     `${spec.age} y`,
     spec.turnaround ? 'Turnaround' : framings[spec.framing].label,
     ...(spec.turnaround ? [] : [viewOf(spec.angle).name]),
-    expressions[spec.expression].label,
+    ...(poseOf(spec) ? [poseOf(spec)?.label as string] : []),
+    spec.face ? spec.face.label : expressions[spec.expression].label,
   ].join(' · ')
 }
 
@@ -578,8 +927,13 @@ export function characterSize(
   framing: Framing,
   turnaround: boolean,
   resolution: Resolution,
+  seat: PosePick['seat'] = 'none',
 ): SizePreset {
-  const [w, h] = turnaround ? TURNAROUND_RATIO : framings[framing].ratio
+  const [w, h] = turnaround
+    ? TURNAROUND_RATIO
+    : framing === 'full' && seat !== 'none'
+      ? POSED_RATIO[seat]
+      : framings[framing].ratio
   const size = remixSize(w * 1000, h * 1000, resolution)
   return {
     ...size,
@@ -601,26 +955,47 @@ export function isSideView(angle: number): boolean {
  * body stayed turned to the front and only the head turned.
  */
 export function usesGuide(
-  spec: Pick<CharacterSpec, 'framing' | 'turnaround'> & { angle?: number },
+  spec: Pick<CharacterSpec, 'framing' | 'turnaround'> & { angle?: number; pose?: PosePick },
 ): boolean {
+  // The mannequin stands straight: it would undo a picked pose.
+  if (poseOf(spec)) return false
   return !spec.turnaround && spec.framing !== 'face' && !isSideView(spec.angle ?? 0)
 }
 
 /** The images a plan sends, in order, and their numbers for the prompt. */
+export type PlanImage =
+  | { role: 'result' | 'character' | 'outfit' | 'setting' | 'pose' | 'face' | 'guide' }
+  | { role: 'object'; index: number }
+
 export function planImages(plan: {
-  spec: Pick<CharacterSpec, 'framing' | 'turnaround'> & { angle?: number }
+  spec: Pick<CharacterSpec, 'framing' | 'turnaround'> & {
+    angle?: number
+    pose?: PosePick
+    face?: RefPick
+  }
   result?: unknown
   character?: unknown
   outfit?: unknown
+  setting?: unknown
+  objects?: { name: string }[]
 }) {
-  const order: ('result' | 'character' | 'outfit' | 'guide')[] = []
-  if (plan.result) order.push('result')
-  if (plan.character) order.push('character')
-  if (plan.outfit) order.push('outfit')
-  if (usesGuide(plan.spec)) order.push('guide')
+  const order: PlanImage[] = []
+  if (plan.result) order.push({ role: 'result' })
+  if (plan.character) order.push({ role: 'character' })
+  if (plan.outfit) order.push({ role: 'outfit' })
+  if (plan.setting) order.push({ role: 'setting' })
+  // A refine keeps the picture: its objects and setting are in it already.
+  if (!plan.result) plan.objects?.forEach((_, index) => order.push({ role: 'object', index }))
+  // So are its pose and expression.
+  if (!plan.result && poseOf(plan.spec)) order.push({ role: 'pose' })
+  if (!plan.result && plan.spec.face) order.push({ role: 'face' })
+  if (usesGuide(plan.spec)) order.push({ role: 'guide' })
   const numbers: PromptImages = {}
-  order.forEach((role, i) => {
-    numbers[role] = i + 1
+  order.forEach((image, i) => {
+    if (image.role === 'object') {
+      numbers.objects ??= []
+      numbers.objects.push({ name: plan.objects?.[image.index]?.name ?? 'object', n: i + 1 })
+    } else numbers[image.role] = i + 1
   })
   return { order, numbers }
 }

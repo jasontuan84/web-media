@@ -1,11 +1,11 @@
 import { CircleCheck, Download, LoaderCircle, Square } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
+import { Modal } from '@/components/ui/Modal'
 import { Segmented } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
 import { formatBytes, formatDuration } from '@/lib/format'
 import type { ExportProgress } from './export/exporter'
-import { Modal } from './Modal'
 import {
   audioBitrates,
   estimateBytes,

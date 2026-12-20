@@ -1,0 +1,696 @@
+{
+  "female": {
+    "pose": [
+      {
+        "id": "standing",
+        "label": "Standing",
+        "seat": "none",
+        "size": [
+          480,
+          538
+        ],
+        "items": [
+          "Hands on hips",
+          "Hand on hip, legs crossed",
+          "Walking",
+          "Back view, hand on hip",
+          "Hands behind head",
+          "Arms crossed",
+          "Hand at collarbone",
+          "Side view, looking away",
+          "Relaxed, hands by thighs",
+          "Hand on head",
+          "Hands clasped in front",
+          "Arm raised overhead",
+          "Hand at chin, thinking",
+          "Arms at sides",
+          "Hand behind neck"
+        ],
+        "details": [
+          "Facing the camera. Both hands on the hips, elbows out to the sides. Feet a little apart, both legs straight, weight on both feet, hips level.",
+          "Facing the camera. The arm on the right of the picture bent, hand on the hip; the other arm hanging, hand by the thigh. Legs crossed at the knees, the leg on the left of the picture in front, feet close together; the hips tilted, pushed toward the right of the picture.",
+          "Walking, the body turned a little toward the left of the picture. Mid-stride: one leg forward, the back foot raised onto its toes. Arms swinging loosely, hands relaxed.",
+          "Back to the camera, the head turned toward the left of the picture so the profile shows. The arm on the right of the picture bent, hand on the hip; the other arm hanging. Feet apart, weight on the leg on the left of the picture, the other heel lifted.",
+          "Facing the camera. Both hands behind the head, elbows raised and wide. Feet wider apart than the hips, legs straight, the foot on the right of the picture turned outward; the hips slightly tilted.",
+          "Facing the camera. Arms folded across the waist, below the chest. Weight on the leg on the left of the picture; the leg on the right of the picture stepped out to the side, knee slightly bent, foot turned outward; the hips tilted.",
+          "Facing the camera. The hand on the left of the picture raised to the collarbone; the other arm hanging. The leg on the left of the picture crossed in front with the knee bent inward; weight on the other leg; the hips tilted.",
+          "The body turned three-quarters toward the left of the picture, the head turned further, looking away to the left. Arms hanging at the sides. The near knee slightly bent, the feet close together.",
+          "Facing the camera. Arms hanging, the hands resting on the front of the thighs. Feet slightly apart, legs straight, weight even.",
+          "Facing the camera. The arm on the left of the picture raised, its hand resting on top of the head; the other arm hanging. Legs apart, wider than the hips: weight on the leg on the left of the picture, the other leg angled out; the hips tilted.",
+          "Facing the camera, upright and symmetrical. Both hands clasped low in front of the hips. Legs straight and together, feet close.",
+          "Facing the camera. The arm on the left of the picture raised straight above the head, wrist bent; the other arm hanging. Weight on the leg on the left of the picture; the leg on the right of the picture stepped out, foot turned outward; the hips tilted.",
+          "Facing the camera. The hand on the left of the picture under the chin; the other arm across the waist, holding that elbow. Feet apart, one knee relaxed.",
+          "Facing the camera, neutral. Arms hanging straight at the sides. Feet slightly apart, legs straight, weight even.",
+          "The body slightly turned. The arm on the right of the picture raised, hand behind the neck, the head tilted toward the left of the picture; the other arm hanging. The leg on the left of the picture crossed in front, knee bent, foot on tiptoe; weight on the back leg; the hips pushed toward the right of the picture."
+        ]
+      },
+      {
+        "id": "playful",
+        "label": "Playful",
+        "seat": "none",
+        "size": [
+          480,
+          538
+        ],
+        "items": [
+          "Peace sign",
+          "Arms out, one knee lifted",
+          "Jumping, arms up",
+          "Hands on cheeks",
+          "Salute, hand on hip",
+          "Leaning, hands on knees",
+          "Pointing at the viewer",
+          "Arms out, stepping",
+          "Back view, peace sign",
+          "Fist up, knee lifted",
+          "Heart over head",
+          "Blowing a kiss",
+          "Shrug",
+          "Waving, holding a foot",
+          "Finger guns"
+        ],
+        "details": [
+          "Facing the camera. The arm on the left of the picture raised beside the head, the hand making a V sign; the other arm hanging. The leg on the left of the picture bent at the knee, foot turned in on tiptoe; weight on the other leg; the hips tilted.",
+          "Facing the camera. Both arms stretched out to the sides, a little below shoulder height. The leg on the right of the picture kicked up behind, knee bent; standing on the other leg.",
+          "Jumping in the air, off the ground with a shadow on the floor below. Both arms stretched up and out in a wide V, hands open. Both knees bent, the feet tucked back under the body.",
+          "Facing the camera, shy. Both hands on the cheeks, elbows together in front of the chest. Knees together and bent inward, feet apart.",
+          "Facing the camera. The arm on the left of the picture raised in a salute, the hand flat at the brow; the other hand on the hip, elbow out. Legs apart, wider than the hips: weight on the straight leg on the left of the picture, the leg on the right of the picture stepped out to the side with the foot turned outward, the knee straight; the hips tilted, not level.",
+          "Leaning forward from the hips, both hands on the knees, the head up toward the camera. Legs apart, knees slightly bent.",
+          "Facing the camera. The arm on the left of the picture stretched toward the camera, pointing at the viewer; the other hand on the hip. The legs crossed at the knees, one knee bent across the other, feet close together; the hips tilted.",
+          "Arms open and out to both sides, low. Stepping forward: one leg crossing in front, the back foot on its toes; the body slightly turned.",
+          "Back to the camera, looking over the shoulder toward the right of the picture. The arm on the right of the picture raised beside the head making a V sign; the other arm hanging. Feet apart, weight on one leg.",
+          "Facing the camera. The arm on the left of the picture raised with a fist beside the head; the other arm down and a little out. The leg on the left of the picture lifted, knee bent high, foot pointing down; standing on the other leg.",
+          "Facing the camera. Both arms raised over the head, the hands touching to make a heart. Legs apart, knees slightly bent inward.",
+          "Blowing a kiss: the hand on the left of the picture at the mouth, palm up; the other arm down and out. The leg on the right of the picture kicked back, knee bent; standing on the other leg.",
+          "Shrugging, facing the camera: both forearms out to the sides, palms up, elbows close to the body; the head slightly tilted. Knees together and slightly bent, feet apart.",
+          "Facing the camera. The arm on the right of the picture raised high, waving, palm open. The leg on the left of the picture bent with the knee raised and turned out, the hand on that side holding its ankle; standing on the other leg.",
+          "The body slightly turned. Both hands making finger guns pointing toward the right of the picture, arms bent in front of the chest. Weight on the leg on the left of the picture; the other leg stepped out to the side, straight."
+        ]
+      },
+      {
+        "id": "chair",
+        "label": "Chair",
+        "seat": "chair",
+        "size": [
+          465,
+          517
+        ],
+        "items": [
+          "Legs crossed, hand on knee",
+          "Straddling backwards",
+          "Arm on backrest",
+          "Chin in hands",
+          "Knees hugged on the seat",
+          "Leaning back, legs stretched",
+          "Foot on seat, arm on knee",
+          "Upright, hands on knees",
+          "Side-on, leaning forward",
+          "Leg folded, arm on backrest",
+          "Leaning forward, hands on knees",
+          "Legs crossed, hand at head",
+          "Reclined, legs out",
+          "Kneeling on the seat",
+          "Legs crossed, hand at temple"
+        ],
+        "details": [
+          "Sitting on the chair, the body turned three-quarters. Legs crossed at the knee, the upper leg stretched forward with the foot pointed. One hand on the knee, the other on the thigh; the back upright.",
+          "Straddling the chair backwards, facing the camera over the backrest. Forearms folded on top of the backrest. Legs wide apart on either side of the chair, feet on the floor.",
+          "Sitting upright, facing the camera at a slight angle. The arm on the left of the picture resting on top of the backrest; the other hand on the thigh. Knees together and bent at a right angle, feet on tiptoe.",
+          "Sitting facing the camera, leaning forward, elbows on the knees, the face held in both hands. Knees together, lower legs straight down, feet apart.",
+          "Sitting sideways, both knees pulled up onto the seat and hugged with both arms, feet on the seat; the head up.",
+          "Sitting leaning back, the arm on the left of the picture hanging down beside the seat. Legs stretched out long toward the right of the picture, crossed at the ankles.",
+          "Sitting at an angle. One foot up on the seat with the knee raised, the forearm resting on that knee; the other leg down, foot on the floor.",
+          "Sitting upright facing the camera, both hands resting on the knees. Knees together, lower legs slightly angled, feet together on the floor.",
+          "Sitting side-on, facing the right of the picture, leaning forward with the hands on the knee. One leg stretched a little forward, foot pointed.",
+          "Sitting facing the camera, slightly turned. One leg folded up across the seat, the knee out to the side; the other leg down. The arm on the right of the picture resting on the backrest.",
+          "Sitting leaning forward, forearms on the thighs, hands near the knees. Knees a little apart, feet on the floor.",
+          "Sitting at an angle, legs crossed with the upper leg stretched forward, foot pointed. The arm on the left of the picture raised, the hand at the head, elbow out over the backrest; the other hand on the thigh.",
+          "Sitting slumped back in the chair, legs stretched long forward and crossed at the ankles; arms hanging relaxed.",
+          "Kneeling on the seat, side-on, one forearm resting on top of the backrest, the body leaning on it.",
+          "Sitting with the legs crossed. The arm on the left of the picture raised, fingers touching the temple, elbow out; the other hand on the thigh."
+        ]
+      },
+      {
+        "id": "seated",
+        "label": "Seated",
+        "seat": "block",
+        "size": [
+          465,
+          516
+        ],
+        "items": [
+          "Knees hugged",
+          "Legs crossed, leaning on a hand",
+          "Legs crossed, hand on seat",
+          "Chin in hands",
+          "Foot up, arm on knee",
+          "Peace sign",
+          "Heart over head",
+          "Hand in hair, side-on",
+          "Hand over face",
+          "Arm up, leg kicked out",
+          "On the floor, leaning on a hand",
+          "Cross-legged on the floor",
+          "On the floor, knees up",
+          "Leg folded on the seat",
+          "Legs apart, hands on seat"
+        ],
+        "details": [
+          "Sitting on the cube facing the camera, knees pulled up and hugged with both arms, feet on the edge of the cube.",
+          "Sitting on the edge of the cube, leaning back on the hand on the left of the picture placed on the cube. Legs crossed at the knee and stretched toward the right of the picture, foot pointed.",
+          "Sitting on the cube, legs crossed at the knee, the upper leg stretched out, foot pointed toward the right of the picture. The hand on the left of the picture on the cube, the other on the knee.",
+          "Sitting on the cube, leaning forward, elbows on the knees, the chin in both hands. Lower legs straight down.",
+          "Sitting on the cube with one foot up on it, knee raised, the forearm resting on that knee; the other leg hanging down to the floor.",
+          "Sitting on the cube facing the camera, knees together. The hand on the left of the picture making a V sign beside the face; the other hand on the cube by the hip.",
+          "Sitting on the cube facing the camera, both arms raised over the head making a heart. Knees together, lower legs down.",
+          "Sitting on the cube, turned toward the left of the picture, leaning back on the hand on the right of the picture placed on the cube; the other hand in the hair at the head. Legs crossed and stretched toward the left of the picture.",
+          "Sitting on the cube, leaning forward, one elbow on the knee and the hand covering the forehead; the other forearm on the other knee.",
+          "Sitting on the cube. The arm on the right of the picture raised high, the other arm stretched out toward the left; the leg on the left of the picture kicked out straight, the other leg down.",
+          "Sitting on the floor, no cube, leaning on the hand on the left of the picture. One knee up with the other hand resting on it, the other leg folded flat on the floor.",
+          "Sitting cross-legged on the floor, facing the camera, hands on the knees, back straight.",
+          "Sitting on the floor, leaning back on both hands, knees up and pointing toward the left of the picture, feet on the floor.",
+          "Sitting on the cube, one leg folded across it with the lower leg flat on the cube, the other leg hanging down; both hands on the folded leg.",
+          "Sitting on the cube facing the camera, legs apart, hands on the cube beside the hips, leaning slightly forward, feet apart on the floor."
+        ]
+      },
+      {
+        "id": "floor",
+        "label": "Floor",
+        "seat": "floor",
+        "size": [
+          465,
+          517
+        ],
+        "items": [
+          "Leaning on a hand, hand in hair",
+          "Knee up, chin on hand",
+          "Knees hugged",
+          "Leaning back, legs out",
+          "Cross-legged",
+          "On her front, chin in hands",
+          "Lying on her side",
+          "On her back, knees up",
+          "On her back, legs up",
+          "Lying, propped on arms",
+          "Kneeling, hands on thighs",
+          "Kneeling up, hands behind head",
+          "Kneeling, leaning on a hand",
+          "Kneeling, back view",
+          "Side-sitting, leaning on hands"
+        ],
+        "details": [
+          "Sitting on the floor, leaning back on the hand on the left of the picture. The knee on the right of the picture raised, the other leg folded flat. The other hand in the hair at the side of the head.",
+          "Sitting on the floor, one knee raised close to the chest, the elbow on it and the chin resting on that hand; the other leg folded flat in front.",
+          "Sitting on the floor, both knees pulled up and hugged with the arms, the head lowered toward the knees.",
+          "Sitting on the floor, leaning back on both hands behind, legs stretched forward toward the left of the picture, feet crossed.",
+          "Sitting cross-legged on the floor facing the camera, hands resting on the knees, back straight.",
+          "Lying on the front, propped on the elbows, the face held in both hands; the lower legs raised and crossed in the air.",
+          "Lying on the side, the head propped on one hand, the other arm resting along the hip; legs stretched out together toward the right of the picture.",
+          "Lying on the back, the head toward the right of the picture, arms folded above the head, knees raised.",
+          "Lying on the back, both legs raised straight up, arms on the floor beside the body.",
+          "Lying on the front, the upper body raised on straight arms, the head up; legs stretched out behind toward the right of the picture.",
+          "Kneeling, sitting back on the heels, facing the camera, hands resting on the thighs.",
+          "Kneeling upright on both knees, thighs vertical, both hands behind the head, elbows raised.",
+          "Kneeling, sitting back on the heels, leaning on the hand on the left of the picture placed on the floor; the other hand on the thigh; the body slightly turned.",
+          "Kneeling, sitting on the heels, back to the camera, the head turned toward the right of the picture, one hand at the back of the head.",
+          "Side-sitting on the floor, both legs folded to the right of the picture, leaning on both hands on the floor to the left."
+        ]
+      }
+    ],
+    "expression": [
+      {
+        "id": "set-1",
+        "label": "Set 1",
+        "size": [
+          462,
+          514
+        ],
+        "items": [
+          "Neutral",
+          "Soft smile",
+          "Big smile",
+          "Laughing",
+          "Worried smile",
+          "Sad",
+          "Crying",
+          "Surprised",
+          "Shocked",
+          "Annoyed frown",
+          "Side glance",
+          "Wink",
+          "Shy smile",
+          "Smirk, raised eyebrow",
+          "Eyes closed, calm"
+        ],
+        "details": [
+          "Neutral: lips closed and relaxed, no smile; eyebrows level; eyes open, looking straight ahead.",
+          "Soft smile: a gentle closed-mouth smile, the corners lifted; eyes open and relaxed; eyebrows level.",
+          "Big smile: a wide open smile showing the upper and lower teeth; cheeks raised; eyes slightly narrowed by the smile.",
+          "Laughing: the mouth wide open, teeth showing; the eyes squeezed nearly shut and creased; cheeks high.",
+          "Worried smile: a tight, pressed smile; eyebrows raised and drawn together in the middle; anxious eyes.",
+          "Sad: mouth closed, corners turned down; eyebrows raised at the inner ends; eyelids heavy, eyes lowered.",
+          "Crying: eyebrows drawn up together; eyes wet and half closed; tears running down both cheeks; mouth turned down.",
+          "Surprised: eyebrows raised high; eyes wide open; mouth open in a small round O.",
+          "Shocked: eyebrows raised very high; eyes very wide; mouth wide open, jaw dropped.",
+          "Annoyed frown: eyebrows lowered and drawn together; eyes narrowed; lips pressed flat.",
+          "Side glance: the eyes turned to the side, toward the left of the picture, the head still facing the camera; lips closed in a flat, sceptical line.",
+          "Wink: one eye closed in a wink, the other open; a playful closed-mouth smile.",
+          "Shy smile: a small closed smile; the gaze down and aside; eyebrows soft.",
+          "Smirk: one corner of the mouth raised; one eyebrow raised; eyes on the camera.",
+          "Calm, eyes closed: the eyes closed; a faint, peaceful smile; eyebrows relaxed."
+        ]
+      },
+      {
+        "id": "set-2",
+        "label": "Set 2",
+        "size": [
+          462,
+          514
+        ],
+        "items": [
+          "Smirk",
+          "Kissy lips",
+          "Tongue out",
+          "Disgusted",
+          "Scared",
+          "Shouting in anger",
+          "Confused",
+          "Lips pushed aside, thinking",
+          "Bored",
+          "Yawning",
+          "Tearful grimace",
+          "Content smile",
+          "Serious",
+          "Pouting, sad",
+          "Puffed cheeks"
+        ],
+        "details": [
+          "Smirk: a closed-mouth smile with one corner higher; eyes relaxed and slightly narrowed.",
+          "Kissy lips: lips pushed forward in a pucker; eyelids lowered; eyebrows level.",
+          "Tongue out: a big smile with the tongue sticking out; the eyes squinting happily.",
+          "Disgusted: the nose wrinkled; the upper lip raised, teeth showing; eyebrows lowered and drawn together; eyes narrowed.",
+          "Scared: eyebrows raised and pulled together; eyes wide; the mouth stretched open in a grimace, lower teeth showing.",
+          "Shouting in anger: eyebrows pulled down hard; eyes narrowed; the mouth wide open, shouting, teeth showing.",
+          "Confused: one eyebrow raised and the other lowered; forehead wrinkled; mouth slightly open and pulled to one side.",
+          "Thinking: lips pressed and pushed to one side; eyebrows slightly raised; eyes looking straight ahead.",
+          "Bored: heavy, half-closed eyelids; mouth flat; the face slack.",
+          "Yawning: the eyes closed; the mouth open wide in a tall oval.",
+          "Tearful grimace: eyebrows raised together; eyes watery; the mouth stretched in a grimace, clenched teeth showing.",
+          "Content smile: a closed-mouth smile; eyes relaxed and slightly narrowed.",
+          "Serious: eyebrows slightly lowered; a steady, intense look; lips closed and flat.",
+          "Sad pout: the lower lip pushed out; mouth corners down; eyebrows raised in the middle; eyes lowered.",
+          "Puffed cheeks: both cheeks puffed full of air; lips pressed together; eyes open."
+        ]
+      },
+      {
+        "id": "set-3",
+        "label": "Set 3",
+        "size": [
+          462,
+          514
+        ],
+        "items": [
+          "Gentle smile",
+          "Nervous grin",
+          "Suspicious side glance",
+          "Laughing, eyes shut",
+          "Sad pout",
+          "Sleepy",
+          "Sly half-smile",
+          "Cringing",
+          "Excited, wide-eyed",
+          "Anxious",
+          "Displeased",
+          "Biting lip, smiling",
+          "Whistling, glancing aside",
+          "Wincing",
+          "Relaxed smile"
+        ],
+        "details": [
+          "Gentle smile: a soft closed-mouth smile; calm eyes.",
+          "Nervous grin: a wide grin showing clenched teeth; eyebrows raised and drawn together.",
+          "Suspicious side glance: the eyes turned to the side, toward the right of the picture; eyebrows lowered; lips flat.",
+          "Laughing: the mouth wide open, teeth showing; the eyes squeezed shut.",
+          "Sad pout: mouth corners pulled down, the chin puckered; eyebrows raised in the middle.",
+          "Sleepy: eyelids drooping, half closed; eyebrows slightly raised; lips slightly down.",
+          "Sly half-smile: a one-sided smile; eyes slightly narrowed; one eyebrow higher.",
+          "Cringing: one eye squeezed shut; the nose wrinkled; the mouth stretched, teeth showing.",
+          "Excited: eyebrows high; eyes wide; a big open-mouth smile.",
+          "Anxious: eyebrows raised together; eyes wide; lips slightly parted and tense.",
+          "Displeased: eyebrows lowered; lips pressed; a slight frown.",
+          "Biting the lip: smiling while biting the lower lip; warm eyes.",
+          "Whistling: lips pursed as if whistling; the eyes turned to the side, toward the left of the picture.",
+          "Wincing: the eyes squeezed shut; the nose wrinkled; the mouth stretched, teeth showing.",
+          "Relaxed smile: eyelids half lowered; a gentle smile."
+        ]
+      }
+    ]
+  },
+  "male": {
+    "pose": [
+      {
+        "id": "standing",
+        "label": "Standing",
+        "seat": "none",
+        "size": [
+          480,
+          538
+        ],
+        "items": [
+          "Arms at sides",
+          "Relaxed, hands by thighs",
+          "Arms crossed",
+          "Walking toward camera",
+          "Side view",
+          "Back view, looking back",
+          "Hand holding wrist",
+          "Hands together, weight shifted",
+          "Hand at hip",
+          "Hand on shoulder",
+          "Fist in palm",
+          "Hands behind back",
+          "Hand at chin, thinking",
+          "Mid-stride",
+          "Hands on hips"
+        ],
+        "details": [
+          "Facing the camera, arms hanging at the sides, hands relaxed a little away from the thighs. Feet hip-width apart, legs straight, weight even.",
+          "Facing the camera, hands resting on the front of the thighs. Feet apart, legs straight.",
+          "Facing the camera, arms crossed over the chest. Feet shoulder-width apart, legs straight.",
+          "Walking toward the camera, mid-stride: one leg stepping forward, the back heel lifted; arms by the sides, swinging slightly.",
+          "Side view, facing the right of the picture. Arms hanging, hands in front of the thigh. One foot slightly in front of the other.",
+          "Back to the camera, the head turned over the shoulder toward the right of the picture. Arms hanging. Feet apart, weight on one leg.",
+          "Facing the camera, one hand holding the other wrist in front of the hips. Legs apart, straight.",
+          "Facing the camera, hands together in front of the hips. The leg on the right of the picture bent at the knee and slightly forward; weight on the other leg.",
+          "Facing the camera. The hand on the left of the picture at the front of the hip; the other arm hanging. Legs apart, straight.",
+          "Facing the camera. The arm on the left of the picture across the chest, the hand on the opposite shoulder; the other arm hanging. Legs apart.",
+          "Facing the camera, one fist held in the other palm in front of the chest, elbows out. Legs wide apart.",
+          "Facing the camera, hands behind the back, chest open. Legs apart, straight.",
+          "Facing the camera, one hand at the chin, the other arm across the waist holding that elbow. Feet apart.",
+          "Mid-stride, walking toward the left of the picture, the body three-quarters; arms swinging, the back foot on its toes.",
+          "Facing the camera, both hands on the hips, elbows out. Feet wide apart, legs straight."
+        ]
+      },
+      {
+        "id": "playful",
+        "label": "Playful",
+        "seat": "none",
+        "size": [
+          480,
+          538
+        ],
+        "items": [
+          "Thumbs up",
+          "Finger guns",
+          "Flexing biceps",
+          "Jumping, fist up",
+          "Salute",
+          "Fighting stance",
+          "Boxing guard",
+          "Running",
+          "Back view, thumbs up",
+          "High kick",
+          "Victory, fists up",
+          "Arms out, crouching",
+          "Hand at ear",
+          "Dab",
+          "Fists up, celebrating"
+        ],
+        "details": [
+          "Facing the camera, both thumbs up at chest height, elbows bent at the sides. Feet apart, legs straight.",
+          "Facing the camera, both hands making finger guns pointing at the camera at chest height. The leg on the right of the picture bent, foot turned in on tiptoe; weight on the other leg.",
+          "Facing the camera, flexing both biceps: arms raised to the sides, fists by the head. Feet apart, legs straight.",
+          "Jumping, off the ground: the arm on the left of the picture raised with a fist, the other arm bent down at the side; both knees bent, one leg tucked back.",
+          "Facing the camera, saluting with two fingers at the brow, the arm on the left of the picture raised; the other arm hanging. Feet close, the leg on the right of the picture slightly bent.",
+          "Fighting stance, the body turned: the leg on the left of the picture stepped wide forward with the knee bent, the other leg straight behind; one fist forward at shoulder height, the other at the hip.",
+          "Boxing guard, facing the camera: both fists up by the chin, elbows down. Feet wide apart, knees slightly bent.",
+          "Running, the body leaning forward: one knee driven forward, the other leg pushing off behind; arms pumping, bent at the elbows.",
+          "Back to the camera, the head turned toward the right of the picture; the arm on the right of the picture raised with a thumbs up beside the head.",
+          "High side kick: the leg on the left of the picture kicked straight out sideways at hip height, the body leaning away toward the right; fists up, guarding.",
+          "Victory, facing the camera: both arms raised up and out in a V with fists. Feet wide apart, legs straight.",
+          "Crouching, arms spread out low to both sides, knees bent and wide apart, leaning slightly forward.",
+          "Facing the camera, the hand on the left of the picture cupped at the ear, the head tilted toward it; the other hand on the hip. Feet apart.",
+          "Dab: the head ducked into the bent elbow of the arm on the left of the picture, the other arm stretched straight up and out toward the right. Feet wide apart.",
+          "Facing the camera, both fists raised straight above the head, celebrating. Feet wide apart, knees slightly bent."
+        ]
+      },
+      {
+        "id": "chair",
+        "label": "Chair",
+        "seat": "chair",
+        "size": [
+          465,
+          516
+        ],
+        "items": [
+          "Straddling backwards",
+          "Upright, hands on knees",
+          "Leaning forward, hands clasped",
+          "Ankle on knee, arm on backrest",
+          "Leaning forward, hand at chin",
+          "Leaning back, hands behind head",
+          "Arm on backrest",
+          "Straddling backwards, side-on",
+          "Foot on seat, arm on backrest",
+          "Legs apart, arm hanging back",
+          "Back view, arm on backrest",
+          "Reaching down to a foot",
+          "Legs crossed, leaning on seat",
+          "Ankle on knee, hands on ankle",
+          "Elbow on knee, hand at head"
+        ],
+        "details": [
+          "Straddling the chair backwards, facing the camera, forearms folded on top of the backrest, legs wide on either side of the chair.",
+          "Sitting upright facing the camera, hands on the knees, knees apart, feet flat on the floor.",
+          "Sitting leaning forward, forearms on the thighs, hands clasped between the knees; knees apart, feet flat.",
+          "Sitting at an angle, the ankle of one leg resting on the opposite knee. The arm on the left of the picture resting on the backrest, the other hand on the ankle.",
+          "Sitting leaning forward, one elbow on the knee and the hand at the chin; the other forearm on the other thigh.",
+          "Sitting leaning back, both hands behind the head, elbows wide; legs stretched forward, crossed at the ankles.",
+          "Sitting at an angle, the arm on the left of the picture resting on the backrest, the other hand on the knee; one leg stretched forward.",
+          "Straddling the chair backwards, side-on, forearms crossed on top of the backrest, the chin near the hands.",
+          "Sitting at an angle, one foot raised onto the seat with the knee up, the arm on that side resting on the backrest; the other leg down.",
+          "Sitting facing the camera, legs apart. The arm on the right of the picture hanging behind the backrest, the other hand on the thigh.",
+          "Sitting, back to the camera, the head turned toward the right of the picture, the arm on the right of the picture resting on top of the backrest.",
+          "Sitting leaning down, one leg crossed over the other knee, both hands reaching to its ankle.",
+          "Sitting at an angle, legs crossed at the knee, the hand on the left of the picture on the seat beside the hip, leaning slightly.",
+          "Sitting facing the camera, one leg folded with the ankle over the opposite knee, both hands on the ankle.",
+          "Sitting leaning forward, one elbow on the knee and the hand at the side of the head; the other forearm on the other thigh."
+        ]
+      },
+      {
+        "id": "seated",
+        "label": "Seated",
+        "seat": "block",
+        "size": [
+          465,
+          516
+        ],
+        "items": [
+          "Leaning forward, hands hanging",
+          "Ankle on knee, hand on seat",
+          "Hands on knees",
+          "Foot up, arm on knee",
+          "Ankles crossed, leaning back",
+          "Chin on fist",
+          "Side-on, leaning forward",
+          "Arms crossed",
+          "Hands behind head",
+          "On the floor, knees up",
+          "On the floor, arm on knee",
+          "Cross-legged on the floor",
+          "On the floor, leaning back",
+          "Squatting",
+          "Back view, side-on"
+        ],
+        "details": [
+          "Sitting on the cube, leaning forward, forearms on the thighs, hands hanging between the knees; knees apart.",
+          "Sitting on the cube at an angle, the ankle of one leg over the opposite knee, one hand on the cube behind.",
+          "Sitting upright on the cube facing the camera, hands on the knees, knees apart, feet flat.",
+          "Sitting on the cube, one foot up on it with the knee raised, the forearm resting on that knee; the other leg down.",
+          "Sitting on the cube, leaning back on the hand on the right of the picture placed on the cube; legs stretched forward toward the left, crossed at the ankles.",
+          "Sitting on the cube, leaning forward, the chin resting on a fist, the elbow on the knee; the other forearm on the other thigh.",
+          "Sitting on the cube side-on, leaning forward, forearms on the thighs, legs crossed at the ankles.",
+          "Sitting upright on the cube, arms crossed on the chest, knees apart, feet flat.",
+          "Sitting upright on the cube, both hands behind the head, elbows wide, knees apart.",
+          "Sitting on the floor, knees up, forearms resting on the knees, hands hanging; feet flat.",
+          "Sitting on the floor, leaning on the hand on the left of the picture; one knee raised with the forearm on it, the other leg folded flat.",
+          "Sitting cross-legged on the floor, hands on the knees.",
+          "Sitting on the floor, leaning back on both hands, one leg stretched forward toward the left of the picture, the other bent across it.",
+          "Squatting low on the heels, knees wide apart, forearms on the knees, hands hanging between them.",
+          "Sitting on the cube, back to the camera, the body side-on toward the right of the picture, the head turned toward the right."
+        ]
+      },
+      {
+        "id": "floor",
+        "label": "Floor",
+        "seat": "floor",
+        "size": [
+          464,
+          517
+        ],
+        "items": [
+          "Knee up, arm on knee",
+          "Knees up, arms on knees",
+          "Kneeling on one knee",
+          "Kneeling, fist on floor",
+          "On his back, knee up",
+          "Reclining on an elbow",
+          "On his side, arm on knee",
+          "On his front, on elbows",
+          "Push-up",
+          "Leaning back, legs out",
+          "Cross-legged",
+          "Kneeling, hands on thighs",
+          "Knee up, side view",
+          "Hugging one knee",
+          "On his back, legs up"
+        ],
+        "details": [
+          "Sitting on the floor, leaning back on the hand on the left of the picture. The knee on the right of the picture raised with the forearm resting on it; the other leg folded flat.",
+          "Sitting on the floor, both knees raised and apart, forearms resting on the knees, hands hanging.",
+          "Kneeling on one knee: the knee on the left of the picture on the floor, the other foot planted forward with its knee up; a forearm resting on the raised knee.",
+          "Kneeling on one knee with one fist on the floor, the other forearm on the raised knee, the head down.",
+          "Lying on the back, the head toward the right of the picture, one knee raised, arms relaxed at the sides.",
+          "Reclining on one elbow, legs stretched out toward the right of the picture, crossed at the ankles.",
+          "Lying on the side, propped on an elbow, the upper leg bent with the knee raised and the hand resting on it.",
+          "Lying on the front, propped on both elbows, hands together in front, legs straight behind.",
+          "Push-up position on straight arms, the body straight, the head toward the left of the picture.",
+          "Sitting on the floor, leaning back on the hands behind, legs stretched forward toward the left of the picture, ankles crossed.",
+          "Sitting cross-legged on the floor facing the camera, hands resting on the knees.",
+          "Kneeling, sitting back on the heels, knees apart, hands on the thighs, facing the camera.",
+          "Sitting on the floor side-on, facing the right of the picture, one knee raised with the forearm on it.",
+          "Sitting on the floor, one knee raised and hugged with both arms, the other leg folded flat.",
+          "Lying on the back, legs raised with the knees bent and crossed in the air, arms on the chest."
+        ]
+      }
+    ],
+    "expression": [
+      {
+        "id": "set-1",
+        "label": "Set 1",
+        "size": [
+          462,
+          514
+        ],
+        "items": [
+          "Neutral",
+          "Slight smile",
+          "Smirk",
+          "Big smile",
+          "Laughing",
+          "Worried smile",
+          "Sad, close to tears",
+          "Serious",
+          "Angry",
+          "Shouting in anger",
+          "Surprised",
+          "Scared",
+          "Side glance",
+          "Sceptical, raised eyebrow",
+          "Wink"
+        ],
+        "details": [
+          "Neutral: lips closed and relaxed, no smile; eyebrows level; eyes open, looking straight ahead.",
+          "Slight smile: a faint closed-mouth smile; eyes relaxed.",
+          "Smirk: a one-sided closed smile, one corner higher; eyes on the camera.",
+          "Big smile: a wide smile showing the teeth; eyes creased; cheeks raised.",
+          "Laughing: the mouth wide open, teeth showing; eyes creased; cheeks high.",
+          "Worried smile: a tight smile; eyebrows raised in the middle, forehead creased.",
+          "Close to tears: eyebrows raised in the middle; eyes wet; mouth turned down, the chin trembling.",
+          "Serious: a steady stare; eyebrows level, slightly lowered; lips flat.",
+          "Angry: eyebrows down and drawn together; a hard glare; lips tight.",
+          "Shouting in anger: eyebrows down hard; eyes narrowed; the mouth wide open, teeth bared.",
+          "Surprised: eyebrows raised; eyes wide; mouth slightly open.",
+          "Scared: eyebrows raised and drawn together; eyes wide; mouth open.",
+          "Side glance: the eyes turned to the side, toward the left of the picture; lips closed.",
+          "Sceptical: one eyebrow raised high; a crooked half-smile.",
+          "Wink: one eye closed; a grin showing the teeth."
+        ]
+      },
+      {
+        "id": "set-2",
+        "label": "Set 2",
+        "size": [
+          462,
+          514
+        ],
+        "items": [
+          "Stern",
+          "Calm, eyes lowered",
+          "Smug half-smile",
+          "Puffed cheeks",
+          "Disgusted",
+          "Worried",
+          "Grimacing",
+          "Bored",
+          "Yawning",
+          "Uneasy",
+          "Awkward grin",
+          "Doubtful",
+          "Suspicious side glance",
+          "Sulking",
+          "Content, eyes closed"
+        ],
+        "details": [
+          "Stern: eyebrows lowered; a firm stare; mouth flat.",
+          "Calm: eyelids lowered; a relaxed face; lips closed.",
+          "Smug half-smile: one corner of the mouth up; eyes slightly narrowed.",
+          "Puffed cheeks: cheeks blown out; lips pursed; eyes half closed.",
+          "Disgusted: the nose wrinkled; the upper lip raised; eyebrows drawn together.",
+          "Worried: eyebrows raised in the middle; eyes wide; mouth slightly open.",
+          "Grimacing: eyebrows drawn together; eyes squinting; teeth clenched in a grimace.",
+          "Bored: half-closed eyes; mouth flat.",
+          "Yawning: the eyes closed; the mouth wide open.",
+          "Uneasy: eyebrows drawn together; lips slightly parted; a tense face.",
+          "Awkward grin: eyebrows raised; eyes looking aside; a wide grin showing the teeth.",
+          "Doubtful: the lower lip pushed up, mouth corners down; one eyebrow raised.",
+          "Suspicious side glance: the eyes turned to the side, toward the left of the picture; lips flat.",
+          "Sulking: eyebrows lowered; mouth pressed and pushed up; chin puckered.",
+          "Content: the eyes closed; a gentle smile."
+        ]
+      },
+      {
+        "id": "set-3",
+        "label": "Set 3",
+        "size": [
+          462,
+          514
+        ],
+        "items": [
+          "Furious, shouting",
+          "Flat, serious",
+          "Laughing, eyes shut",
+          "Friendly smile",
+          "Sad",
+          "Dejected",
+          "Crying",
+          "Amazed",
+          "Whistling",
+          "Peaceful, eyes closed",
+          "Unimpressed",
+          "Sceptical, raised eyebrow",
+          "Delighted",
+          "Determined glare",
+          "Suspicious frown"
+        ],
+        "details": [
+          "Furious: eyebrows down hard; eyes narrowed; the mouth wide open, shouting, teeth bared.",
+          "Flat, serious: a level stare; lips pressed flat.",
+          "Laughing: the mouth wide open, teeth showing; the eyes squeezed shut.",
+          "Friendly smile: a warm closed-mouth smile; relaxed eyes.",
+          "Sad: eyebrows raised in the middle; lips pressed and turned down.",
+          "Dejected: eyes half closed and lowered; mouth turned down.",
+          "Crying: eyebrows up in the middle; tears running down the cheeks; mouth turned down.",
+          "Amazed: eyebrows raised; eyes wide; mouth open in a small O.",
+          "Whistling: lips pursed; eyes wide.",
+          "Peaceful: the eyes closed; a gentle smile.",
+          "Unimpressed: half-lidded eyes; mouth flat.",
+          "Sceptical: one eyebrow raised; mouth crooked to one side.",
+          "Delighted: eyes wide; a big open-mouth smile.",
+          "Determined glare: eyebrows lowered; intense eyes; lips firm.",
+          "Suspicious frown: eyebrows lowered and drawn together; eyes narrowed."
+        ]
+      }
+    ]
+  }
+}

@@ -2,6 +2,7 @@ import { LoaderCircle, Mic, Square } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ModelCard } from '@/components/ModelCard'
 import { Button } from '@/components/ui/Button'
+import { Modal } from '@/components/ui/Modal'
 import { Segmented } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
 import { formatBytes } from '@/lib/format'
@@ -14,7 +15,6 @@ import {
 import type { Segment } from '@/wasm/whisper/core'
 import { formatTime } from '../../audio/split/split'
 import type { captionLengths } from './captions'
-import { Modal } from './Modal'
 import { textPresets } from './text'
 
 export interface AutoCaptionOptions {

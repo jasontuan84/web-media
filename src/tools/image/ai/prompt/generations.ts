@@ -28,7 +28,7 @@ import { fillDataUrls, INTERRUPTED, stripDataUrls } from './saved'
 /** sending: the request (with any references) is on its way to fal and not yet in its queue. */
 export type SlotStatus = 'sending' | 'queued' | 'running' | 'done' | 'error' | 'cancelled'
 
-const PROMPT_TOOL = 'prompt-to-image'
+export const PROMPT_TOOL = 'prompt-to-image'
 
 const ACTIVE: SlotStatus[] = ['sending', 'queued', 'running']
 
@@ -193,6 +193,43 @@ function loadProject(tool: string, projectId: string): Promise<void> {
     })
   loading.set(projectId, read)
   return read
+}
+
+/** A project's newest run, read from its save if it is not in the list yet. */
+export async function latestRun(tool: string, projectId: string): Promise<Generation | undefined> {
+  await loadProject(tool, projectId)
+  return generations
+    .filter((g) => g.tool === tool && g.projectId === projectId)
+    .sort((x, y) => y.startedAt - x.startedAt)[0]
+}
+
+/**
+ * The form of a project as it was left, saved apart from the runs: images,
+ * options and text a run has not used yet, or changed since. Images keep
+ * their Blob; data URLs are made again when it is read back.
+ */
+export interface SavedDraft {
+  tool: string
+  savedAt: number
+  form: unknown
+}
+
+export async function saveDraft(tool: string, projectId: string, form: unknown): Promise<void> {
+  if (!projectById(projectId)) return
+  try {
+    const draft: SavedDraft = { tool, savedAt: Date.now(), form: stripDataUrls(form) }
+    await db.putKeyed('drafts', projectId, draft)
+  } catch (error) {
+    reportSaveError(error)
+  }
+}
+
+/** A project's saved form, its images ready for fal again; undefined if it has none. */
+export async function loadDraft(tool: string, projectId: string): Promise<unknown> {
+  const draft = await db.get<SavedDraft>('drafts', projectId).catch(() => undefined)
+  if (!draft || draft.tool !== tool) return undefined
+  await fillDataUrls(draft.form, toDataUrl)
+  return draft.form
 }
 
 /** Known from the tool alone: works before the project list has been read. */
