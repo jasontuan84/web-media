@@ -1,4 +1,4 @@
-import { Download, Settings, ShieldCheck } from 'lucide-react'
+import { Download, FolderOpen, Settings, ShieldCheck } from 'lucide-react'
 import { NavLink } from 'react-router'
 import { cn } from '@/lib/cn'
 import { promptInstall, useCanInstall } from '@/pwa/install'
@@ -43,6 +43,20 @@ export function Header() {
             </button>
           )}
           <FalBalance />
+          <NavLink
+            to="/projects"
+            title="Projects: saved runs of the AI image tools"
+            className={({ isActive }) =>
+              cn(
+                'glass grid size-9 place-items-center rounded-full text-zinc-600 transition hover:text-purple-700 dark:text-zinc-300 dark:hover:text-purple-200',
+                isActive &&
+                  'bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-md shadow-purple-500/40 dark:text-white',
+              )
+            }
+          >
+            <FolderOpen className="size-4" aria-hidden="true" />
+            <span className="sr-only">Projects</span>
+          </NavLink>
           <NavLink
             to="/settings"
             title="Settings: theme and AI Connect"

@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Projects for the AI image tools (Prompt to Image, Photo Remix, Character Create): every run is saved in this browser (IndexedDB), with its result images, reference images, prompt and settings, and comes back after a reload. The first run of a tool starts a project named after it; a project bar above the tool picks another project, starts a new one, renames, exports or deletes it, and the open project is in the address (`?project=…`). Reuse puts a saved run back in the form to keep working on it. A run cut off by a reload shows as interrupted. Images are stored as they came from fal, not re-encoded
+- Projects page (`/projects`, folder button in the header): every saved project as a card with a cover, its tool, runs, images, size and last edit; filter by tool, search by name, open, export or delete
+- Export and import: a project as one `.webmedia.zip` file (`project.json` and the images), to back it up or move it to another browser or device. Importing adds it as a new project
+- Settings, Storage: space used against what the browser allows, whether the browser may clear saved projects when the disk runs low (with Ask to keep), and Delete all projects. Saving a first project asks the browser to keep the data
+
+### Changed
+
+- Remove and Clear all on AI results delete the runs from their project, and ask first
+
 ## 1.3.0 - 2026-12-20
 
 ### Added

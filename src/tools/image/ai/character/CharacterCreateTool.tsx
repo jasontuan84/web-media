@@ -24,8 +24,10 @@ import { cn } from '@/lib/cn'
 import { GenerationCard, type SlotAction } from '../prompt/GenerationCard'
 import {
   clearAll,
+  confirmClearAll,
   type Generation,
   generate,
+  hydrate,
   isRunning,
   isSending,
   useGenerations,
@@ -279,7 +281,9 @@ export default function CharacterCreateTool() {
     )
   }
 
-  function reuse(generation: Generation) {
+  async function reuse(saved: Generation) {
+    // A run read back from its project gets its images ready for fal again.
+    const generation = await hydrate(saved)
     const meta = generation.meta as CharacterMeta | undefined
     if (!meta) return
     const byRole = new Map(meta.roles.map((role, i) => [role, generation.references[i]]))
@@ -327,9 +331,11 @@ export default function CharacterCreateTool() {
    * A second pass over a result: the same picture, the body corrected toward
    * the run's proportions and the face pulled back to its character photo.
    */
-  async function refine(blob: Blob, name: string, generation: Generation) {
-    const meta = generation.meta as CharacterMeta | undefined
-    if (!connection || locked || !meta) return
+  async function refine(blob: Blob, name: string, saved: Generation) {
+    if (!connection || locked || !saved.meta) return
+    // The character photo goes to fal again: a run read back needs it ready.
+    const generation = await hydrate(saved)
+    const meta = generation.meta as CharacterMeta
     const result = await prepareReference(new File([blob], name, { type: blob.type }))
     const at = meta.roles.indexOf('character')
     const character = at >= 0 ? generation.references[at] : undefined
@@ -988,7 +994,7 @@ export default function CharacterCreateTool() {
             <p className="font-medium">Your characters will appear here</p>
             <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
               Make the front view first, then use it as the character photo for other views and
-              expressions: the face stays the same. Results stay until you reload the page.
+              expressions: the face stays the same. Each character is saved in the project above.
             </p>
           </div>
         ) : (
@@ -997,7 +1003,13 @@ export default function CharacterCreateTool() {
               <h2 className="text-sm font-semibold">
                 {generations.length} {generations.length === 1 ? 'character' : 'characters'}
               </h2>
-              <Button variant="ghost" size="sm" onClick={() => clearAll(TOOL)} disabled={locked}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => confirmClearAll(generations.length) && clearAll(TOOL)}
+                disabled={locked}
+                title="Delete every character of this project"
+              >
                 <Trash2 className="size-4" aria-hidden="true" />
                 Clear all
               </Button>

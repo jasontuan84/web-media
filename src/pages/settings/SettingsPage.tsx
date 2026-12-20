@@ -1,6 +1,7 @@
-import { Palette, Sparkles } from 'lucide-react'
+import { HardDrive, Palette, Sparkles } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { AiConnectSettings } from './AiConnectSettings'
+import { StorageSettings } from './StorageSettings'
 import { ThemeSettings } from './ThemeSettings'
 
 function Section({
@@ -52,6 +53,7 @@ export function SettingsPage() {
         {[
           { href: '#appearance', label: 'Appearance' },
           { href: '#ai', label: 'AI Connect' },
+          { href: '#storage', label: 'Storage' },
         ].map((link) => (
           <a
             key={link.href}
@@ -79,6 +81,14 @@ export function SettingsPage() {
           description="Connect an AI service with your own API key to unlock the AI tools. They run in the cloud and are billed to your account."
         >
           <AiConnectSettings />
+        </Section>
+        <Section
+          id="storage"
+          icon={HardDrive}
+          title="Storage"
+          description="Projects of the AI image tools are saved in this browser, on this device."
+        >
+          <StorageSettings />
         </Section>
       </div>
     </div>

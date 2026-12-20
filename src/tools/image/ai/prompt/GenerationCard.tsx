@@ -335,8 +335,18 @@ export function GenerationCard({
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => remove(generation.id)}
-                title="Remove from this list"
+                onClick={() => {
+                  const done = slots.filter((s) => s.status === 'done').length
+                  if (
+                    !done ||
+                    window.confirm(
+                      `Delete this run and its ${done === 1 ? 'image' : `${done} images`} from the project? This can’t be undone.`,
+                    )
+                  ) {
+                    remove(generation.id)
+                  }
+                }}
+                title="Delete from the project"
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
                 <span className="sr-only">Remove</span>

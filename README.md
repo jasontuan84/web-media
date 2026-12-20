@@ -31,6 +31,7 @@ Your files never leave your device.
 - [Architecture](#architecture)
 - [Installable app (PWA)](#installable-app-pwa)
 - [Settings and AI Connect](#settings-and-ai-connect)
+- [Projects](#projects)
 - [Project structure](#project-structure)
 - [Adding a tool](#adding-a-tool)
 - [Limitations](#limitations)
@@ -243,7 +244,7 @@ Pure logic lives in `src/tools/image/convert/formats.ts`, `heif.ts` and `gif.ts`
 - **Image size** as thumbnails drawn at their real aspect ratio, each with its price per image: TikTok 9:16, 1080×1920 (default) and Full HD 16:9, 1920×1080; 2K with a longest side of 2048, the most FLUX.2 takes (9:16 1152×2048, 16:9 2048×1152, Square 2048×2048, Portrait 3:4 1536×2048); then fal's presets (Square HD 1024×1024, Landscape 4:3, Portrait 3:4, Wide 16:9, Tall 9:16, Square 512×512).
 - **Model**: a dropdown of fal.ai models, each with its price for the run: Nano Banana Pro (default, recommended for quality and likeness), Nano Banana, FLUX.2 Pro, FLUX.2, FLUX.2 Turbo and Seedream 4.5; 1 to 4 images; advanced PNG or JPEG and a seed. Models that take only an aspect ratio are asked for the nearest one and cropped to the exact size.
 - **Price**: the price of one image and of the whole run, next to the Generate button. Reference images add their megapixels at the model's list input rate ($0.008, $0.012 or $0.015 per megapixel), for every image of the run. Prices come from fal's free estimator (`/v1/models/pricing/estimate` with `expand=account_pricing`), so they match the account's own prices; fal's list prices are shown until they load. A warning appears when the balance may not cover the run.
-- **Runs**: one fal queue request per image, all at once, with the queue position, an elapsed timer and a Stop button (which cancels on fal's side). Results stay while the page is open, even when leaving the tool; they are lost on reload.
+- **Runs**: one fal queue request per image, all at once, with the queue position, an elapsed timer and a Stop button (which cancels on fal's side). Runs go on while leaving the tool, and each one is saved in a project (see [Projects](#projects)), so it comes back after a reload.
 - **Locked while running**: once Generate is pressed, the prompt, references and settings are locked until the run finishes, fails or is stopped. The button reads "Sending…" until fal has the request in its queue, then "Generating…"; a note under it says to press Stop to change something.
 - **Each image**: view, download (icon button), or open in the Image Converter (to JPEG, WebP, AVIF, HEIC, or resize). The model rounds sides to a multiple of 16, so the Full HD sizes are cropped back to exactly 1080×1920 or 1920×1080 in the browser.
 
@@ -373,6 +374,17 @@ The gear in the header opens `/settings`:
 
 **Unlocking.** Tools with `requires: 'fal'` in the registry are hidden on the home page and in search until a key passes the test; they do not appear in the Images section at all. Settings lists what connecting unlocks. fal sends CORS headers on `api.fal.ai`, `queue.fal.run` and `fal.media`, so these calls work under the page's COEP policy.
 
+## Projects
+
+The AI image tools (Prompt to Image, Photo Remix, Character Create, marked `projects: true` in the registry) save every run in a **project**, in this browser:
+
+- **Project bar** above the tool: pick a project, start a new one (the next run saves it, named after its prompt), rename, export or delete. The open project is in the address, `/tools/<slug>?project=<id>`, so it can be bookmarked. Reuse on a saved run puts its prompt, images and settings back in the form.
+- **Projects page** (`/projects`, folder button in the header): every project as a card with a cover, its tool, runs, images, size and last edit; filter by tool, search, open, export, delete, and **Import**.
+- **Export / Import**: one `<name>.webmedia.zip` per project, holding `project.json` (prompts, settings, sizes, seeds, with each image as a pointer) and the images under `files/`, stored as they are. Importing adds a new project with new ids.
+- **Storage** in Settings (`/settings#storage`): space used against the browser's quota, whether the data is protected from being cleared when the disk runs low (Ask to keep calls `navigator.storage.persist()`, also asked when the first project is made), and Delete all projects.
+
+**How it is saved.** IndexedDB database `webmedia-projects` with three stores: `projects` (name, tool, counts, dates), `generations` (one record per run, indexed by project, with the result and reference images as Blobs) and `thumbs` (a 480 px WebP cover per project). Blobs are stored as they are, not as base64: browsers keep large ones as files on disk and read them only when an image is shown. A run is saved when it starts (with its references) and when it ends; one cut off by a reload reads back as interrupted. Object URLs, the runner and the images' data URLs are not saved; data URLs are made again when a run is reused. Only the open project of each tool is held in memory, plus runs still going on. Code: `src/ai/projects/` (database, store, zip archive) and `src/tools/image/ai/prompt/generations.ts` and `saved.ts`.
+
 ## Image viewer
 
 Results, the images attached to a prompt and the images of a remix (the template too) open in an in-page viewer instead of a new tab (`src/components/ui/Lightbox.tsx`, mounted once in the root layout and opened with `openLightbox(items, index)`):
@@ -418,17 +430,19 @@ src/
     image/ai/prompt/      Prompt to Image: sizes, models, prices, runs, size picker, UI
     image/ai/remix/       Photo Remix: prompt recipe, output size, image slots, UI
   ai/fal/                 fal.ai client (test, queue, media, balance, price estimate), key store
+  ai/projects/            Saved projects of the AI tools: IndexedDB, store, zip export and import
   sw.ts                   Service worker: precache, runtime cache, COOP/COEP, share target
   pwa/                    Install prompt, update and offline notices, opened and shared files
   pages/
     home/                 Hero, DropZone, CategorySection, ToolCard
     tool/ToolPage.tsx     /tools/:slug route, lazy loads the tool component
     OpenPage.tsx          /open: files opened with or shared to the installed app
-    settings/             /settings: Appearance and AI Connect
+    settings/             /settings: Appearance, AI Connect and Storage
+    projects/             /projects: saved projects of the AI tools, import
     NotFoundPage.tsx
   components/layout/      Header, Footer, Logo, FalBalance, Aurora, RootLayout
   components/ui/          Button, Segmented, accent
-  components/tool/        FileDropArea, page-wide file drop, AiGate
+  components/tool/        FileDropArea, page-wide file drop, AiGate, ProjectBar
   components/media/       Waveform
   hooks/useTheme.ts
   lib/                    format, download, zip, media, probe, waveform, player, pendingFile, mime
@@ -468,7 +482,7 @@ The tool then appears on the home page, in search and at `/tools/<slug>`. Each t
 - The Vocal Isolator's AI is fairly slow on CPU (about 2 minutes for a 3-minute song). onnxruntime-web must run with graph optimization disabled to avoid running out of WASM memory.
 - The Image Converter decodes each image whole: very large images (over about 100 megapixels) can run out of memory, especially on phones. Use a smaller max size.
 - HEIC output needs cross-origin isolation (for `SharedArrayBuffer`) and downloads the multi-threaded ffmpeg core (about 32 MB) the first time.
-- Prompt to Image needs a connection and a fal.ai account with credit. Reference images are sent with every request of a run (about 1 MB for four photos), rather than uploaded once. Prices shown are fal's estimates, not a price lock. Generated images are kept only until the page is reloaded.
+- Prompt to Image needs a connection and a fal.ai account with credit. Reference images are sent with every request of a run (about 1 MB for four photos), rather than uploaded once. Prices shown are fal's estimates, not a price lock. Saved projects live in this browser only: clearing the site's data deletes them, and Safari clears them after 7 days without a visit unless the app is installed. Export the ones to keep.
 - Video Editor LUTs are kept for the session only: after a reload, load the `.cube` file again.
 - Key detection is an estimate: it can confuse a major key with its relative minor (C major and A minor).
 

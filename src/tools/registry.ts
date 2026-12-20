@@ -233,6 +233,7 @@ export const tools: ToolDefinition[] = [
     ],
     badge: 'ai',
     requires: 'fal',
+    projects: true,
     load: () => import('./image/ai/prompt/PromptToImageTool'),
   },
   {
@@ -259,6 +260,7 @@ export const tools: ToolDefinition[] = [
     ],
     badge: 'ai',
     requires: 'fal',
+    projects: true,
     load: () => import('./image/ai/remix/PhotoRemixTool'),
   },
   {
@@ -285,6 +287,7 @@ export const tools: ToolDefinition[] = [
     ],
     badge: 'ai',
     requires: 'fal',
+    projects: true,
     load: () => import('./image/ai/character/CharacterCreateTool'),
   },
 ]

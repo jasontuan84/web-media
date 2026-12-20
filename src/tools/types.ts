@@ -40,6 +40,11 @@ export interface ToolDefinition {
    * `--workspace-h` height it is given.
    */
   workspace?: boolean
+  /**
+   * Saves its runs in projects (in this browser): the tool page shows the
+   * project bar, and the tool is listed on the Projects page.
+   */
+  projects?: boolean
   /** Lazy-loaded so each tool (and its WASM) ships in its own chunk. */
   load: () => Promise<{ default: ComponentType }>
 }

@@ -1,6 +1,18 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { refreshBalance } from '@/ai/fal/balance'
 import { FalError, fetchMedia, type QueueState, runQueued } from '@/ai/fal/client'
+import * as db from '@/ai/projects/db'
+import {
+  clearSaveError,
+  createProject,
+  currentProjectId,
+  nameFrom,
+  projectById,
+  refreshProject,
+  reportSaveError,
+  startProjects,
+  subscribeProjects,
+} from '@/ai/projects/store'
 import {
   buildInput,
   coverCrop,
@@ -10,7 +22,8 @@ import {
   type SizePreset,
   sizes,
 } from './options'
-import type { PreparedReference } from './references'
+import { type PreparedReference, toDataUrl } from './references'
+import { fillDataUrls, INTERRUPTED, stripDataUrls } from './saved'
 
 /** sending: the request (with any references) is on its way to fal and not yet in its queue. */
 export type SlotStatus = 'sending' | 'queued' | 'running' | 'done' | 'error' | 'cancelled'
@@ -42,6 +55,8 @@ export interface Generation {
   id: string
   /** The tool that started the run: each tool lists only its own. */
   tool: string
+  /** The saved project the run belongs to. */
+  projectId: string
   prompt: string
   /** Shown instead of the prompt when the tool wrote the prompt itself. */
   title?: string
@@ -73,11 +88,17 @@ interface FalResult {
 
 /*
  * Kept at module level, outside React: results survive leaving the page and
- * coming back, and runs go on in the background. Lost on reload.
+ * coming back, and runs go on in the background. Each run is also saved in
+ * its project (IndexedDB) when it starts and when it ends, so a reload keeps
+ * it. Only the open project of each tool is held here; running runs stay
+ * until they end, whichever project is open.
  */
 let generations: Generation[] = []
 const controllers = new Map<string, AbortController>()
 const listeners = new Set<() => void>()
+/** Projects whose saved runs are in `generations` (with their tool), and those being read. */
+const loaded = new Map<string, string>()
+const loading = new Map<string, Promise<void>>()
 
 function emit() {
   for (const listener of listeners) listener()
@@ -88,12 +109,118 @@ function update(id: string, change: (generation: Generation) => Generation) {
   emit()
 }
 
+/** What is saved of a run: no object URLs, no runner, no data URLs. */
+export type SavedGeneration = Omit<Generation, 'runner' | 'slots' | 'references'> & {
+  slots: Omit<ImageSlot, 'url' | 'step' | 'position'>[]
+  references: (PreparedReference & { role?: string })[]
+}
+
+function toSaved(g: Generation): SavedGeneration {
+  return {
+    id: g.id,
+    tool: g.tool,
+    projectId: g.projectId,
+    prompt: g.prompt,
+    title: g.title,
+    meta: stripDataUrls(g.meta),
+    options: g.options,
+    size: g.size,
+    startedAt: g.startedAt,
+    finishedAt: g.finishedAt,
+    slots: g.slots.map(({ url: _url, step: _step, position: _position, ...slot }) => slot),
+    references: stripDataUrls(g.references.map(({ url: _url, ...r }) => r)),
+  }
+}
+
+function fromSaved(saved: SavedGeneration): Generation {
+  return {
+    ...saved,
+    slots: saved.slots.map((slot) =>
+      ACTIVE.includes(slot.status)
+        ? { ...slot, status: 'error', error: INTERRUPTED }
+        : { ...slot, url: slot.blob ? URL.createObjectURL(slot.blob) : undefined },
+    ),
+    finishedAt: saved.finishedAt ?? saved.startedAt,
+    references: saved.references.map((r) => ({ ...r, url: URL.createObjectURL(r.blob) })),
+  }
+}
+
+async function save(id: string) {
+  const generation = generations.find((g) => g.id === id)
+  // Removed meanwhile, or its project deleted: nothing to save.
+  if (!generation || !projectById(generation.projectId)) return
+  try {
+    await db.put('generations', toSaved(generation))
+    clearSaveError()
+    if (generation.finishedAt) await refreshProject(generation.projectId)
+  } catch (error) {
+    reportSaveError(error)
+  }
+}
+
 function updateSlot(id: string, index: number, change: Partial<ImageSlot>) {
+  let ended = false
   update(id, (g) => {
     const slots = g.slots.map((slot, i) => (i === index ? { ...slot, ...change } : slot))
     const finished = slots.every((s) => !ACTIVE.includes(s.status))
+    ended = finished && !g.finishedAt
     return { ...g, slots, finishedAt: finished ? (g.finishedAt ?? Date.now()) : undefined }
   })
+  if (ended) void save(id)
+}
+
+/** Reads a project's saved runs into the list, once. */
+function loadProject(tool: string, projectId: string): Promise<void> {
+  if (loaded.has(projectId)) return Promise.resolve()
+  const pending = loading.get(projectId)
+  if (pending) return pending
+  const read = db
+    .getByIndex<SavedGeneration>('generations', 'projectId', projectId)
+    .then((saved) => {
+      loading.delete(projectId)
+      // Opened another project meanwhile: keep nothing.
+      if (!isOpen(tool, projectId)) return
+      loaded.set(projectId, tool)
+      // A run still going on here is newer than its saved copy.
+      const here = new Set(generations.map((g) => g.id))
+      const added = saved.filter((s) => !here.has(s.id)).map(fromSaved)
+      generations = [...generations, ...added].sort((a, b) => b.startedAt - a.startedAt)
+      emit()
+    })
+    .catch((error) => {
+      loading.delete(projectId)
+      reportSaveError(error)
+    })
+  loading.set(projectId, read)
+  return read
+}
+
+/** Known from the tool alone: works before the project list has been read. */
+function isOpen(tool: string, projectId: string) {
+  return currentProjectId(tool) === projectId
+}
+
+/** Holds only the open projects and the runs still going on. */
+function syncWithProjects() {
+  const keep = (g: Generation) => isRunning(g) || isOpen(g.tool, g.projectId)
+  const dropped = generations.filter((g) => !keep(g))
+  if (dropped.length) {
+    for (const generation of dropped) release(generation)
+    generations = generations.filter(keep)
+    emit()
+  }
+  for (const [id, tool] of [...loaded]) if (!isOpen(tool, id)) loaded.delete(id)
+}
+
+subscribeProjects(syncWithProjects)
+
+/**
+ * Makes a saved run ready to reuse: images read back from the project have
+ * no data URL until then. Fills them in place and returns the run.
+ */
+export async function hydrate(generation: Generation): Promise<Generation> {
+  await fillDataUrls([generation.references, generation.meta], toDataUrl)
+  return generation
 }
 
 /** Re-encodes to the exact size and type asked for when the model gave another. */
@@ -224,9 +351,18 @@ export function generate(
   extras: RunExtras = {},
 ): string {
   const id = crypto.randomUUID()
+  const tool = extras.tool ?? PROMPT_TOOL
+  // The first run of a new project names it; it can be renamed later.
+  let projectId = currentProjectId(tool)
+  if (!projectId) {
+    projectId = createProject(tool, nameFrom(extras.title ?? prompt)).id
+    // Nothing saved in it yet: no need to read it.
+    loaded.set(projectId, tool)
+  }
   const generation: Generation = {
     id,
-    tool: extras.tool ?? PROMPT_TOOL,
+    tool,
+    projectId,
     prompt: prompt.trim(),
     title: extras.title,
     meta: extras.meta,
@@ -240,6 +376,8 @@ export function generate(
   }
   generations = [generation, ...generations]
   emit()
+  // Saved now too, with its references: a reload before it ends keeps the run.
+  void save(id)
 
   const controller = new AbortController()
   controllers.set(id, controller)
@@ -264,18 +402,43 @@ function release(generation: Generation) {
   for (const reference of generation.references) URL.revokeObjectURL(reference.url)
 }
 
-export function remove(id: string) {
-  const generation = generations.find((g) => g.id === id)
-  if (generation) release(generation)
-  generations = generations.filter((g) => g.id !== id)
-  emit()
+async function unsave(generations: Generation[]) {
+  const projects = new Set(generations.map((g) => g.projectId))
+  try {
+    for (const g of generations) await db.remove('generations', g.id)
+    for (const projectId of projects) await refreshProject(projectId)
+  } catch (error) {
+    reportSaveError(error)
+  }
 }
 
-/** Removes every run of one tool. */
-export function clearAll(tool = PROMPT_TOOL) {
-  for (const generation of generations) if (generation.tool === tool) release(generation)
-  generations = generations.filter((g) => g.tool !== tool)
+/** Deletes a run, from the list and from its project. */
+export function remove(id: string) {
+  const generation = generations.find((g) => g.id === id)
+  if (!generation) return
+  release(generation)
+  generations = generations.filter((g) => g.id !== id)
   emit()
+  void unsave([generation])
+}
+
+/** Asks before Clear all deletes a project's runs for good. */
+export function confirmClearAll(runs: number): boolean {
+  return window.confirm(
+    `Delete all ${runs} ${runs === 1 ? 'run' : 'runs'} of this project and their images? This can’t be undone.`,
+  )
+}
+
+/** Deletes every finished run of the tool's open project. */
+export function clearAll(tool = PROMPT_TOOL) {
+  const projectId = currentProjectId(tool)
+  const gone = generations.filter(
+    (g) => g.tool === tool && g.projectId === projectId && !isRunning(g),
+  )
+  for (const generation of gone) release(generation)
+  generations = generations.filter((g) => !gone.includes(g))
+  emit()
+  void unsave(gone)
 }
 
 export function isRunning(generation: Generation) {
@@ -292,8 +455,16 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
-/** The runs of one tool, newest first. */
+/** The runs of the tool's open project, newest first; reads the project when first asked. */
 export function useGenerations(tool = PROMPT_TOOL): Generation[] {
+  useEffect(startProjects, [])
   const all = useSyncExternalStore(subscribe, () => generations)
-  return useMemo(() => all.filter((g) => g.tool === tool), [all, tool])
+  const projects = useSyncExternalStore(subscribeProjects, () => currentProjectId(tool))
+  useEffect(() => {
+    if (projects) void loadProject(tool, projects)
+  }, [tool, projects])
+  return useMemo(
+    () => all.filter((g) => g.tool === tool && g.projectId === projects),
+    [all, tool, projects],
+  )
 }

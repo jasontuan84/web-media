@@ -21,8 +21,10 @@ import { cn } from '@/lib/cn'
 import { GenerationCard } from './GenerationCard'
 import {
   clearAll,
+  confirmClearAll,
   type Generation,
   generate,
+  hydrate,
   isRunning,
   isSending,
   useGenerations,
@@ -119,7 +121,9 @@ export default function PromptToImageTool() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  function reuse(generation: Generation) {
+  async function reuse(saved: Generation) {
+    // A run read back from its project gets its images ready for fal again.
+    const generation = await hydrate(saved)
     setPrompt(generation.prompt)
     setOptionsState(generation.options)
     localStorage.setItem(OPTIONS_KEY, JSON.stringify(generation.options))
@@ -436,7 +440,7 @@ export default function PromptToImageTool() {
             <div>
               <p className="font-medium">Your images will appear here</p>
               <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                {size.label}, {size.width}×{size.height}. They stay until you reload the page.
+                {size.label}, {size.width}×{size.height}. Each run is saved in the project above.
               </p>
             </div>
           </div>
@@ -446,7 +450,13 @@ export default function PromptToImageTool() {
               <h2 className="text-sm font-semibold">
                 {generations.length} {generations.length === 1 ? 'run' : 'runs'}
               </h2>
-              <Button variant="ghost" size="sm" onClick={() => clearAll()} disabled={locked}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => confirmClearAll(generations.length) && clearAll()}
+                disabled={locked}
+                title="Delete every run of this project"
+              >
                 <Trash2 className="size-4" aria-hidden="true" />
                 Clear all
               </Button>

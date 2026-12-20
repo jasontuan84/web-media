@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router'
 import { useFalConnection } from '@/ai/fal/connection'
 import { AiGate } from '@/components/tool/AiGate'
 import { LeaveGuard } from '@/components/tool/LeaveGuard'
+import { ProjectBar } from '@/components/tool/ProjectBar'
 import { accent } from '@/components/ui/accent'
 import { cn } from '@/lib/cn'
 import { categories } from '@/tools/categories'
@@ -81,6 +82,8 @@ export function ToolPage() {
           <p className="mt-1 text-zinc-600 dark:text-zinc-300">{tool.description}</p>
         </div>
       </header>
+      {/* Outside the leave guard: picking a project is not work that can be lost. */}
+      {tool.projects && connection && <ProjectBar tool={tool.slug} />}
       {body}
     </div>
   )

@@ -26,8 +26,10 @@ import { cn } from '@/lib/cn'
 import { GenerationCard } from '../prompt/GenerationCard'
 import {
   clearAll,
+  confirmClearAll,
   type Generation,
   generate,
+  hydrate,
   isRunning,
   isSending,
   useGenerations,
@@ -254,7 +256,9 @@ export default function PhotoRemixTool() {
     )
   }
 
-  function reuse(generation: Generation) {
+  async function reuse(saved: Generation) {
+    // A run read back from its project gets its images ready for fal again.
+    const generation = await hydrate(saved)
     const meta = generation.meta as RemixMeta | undefined
     if (!meta) return
     const byRole = new Map(meta.roles.map((role, i) => [role, generation.references[i]]))
@@ -651,7 +655,7 @@ export default function PhotoRemixTool() {
             <p className="font-medium">Your remixes will appear here</p>
             <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
               Same photo, new person, outfit or place. Use a result as the next template to keep
-              going. Results stay until you reload the page.
+              going. Each remix is saved in the project above.
             </p>
           </div>
         ) : (
@@ -660,7 +664,13 @@ export default function PhotoRemixTool() {
               <h2 className="text-sm font-semibold">
                 {generations.length} {generations.length === 1 ? 'remix' : 'remixes'}
               </h2>
-              <Button variant="ghost" size="sm" onClick={() => clearAll(TOOL)} disabled={locked}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => confirmClearAll(generations.length) && clearAll(TOOL)}
+                disabled={locked}
+                title="Delete every remix of this project"
+              >
                 <Trash2 className="size-4" aria-hidden="true" />
                 Clear all
               </Button>
