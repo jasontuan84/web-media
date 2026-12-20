@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Cuts the pose and expression sheets in docs/Character Reference Sheets into
+ * Cuts the pose and expression sheets (kept outside the repo; pass their folder,
+ * by default docs/Character Reference Sheets) into
  * one image per pose or expression, for Character Create's pickers:
  *
  *   public/character-refs/<female|male>/<pose|expression>/<set>-<nn>.webp   (768 px, sent to the model)
@@ -23,7 +24,7 @@ import encodeWebp, { init as initWebp } from '@jsquash/webp/encode.js'
 import { SETS } from './character-ref-sets.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const sheets = join(root, 'docs', 'Character Reference Sheets')
+const sheets = process.argv[2] ?? join(root, 'docs', 'Character Reference Sheets')
 const out = join(root, 'public', 'character-refs')
 
 const COLS = 5
