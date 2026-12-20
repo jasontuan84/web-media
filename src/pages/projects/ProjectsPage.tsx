@@ -176,8 +176,8 @@ export function ProjectsPage() {
       )}
 
       {state.status === 'loading' ? (
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {[0, 1, 2].map((i) => (
+        <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
             <div key={i} className="glass h-72 animate-pulse rounded-3xl" />
           ))}
         </div>
@@ -207,7 +207,7 @@ export function ProjectsPage() {
           )}
         </div>
       ) : (
-        <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
           {shown.map((project) => (
             <li key={project.id}>
               <ProjectCard project={project} onError={setError} />
@@ -247,12 +247,12 @@ function ProjectCard({
 
   return (
     <article className="glass group flex h-full flex-col overflow-hidden rounded-3xl">
-      <Link to={href} className="relative block aspect-[4/3] bg-zinc-900/5 dark:bg-black/30">
+      <Link to={href} className="relative block aspect-[3/4] overflow-hidden bg-zinc-900/5 dark:bg-black/30">
         {cover ? (
           <img
             src={cover}
             alt=""
-            className="size-full object-cover transition duration-300 group-hover:scale-[1.02]"
+            className="absolute inset-0 size-full object-cover transition duration-300 group-hover:scale-[1.02]"
           />
         ) : (
           <span className="grid size-full place-items-center text-zinc-400">
