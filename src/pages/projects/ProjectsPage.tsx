@@ -190,7 +190,7 @@ export function ProjectsPage() {
           <p className="max-w-md text-sm text-zinc-500 dark:text-zinc-400">
             {state.projects.length
               ? 'Try another tool or name.'
-              : 'Run Prompt to Image, Photo Remix or Character Create: the first run starts a project, saved here.'}
+              : 'Run Prompt to Image, Photo Remix, Character Create or Fashion Item Extraction: the first run starts a project, saved here.'}
           </p>
           {!state.projects.length && (
             <div className="mt-2 flex flex-wrap justify-center gap-2">

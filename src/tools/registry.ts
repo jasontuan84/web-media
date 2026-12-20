@@ -9,6 +9,7 @@ import {
   PersonStanding,
   Replace,
   Scissors,
+  Shirt,
   WandSparkles,
 } from 'lucide-react'
 import { mimeOf } from '@/lib/mime'
@@ -289,6 +290,32 @@ export const tools: ToolDefinition[] = [
     requires: 'fal',
     projects: true,
     load: () => import('./image/ai/character/CharacterCreateTool'),
+  },
+  {
+    slug: 'fashion-extract',
+    name: 'Fashion Item Extraction',
+    description:
+      'Turn a photo of a person into a flat lay of their outfit: every garment, shoe and accessory laid out on a grey backdrop, with no text. Runs on fal.ai with your key.',
+    category: 'image',
+    icon: Shirt,
+    accepts: [],
+    keywords: [
+      'ai',
+      'fashion',
+      'outfit',
+      'clothes',
+      'flat lay',
+      'knolling',
+      'accessories',
+      'extract',
+      'lookbook',
+      'product',
+      'fal',
+    ],
+    badge: 'ai',
+    requires: 'fal',
+    projects: true,
+    load: () => import('./image/ai/fashion/FashionExtractTool'),
   },
 ]
 

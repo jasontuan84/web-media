@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Fashion Item Extraction: a photo of a person in, a flat lay of their whole outfit out: every garment, the shoes as a pair, bag, hat, glasses and jewellery, each once, laid out from above on a plain light grey backdrop in soft studio light, with no person and no text. Optional extra details, shape (2:3, 3:4 or 1:1) and resolution (2K by default), Nano Banana Pro by default; runs are saved in projects
 - Projects for the AI image tools (Prompt to Image, Photo Remix, Character Create): every run is saved in this browser (IndexedDB), with its result images, reference images, prompt and settings, and comes back after a reload. The first run of a tool starts a project named after it; a project bar above the tool picks another project, starts a new one, renames, exports or deletes it, and the open project is in the address (`?project=…`). Reuse puts a saved run back in the form to keep working on it. A run cut off by a reload shows as interrupted. Images are stored as they came from fal, not re-encoded
 - Projects page (`/projects`, folder button in the header): every saved project as a card with a cover, its tool, runs, images, size and last edit; filter by tool, search by name, open, export or delete
 - Export and import: a project as one `.webmedia.zip` file (`project.json` and the images), to back it up or move it to another browser or device. Importing adds it as a new project
