@@ -31,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - Character Create: a pose whose mannequin hides an arm in front of its body (back view, peace sign) could give the person a third arm; the cell's description was wrong and is corrected, the prompt now asks for exactly two arms and hands, and a bag from the outfit photo goes only in a free hand
+- Character Create: posed people went barefoot like the mannequins, and bent or tucked legs (a jump) came out short with the skirt dropping toward the knee; the person now wears the outfit's shoes in every pose, keeps full leg length and keeps the outfit's hem length
 
 ## 1.3.0 - 2026-12-20
 

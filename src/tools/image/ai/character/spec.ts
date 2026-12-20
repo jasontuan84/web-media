@@ -527,7 +527,7 @@ export function poseLine(
       ? `${seat}${scene.objects && scene.description ? ', unless the description says they sit on one of the objects' : ''}.`
       : '',
     spec.framing === 'full'
-      ? 'The whole posed body is in the picture, nothing cropped.'
+      ? 'The whole posed body is in the picture, nothing cropped. Bent, tucked or kicked legs keep their full length: each thigh and each shin as long as on the standing body in BODY PROPORTIONS, the knees at the same height on the leg; do not shorten the legs to fit the pose or the frame.'
       : spec.framing === 'half'
         ? `Only the upper body is in the picture, waist up: the head, shoulders, arms and hands follow image ${n}; the legs are below the bottom edge${pose.seat === 'none' ? '' : ', but the body sits or kneels as it does there'}. A hand raised by or above the head stays in the frame: leave room above the head for it.`
         : `Only the head and shoulders are in the picture: copy the tilt and turn of the head and shoulders from image ${n}, and any hand at the face or head; the rest of the pose is out of the picture.`,
@@ -537,7 +537,7 @@ export function poseLine(
       : '',
     pose.custom
       ? `Take only the pose from image ${n}: not that figure's face, identity, hair, body shape, clothes, drawing style, lighting or background. The person keeps their own face, hair, body proportions and outfit.`
-      : `Take only the pose from image ${n}: not the mannequin's white plastic body, its faceless head, its lighting or its backdrop. The person keeps their own face, hair, body proportions and outfit.`,
+      : `Take only the pose from image ${n}: not the mannequin's white plastic body, its faceless head, its bare feet, its lighting or its backdrop. The person keeps their own face, hair, body proportions and outfit.`,
   ]
   return parts.filter(Boolean).join(' ')
 }
@@ -802,7 +802,7 @@ export function buildCharacterPrompt(spec: CharacterSpec, images: PromptImages =
   // A narrow skirt drew the legs together: the clothes give way, not the pose.
   lines.push(
     picked && images.pose
-      ? `${outfitText} The clothes follow the pose of image ${images.pose}: a narrow skirt or tight trousers stretch, ride up or wrinkle with it; they never change the stance or bring the legs together. A bag, clutch or other thing held in the outfit photo goes in a hand this pose leaves free, or is left out: it never takes a hand the pose uses, and no hand or arm is added to hold it.`
+      ? `${outfitText} The clothes follow the pose of image ${images.pose}: a narrow skirt or tight trousers stretch, ride up or wrinkle with it; they never change the stance or bring the legs together. The skirt or shorts keep the length they have in the outfit, measured on the thigh: the hem does not drop toward the knee in a jump, a kick or a seated pose. The person wears the outfit's shoes in every pose, also in the air, sitting or lying: the mannequin is barefoot only because it is a mannequin. A bag, clutch or other thing held in the outfit photo goes in a hand this pose leaves free, or is left out: it never takes a hand the pose uses, and no hand or arm is added to hold it.`
       : outfitText,
   )
   if (objects.length) lines.push(objectsLine(objects, spec))
