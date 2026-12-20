@@ -50,7 +50,7 @@ Your files never leave your device.
 ## Features
 
 - **Private by design**: media tools process everything locally in the browser. Nothing is uploaded to a server.
-- **Optional cloud AI**: connect your own fal.ai key in Settings to unlock AI image tools (Prompt to Image, Photo Remix, Character Create). They are the only tools that send anything out: the prompt and the images you attach, straight to fal.ai, billed to your fal account.
+- **Optional cloud AI**: connect your own fal.ai key in Settings to unlock AI image tools (Prompt to Image, Photo Remix, Character Create, Fashion Item Extraction, Clone Pose). They are the only tools that send anything out: the prompt and the images you attach, straight to fal.ai, billed to your fal account.
 - **Nothing to install**: open the page and start. Drop a file on the home page to see the tools that fit.
 - **Installable and offline**: install it as an app (PWA) from Chrome, Edge or Safari. It opens in its own window, works without a connection, and on desktop Chrome and Edge offers "Open with WebMedia" for media files.
 - **WebAssembly power**: ffmpeg.wasm for encoding and decoding, libheif and libavif for images, onnxruntime-web (WebGPU or WASM) for AI.
@@ -289,6 +289,26 @@ Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, reque
 - **Settings**: the model dropdown (Nano Banana Pro by default), 1 to 4 images, resolution 1K, HD or 2K (2K by default, the same price as HD on Nano Banana Pro), PNG or JPEG and a seed. The background is the grey studio unless a setting photo is added.
 - **Results**: **Use as the character** makes a result the character photo, to make other views and expressions with the same face. **Refine the body** runs a result again with the body corrected toward the proportions and the face brought back to the character photo (one more run). Reuse puts the form back.
 
+### Fashion Item Extraction
+
+`/tools/fashion-extract`, shown only once fal.ai is connected. One photo of a person in, a flat lay of their whole outfit out:
+
+- **1. Photo** (required): someone in the outfit; a full-body photo shows the shoes too.
+- **The result**: every garment, the shoes as a pair, bag, hat, belt, glasses, watch and jewellery, each once, laid out flat from above like a product photo, on a plain light grey backdrop in soft studio light. No person, mannequin or hanger, and no text: no titles, labels, arrows or colour swatches, only what is printed on the items. Hidden parts of an item are completed in its style; nothing is added that the photo does not show.
+- **2. Extra details** (optional): for example "leave out the bag".
+- **Settings**: the model dropdown (Nano Banana Pro by default), 1 to 4 images, shape 2:3 (the default), 3:4 or 1:1, resolution 1K, HD or 2K (2K by default), PNG or JPEG and a seed.
+- One edit request per image. The prompt is in `src/tools/image/ai/fashion/recipe.ts` (unit tested). Runs are saved in projects.
+
+### Clone Pose
+
+`/tools/clone-pose`, shown only once fal.ai is connected. Any photo of a person in, the same pose on a glossy white mannequin out, as a pose reference:
+
+- **1. Photo with the pose** (required) and **2. Clone onto**: the female or the male mannequin (two studio photos in `src/tools/image/ai/pose/assets/`, sent as image 2 for the look only).
+- **The result**: the mannequin in exactly the pose, camera angle, crop and size in the frame of the photo, on a plain medium grey backdrop, darker than the mannequin so the pose stands out. What the person holds or sits, leans or rests on (a cup, a table, a sofa back) stays as a clean white 3D prop; everything else is removed: hair, clothes, jewellery, scenery, other furniture, text and watermarks. The result keeps the photo's shape.
+- **Two steps per run**: a vision model (`openrouter/router/vision` on fal: Gemini 3.8 Flash, then Gemini 2.5 Flash if it fails; billed by tokens, a fraction of a cent) reads the photo into JSON: who to replace, the pose as one concrete sentence, the camera, the crop, the props, the things to remove by name, and whether the feet are on a floor. Parts the photo hides or cuts off are worked out, never left unknown. Those fields fill a fixed prompt ("Recreate the first image exactly, but replace the young woman with the faceless glossy white mannequin from the second image… Match the young woman's pose precisely: …"), modelled on hand-written prompts that worked. One reading serves every image of the run. With no usable reading, the same template goes out with a generic pose line, and the console says why.
+- **Why**: a generic prompt let the model reframe the shot like a catalogue picture of the mannequin and invent hidden legs (a crouch with the legs out of frame came out as crossed legs on a seat). Words specific to the photo fixed both.
+- **3. Extra details** (optional), and the same settings as Photo Remix (model, 1 to 4 images, resolution 1K, HD or 2K, 2K by default). The prompts are in `src/tools/image/ai/pose/recipe.ts` (unit tested), the steps in `pipeline.ts`. Runs are saved in projects.
+
 ### Video Extract
 
 - Pulls the audio track out of a video and extracts its keyframes.
@@ -382,7 +402,7 @@ The gear in the header opens `/settings`:
 
 ## Projects
 
-The AI image tools (Prompt to Image, Photo Remix, Character Create, marked `projects: true` in the registry) save every run in a **project**, in this browser:
+The AI image tools (Prompt to Image, Photo Remix, Character Create, Fashion Item Extraction, Clone Pose, marked `projects: true` in the registry) save every run in a **project**, in this browser:
 
 - **Project bar** above the tool: pick a project, start a new one (the next run saves it, named after its prompt), rename, export or delete. The open project is in the address, `/tools/<slug>?project=<id>`, so it can be bookmarked. Reuse on a saved run puts its prompt, images and settings back in the form.
 - **The form is kept with the project**: every image, option and line of text in the form is saved to the open project a moment after it changes, whether a run has used it or not, and opening the project (or coming back to the tool, or reloading) puts the form back as it was left. The first run of a new project gives it the form as it is; a project saved before forms were kept opens with the form of its newest run. **New** (or deleting the open project) starts from an empty form: every input back to its default, the saved project keeps its own. A refined Character Create run keeps the outfit, setting, objects and custom pose or face of the run it refined, so Reuse gets them back.
@@ -436,6 +456,9 @@ src/
     image/convert/        Image Converter: formats, HEIF muxer, GIF encoder (pure logic), queue, UI
     image/ai/prompt/      Prompt to Image: sizes, models, prices, runs, size picker, UI
     image/ai/remix/       Photo Remix: prompt recipe, output size, image slots, UI
+    image/ai/character/   Character Create: spec and prompt, proportion guide, pose and expression sheets, UI
+    image/ai/fashion/     Fashion Item Extraction: flat-lay prompt, sizes, prices, UI
+    image/ai/pose/        Clone Pose: pose reading and prompt template, mannequin images, UI
   ai/fal/                 fal.ai client (test, queue, media, balance, price estimate), key store
   ai/projects/            Saved projects of the AI tools: IndexedDB, store, zip export and import
   sw.ts                   Service worker: precache, runtime cache, COOP/COEP, share target
