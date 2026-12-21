@@ -399,6 +399,7 @@ export const tools: ToolDefinition[] = [
     projects: true,
     wide: true,
     workspace: true,
+    inHeader: true,
     load: () => import('./image/ai/workflow/WorkflowTool'),
   },
 ]

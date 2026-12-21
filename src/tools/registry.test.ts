@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mimeOf } from '@/lib/mime'
 import { setPendingFiles, takePendingFile, takePendingFiles } from '@/lib/pendingFile'
-import { categoryForFile, matchesMime, toolsForFiles } from './registry'
+import { categoryForFile, matchesMime, tools, toolsForFiles, toolsIn } from './registry'
 
 const file = (name: string, type = '') => new File([new Uint8Array(1)], name, { type })
 
@@ -70,5 +70,15 @@ describe('pending files', () => {
     setPendingFiles([file('a.jpg'), file('b.jpg')])
     expect(takePendingFile()?.name).toBe('a.jpg')
     expect(takePendingFile()).toBeNull()
+  })
+})
+
+describe('Image Workflow on the home page', () => {
+  it('sits in the Images title, and only once an AI service is connected', () => {
+    const workflow = tools.find((t) => t.slug === 'image-workflow')
+    expect(workflow?.inHeader).toBe(true)
+    expect(workflow?.requires).toBe('fal')
+    expect(toolsIn('image', false).some((t) => t.slug === 'image-workflow')).toBe(false)
+    expect(toolsIn('image', true).some((t) => t.slug === 'image-workflow')).toBe(true)
   })
 })

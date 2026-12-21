@@ -40,6 +40,8 @@ interface Props {
   setView: (change: (v: View) => View) => void
   /** Set by the canvas: the canvas point at the middle of what is in view. */
   centerRef: RefObject<(() => { x: number; y: number }) | null>
+  /** Set by the canvas: brings a node into the middle of the view, at the same zoom. */
+  focusRef: RefObject<((id: string) => void) | null>
   /** Set by the canvas: the canvas point under the mouse, while it is over the canvas. */
   pointerRef: RefObject<(() => { x: number; y: number } | null) | null>
   onRun: (node: WorkflowNode) => void
@@ -79,6 +81,7 @@ export function Canvas({
   setView,
   centerRef,
   pointerRef,
+  focusRef,
   onRun,
   onStop,
   onPick,
@@ -120,6 +123,20 @@ export function Canvas({
       return toCanvas(rect.left + rect.width / 2, rect.top + rect.height / 2)
     }
   }, [centerRef, toCanvas])
+
+  useEffect(() => {
+    focusRef.current = (id) => {
+      const rect = box.current?.getBoundingClientRect()
+      const node = latest.current.workflow.nodes.find((n) => n.id === id)
+      if (!rect || !node) return
+      const size = measureOnPage(node)
+      setView((v) => ({
+        ...v,
+        x: rect.width / 2 - (node.x + size.w / 2) * v.zoom,
+        y: rect.height / 2 - (node.y + size.h / 2) * v.zoom,
+      }))
+    }
+  }, [focusRef, setView])
 
   // Where a paste lands: under the mouse while it is over the canvas.
   const lastPointer = useRef<{ x: number; y: number } | null>(null)

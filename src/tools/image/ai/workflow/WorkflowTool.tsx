@@ -64,6 +64,7 @@ export default function WorkflowTool() {
   const [message, setMessage] = useState<string>()
   const centerRef = useRef<(() => { x: number; y: number }) | null>(null)
   const pointerRef = useRef<(() => { x: number; y: number } | null) | null>(null)
+  const focusRef = useRef<((id: string) => void) | null>(null)
   // How many nodes are copied, to show Paste: the copy itself is kept in clipboard.ts.
   const [copiedCount, setCopiedCount] = useState(0)
 
@@ -318,9 +319,17 @@ export default function WorkflowTool() {
       }))
     } catch (error) {
       if (error instanceof WorkflowError) {
-        setProblems({ [error.nodeId]: error.message })
+        // The node at fault is marked, selected and brought into view; the Generate says where it stopped.
+        const at = workflow.nodes.find((n) => n.id === error.nodeId)
+        setProblems({
+          [error.nodeId]: error.message,
+          ...(error.nodeId !== node.id && at
+            ? { [node.id]: `Stopped at ${titleOf(at)}: see the node marked in red.` }
+            : {}),
+        })
         setSelection(new Set([error.nodeId]))
-        toast(error.message)
+        focusRef.current?.(error.nodeId)
+        toast(`${titleOf(node)} did not run. ${error.message}`)
       } else {
         toast(error instanceof Error ? error.message : String(error))
       }
@@ -468,6 +477,7 @@ export default function WorkflowTool() {
               setView={setView}
               centerRef={centerRef}
               pointerRef={pointerRef}
+              focusRef={focusRef}
               onRun={run}
               onStop={stop}
               onPick={pick}

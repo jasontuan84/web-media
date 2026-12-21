@@ -264,6 +264,34 @@ describe('Character Create', () => {
     )
   })
 
+  it('stops at an empty Image node, also on an optional input, and names it', async () => {
+    const w = characterFlow()
+    const face = makeNode('image', 'face', 0, 0)
+    face.title = 'Face (optional)'
+    w.nodes.push(face)
+    w.edges.push({
+      id: 'f',
+      from: { node: 'face', port: 'image' },
+      to: { node: 'c', port: 'character' },
+    })
+    await expect(recipeInto(w, w.nodes[1], [])).rejects.toMatchObject({
+      nodeId: 'face',
+      message: expect.stringContaining('Face (optional) has no image yet'),
+    })
+  })
+
+  it('still stops at an empty Image node on a required input', async () => {
+    const remix = makeNode('photo-remix', 'r', 0, 0)
+    const w: Workflow = {
+      nodes: [makeNode('image', 'i', 0, 0), remix, makeNode('preview', 'v', 0, 0)],
+      edges: [
+        { id: 'a', from: { node: 'i', port: 'image' }, to: { node: 'r', port: 'template' } },
+        { id: 'b', from: { node: 'r', port: 'recipe' }, to: { node: 'v', port: 'recipe' } },
+      ],
+    }
+    await expect(recipeInto(w, w.nodes[2], [])).rejects.toMatchObject({ nodeId: 'i' })
+  })
+
   it('faces the camera without a Camera node, whatever an older node saved', async () => {
     const w = characterFlow({ angle: 90 })
     const recipe = await recipeInto(w, w.nodes[1], [])

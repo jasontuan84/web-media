@@ -266,7 +266,11 @@ async function portValue(ctx: Context, node: WorkflowNode, port: string): Promis
   switch (node.type) {
     case 'image': {
       const image = node.params.image as PreparedReference | undefined
-      if (!image) throw new WorkflowError(node.id, `${titleOf(node)} has no image yet.`)
+      if (!image)
+        throw new WorkflowError(
+          node.id,
+          `${titleOf(node)} has no image yet: choose one, or remove its wire.`,
+        )
       return image
     }
     case 'text':

@@ -1,4 +1,5 @@
 import { Sparkles } from 'lucide-react'
+import { Link } from 'react-router'
 import { accent } from '@/components/ui/accent'
 import { cn } from '@/lib/cn'
 import { matchesMime } from '@/tools/registry'
@@ -20,6 +21,9 @@ export function CategorySection({ category, tools, fileType, highlighted, search
   const colors = accent[category.id]
   const Icon = category.icon
   const headingId = `${category.id}-heading`
+  // Workspaces sit as icons beside the title; the other tools are cards.
+  const headerTools = tools.filter((t) => t.inHeader)
+  const cardTools = tools.filter((t) => !t.inHeader)
 
   return (
     <section
@@ -58,16 +62,43 @@ export function CategorySection({ category, tools, fileType, highlighted, search
                 colors.badge,
               )}
             >
-              {tools.length} {tools.length === 1 ? 'tool' : 'tools'}
+              {cardTools.length} {cardTools.length === 1 ? 'tool' : 'tools'}
             </span>
           </div>
           <p className="text-zinc-500 dark:text-zinc-400">{category.tagline}</p>
         </div>
+        {headerTools.length > 0 && (
+          <div className="flex shrink-0 items-center gap-2">
+            {headerTools.map((tool) => {
+              const ToolIcon = tool.icon
+              return (
+                <Link
+                  key={tool.slug}
+                  to={`/tools/${tool.slug}`}
+                  title={`${tool.name}: ${tool.description}`}
+                  aria-label={tool.name}
+                  className={cn(
+                    'group flex h-11 items-center gap-2 rounded-xl px-3 ring-1 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-purple-500/25',
+                    colors.iconTile,
+                  )}
+                >
+                  <ToolIcon className="size-5" aria-hidden="true" />
+                  <span className="hidden text-sm font-semibold sm:inline">
+                    {tool.name.replace(
+                      new RegExp(`^${category.name.replace(/s$/, '')}\\s+`, 'i'),
+                      '',
+                    )}
+                  </span>
+                </Link>
+              )
+            })}
+          </div>
+        )}
       </header>
 
-      {tools.length > 0 ? (
+      {cardTools.length > 0 ? (
         <div className="relative grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {tools.map((tool) => (
+          {cardTools.map((tool) => (
             <ToolCard
               key={tool.slug}
               tool={tool}
