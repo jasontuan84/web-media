@@ -6,6 +6,7 @@ import { customRefById, startCustomRefs } from './customRefs'
 import { renderGuide } from './figure'
 import { freshPick, type RefKind, type RefPick, refUrl } from './refs'
 import {
+  askedProportions,
   buildCharacterPrompt,
   buildRefinePrompt,
   type CharacterSpec,
@@ -37,8 +38,7 @@ async function refBlob(kind: RefKind, pick: RefPick, signal: AbortSignal): Promi
   if (pick.custom) {
     await startCustomRefs()
     const item = customRefById(pick.custom.id)
-    if (!item)
-      throw new Error(`The custom ${kind} “${pick.label}” was deleted. Pick another one.`)
+    if (!item) throw new Error(`The custom ${kind} “${pick.label}” was deleted. Pick another one.`)
     url = item.dataUrl
   }
   const response = await fetch(url, { signal })
@@ -75,7 +75,8 @@ export function characterRunner(input: CharacterPlan): SlotRunner {
   let guide: Promise<string> | undefined
   const guideUrl = () => {
     guide ??= renderGuide(
-      proportionsOf(plan.spec),
+      // A full-body guide is drawn as the words ask: with the smaller head.
+      plan.spec.framing === 'full' ? askedProportions(plan.spec) : proportionsOf(plan.spec),
       plan.spec.gender,
       plan.spec.age,
       { width: plan.width, height: plan.height },

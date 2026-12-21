@@ -1,5 +1,6 @@
 import type { SizePreset } from '../prompt/options'
 import {
+  ADULT_AGE,
   type BodyGender,
   bodyProportions,
   heightScore,
@@ -258,6 +259,32 @@ export function proportionsOf(spec: Pick<CharacterSpec, 'cm' | 'age' | 'gender'>
   return bodyProportions(spec.cm, spec.gender, spec.age)
 }
 
+/**
+ * How much longer than asked an adult's head comes out in a full-body
+ * picture. Measured on 2K results of a 175 cm woman asked at 1:8, standing
+ * with the guide and posed without it: below the chin the body matched the
+ * guide within 1 to 2% (waist, fingertips, knees), but the head was 246 px
+ * where the guide's is 231, and the hair and the shoe soles were fitted
+ * inside the guide's bald, barefoot height. Barefoot, skull to sole, the
+ * person was 7.4 heads, not 8: she read as about 162 cm.
+ */
+export const HEAD_OVERSHOOT = 1.07
+
+/**
+ * The proportions a full-body picture asks for, in the words and in the
+ * guide: the person's own, with an adult's head asked smaller by what the
+ * model adds to it. The legs and shoulders stay as they are, as shares of
+ * the height. Children keep their own: nothing was measured on them.
+ */
+export function askedProportions(
+  spec: Pick<CharacterSpec, 'cm' | 'age' | 'gender'>,
+): Omit<Proportions, 'landmarks'> {
+  const { landmarks: _, ...p } = proportionsOf(spec)
+  if (spec.age < ADULT_AGE) return p
+  const heads = Math.round(p.heads * HEAD_OVERSHOOT * 4) / 4
+  return { ...p, heads, headCm: Math.round((p.cm / heads) * 10) / 10 }
+}
+
 /** "a 25-year-old woman", "an 8-year-old girl". */
 export function personWords(age: number, gender: BodyGender): string {
   const noun =
@@ -359,7 +386,7 @@ export function bodyFor(
 
 /** The proportions block: what the model can draw, for this age. */
 export function bodyBlock(spec: Pick<CharacterSpec, 'cm' | 'age' | 'gender'>): string {
-  const p = proportionsOf(spec)
+  const p = askedProportions(spec)
   return [
     'BODY PROPORTIONS',
     `- ${spec.cm} cm tall, shown only through proportions.`,
@@ -611,12 +638,12 @@ export function faceLine(
 }
 
 const identityLine = (n: number) =>
-  `IDENTITY: the person is the one in image ${n}, recognisable at a glance as the same person. Copy exactly: the face shape and jawline, the chin, the eyes (size, shape, eyelids, colour), the eyebrows (shape and thickness), the nose, the lips, the skin tone and texture, and every mole, freckle or mark in the same place. Copy the hair exactly: length, colour, texture and waves or curls, the parting and its side, the volume at the crown, the fringe, and how it falls over the shoulders. Do not beautify, slim or restyle the face or hair. The face is small in a body shot: keep it sharp and detailed so the likeness holds. Take nothing else from that photo (not its clothes, pose, light or background).`
+  `IDENTITY: the person is the one in image ${n}, recognisable at a glance as the same person. Copy exactly: the face shape and jawline, the chin, the eyes (size, shape, eyelids, colour), the eyebrows (shape and thickness), the nose, the lips, the skin tone and texture, and every mole, freckle or mark in the same place. Copy the hair exactly: length, colour, texture and waves or curls, the parting and its side, the volume at the crown, the fringe, and how it falls over the shoulders. Do not beautify, slim or restyle the face or hair. The face is small in a body shot: keep it sharp and detailed at that size so the likeness holds, and do not draw the head bigger to show it. Take nothing else from that photo (not its clothes, pose, light or background).`
 
 const guideLine = (n: number, framing: Framing = 'full') =>
   framing === 'half'
     ? `PROPORTION AND FRAMING GUIDE: image ${n} is a grey mannequin drawn at exactly these proportions and framed exactly like the picture to make, cut off at the waist. Match its head size (not smaller, not bigger), its shoulder width and its framing: the head as big in the frame and the bottom edge at the same place on the body. It is only a guide: show a real person, not a mannequin, and turn them as the view below says.`
-    : `PROPORTION GUIDE: image ${n} is a grey mannequin drawn at exactly these proportions. Match its head size (not bigger), leg length, shoulder width and overall build. It is only a guide: show a real person, not a mannequin, and turn them as the view below says.`
+    : `PROPORTION GUIDE: image ${n} is a grey mannequin drawn at exactly these proportions. Match its head size (not bigger), leg length, shoulder width and overall build. The mannequin is bald and barefoot: the top of its head is the top of the person's skull, and the hair rises above that line; its soles are the person's bare soles, and the soles of the shoes come below them. It is only a guide: show a real person, not a mannequin, and turn them as the view below says.`
 
 /**
  * The outfit photo, copied garment by garment. Asked only to "keep the

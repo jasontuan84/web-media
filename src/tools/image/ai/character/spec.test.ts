@@ -15,6 +15,7 @@ import {
   withLiveDetail,
 } from './refs'
 import {
+  askedProportions,
   buildCharacterPrompt,
   buildOf,
   buildRefinePrompt,
@@ -24,6 +25,7 @@ import {
   closeShot,
   defaultOutfit,
   expandTags,
+  HEAD_OVERSHOOT,
   isSideView,
   missingInput,
   normalizeAngle,
@@ -31,6 +33,7 @@ import {
   personWords,
   planImages,
   poseOf,
+  proportionsOf,
   snapAngle,
   tagName,
   tagsIn,
@@ -137,8 +140,9 @@ describe('prompt', () => {
     const prompt = buildCharacterPrompt({ ...adult, expression: 'smile' })
     expect(prompt).toContain('a 25-year-old woman')
     expect(prompt).toContain('170 cm tall')
-    expect(prompt).toContain('1:7.75')
-    expect(prompt).toContain('1/7.75 of the height and no more')
+    // 7.75 heads at 170 cm, asked a little smaller-headed: see askedProportions.
+    expect(prompt).toContain('1:8.25')
+    expect(prompt).toContain('1/8.25 of the height and no more')
     expect(prompt).toContain('hair volume does not count')
     expect(prompt).toContain('"QT"')
     expect(prompt).toContain('fitted short shorts')
@@ -151,6 +155,40 @@ describe('prompt', () => {
     expect(prompt).not.toContain('IDENTITY')
   })
 
+  it("asks an adult's head smaller in a full-body picture, by what the model adds", () => {
+    const woman = { cm: 175, age: 24, gender: 'female' as const }
+    const own = proportionsOf(woman)
+    const asked = askedProportions(woman)
+    expect(own.heads).toBe(8)
+    expect(asked.heads).toBe(8.5)
+    expect(asked.headCm).toBe(20.6)
+    // The legs and shoulders stay the person's own.
+    expect(asked.legShare).toBe(own.legShare)
+    expect(asked.legCm).toBe(own.legCm)
+    expect(asked.shoulderCm).toBe(own.shoulderCm)
+    // What comes out, if the head is again 7% longer than asked: about 8 heads.
+    expect(asked.heads / HEAD_OVERSHOOT).toBeCloseTo(own.heads, 0)
+    // Nothing was measured on children: they keep their own.
+    const child = { cm: 127, age: 8, gender: 'female' as const }
+    expect(askedProportions(child).heads).toBe(proportionsOf(child).heads)
+    // The words and the guide say the same; a half-body shot keeps the person's own head.
+    const full = buildCharacterPrompt({ ...adult, ...woman })
+    expect(full).toContain('the head is 20.6 cm, 1/8.5 of the height')
+    expect(full).toContain('Legs: floor to crotch 48% of the height (about 84 cm)')
+    const half = buildCharacterPrompt({ ...adult, ...woman, framing: 'half' })
+    expect(half).toContain('the head is 21.9 cm, 1/8 of')
+  })
+
+  it('tells the bald, barefoot guide from a person with hair and shoes', () => {
+    const spec = { ...adult, cm: 175, age: 24 }
+    const { numbers } = planImages({ spec, character: {} })
+    const prompt = buildCharacterPrompt(spec, numbers)
+    expect(prompt).toContain('PROPORTION GUIDE: image 2')
+    expect(prompt).toContain('the hair rises above that line')
+    expect(prompt).toContain('the soles of the shoes come below them')
+    expect(prompt).toContain('do not draw the head bigger to show it')
+  })
+
   it('names the build from the height for the age and gender', () => {
     expect(buildOf(175, 24, 'female')).toBe('tall')
     expect(buildOf(162, 24, 'female')).toBe('average')
@@ -158,7 +196,7 @@ describe('prompt', () => {
     expect(buildOf(175, 24, 'male')).toBe('average')
     const tall = buildCharacterPrompt({ ...adult, cm: 175, age: 24 })
     expect(tall).toContain('fashion-model physique')
-    expect(tall).toContain('Head-to-body ratio 1:8')
+    expect(tall).toContain('Head-to-body ratio 1:8.5:')
     expect(tall).toContain('realistic female pelvis')
     expect(tall).toContain('in every image, view, pose and outfit')
     expect(tall).not.toContain('Landmarks')
