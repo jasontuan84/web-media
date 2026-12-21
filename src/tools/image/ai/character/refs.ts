@@ -37,7 +37,7 @@ export interface RefPick {
   label: string
   /** The user's own image instead of a sheet cell (set is CUSTOM_SET, n is 0). */
   custom?: { id: string; width: number; height: number }
-  /** The cell's pose or face in words; none for a custom image. */
+  /** The cell's pose or face in words; a custom image has them when saved from a clone. */
   detail?: string
 }
 
@@ -107,6 +107,7 @@ export function customPick(item: {
   gender: BodyGender
   label: string
   seat?: Seat
+  detail?: string
   width: number
   height: number
 }): PosePick {
@@ -117,7 +118,22 @@ export function customPick(item: {
     label: item.label,
     seat: item.seat ?? 'none',
     custom: { id: item.id, width: item.width, height: item.height },
+    ...(item.detail ? { detail: item.detail } : {}),
   }
+}
+
+/**
+ * A custom pick with the words its image has now: a pick made before the
+ * image got them (or kept in a project) would send the image without them.
+ */
+export function withLiveDetail<T extends RefPick>(
+  pick: T,
+  items: readonly { id: string; detail?: string }[],
+): T {
+  const item = pick.custom && items.find((i) => i.id === pick.custom?.id)
+  if (!item || item.detail === pick.detail) return pick
+  const { detail: _old, ...rest } = pick
+  return (item.detail ? { ...rest, detail: item.detail } : rest) as T
 }
 
 /** The longest name of a custom image. */

@@ -5,7 +5,9 @@ import { Modal } from '@/components/ui/Modal'
 import { cn } from '@/lib/cn'
 import type { BodyGender } from '../remix/body'
 import { CustomRefTab } from './CustomRefTab'
-import { type LoadedRef, useCustomRefs } from './customRefs'
+import { type LoadedRef, updateCustomRef, useCustomRefs } from './customRefs'
+import { RefInfo } from './RefInfo'
+import { DETAIL_EXAMPLE } from './refWords'
 import { CUSTOM_SET, type RefKind, type RefPick, refSets, refUrl } from './refs'
 
 /** A choice in words, without a reference image (the tearful expressions). */
@@ -79,6 +81,7 @@ export function RefPicker({
   return (
     <>
       <div
+        data-ref-card
         className={cn(
           'relative flex min-h-24 items-stretch overflow-hidden rounded-2xl border transition',
           picked
@@ -119,6 +122,29 @@ export function RefPicker({
           <span className="pointer-events-none absolute top-1.5 left-1.5 grid size-5 place-items-center rounded-full bg-black/70 text-[11px] font-bold text-white">
             {number}
           </span>
+        )}
+        {value && thumb && (
+          <div className="grid shrink-0 place-items-center pr-1">
+            <RefInfo
+              plain
+              title={value.label}
+              subtitle={
+                value.custom
+                  ? `Your own ${name}`
+                  : `${refSets(gender, kind).find((s) => s.id === value.set)?.label ?? 'Sheet'} · #${value.n}`
+              }
+              detail={value.detail}
+              empty={`No description: only the image is sent. ${kind === 'pose' ? 'Poses saved from Clone Pose' : 'Expressions saved from Clone Expression'} get one, or write one.`}
+              image={thumb}
+              {...(value.custom
+                ? {
+                    onSave: (detail: string) =>
+                      updateCustomRef(value.custom?.id ?? '', { detail }),
+                    placeholder: DETAIL_EXAMPLE[kind],
+                  }
+                : {})}
+            />
+          </div>
         )}
         {picked && (
           <button
@@ -203,10 +229,11 @@ function RefDialog({
       : value && sets.some((s) => s.id === value.set)
         ? value.set
         : wordValue
-        ? WORDS_TAB
-        : sets[0]?.id,
+          ? WORDS_TAB
+          : sets[0]?.id,
   )
   const set = sets.find((s) => s.id === tab)
+  const name = kind === 'pose' ? 'pose' : 'expression'
   const who = gender === 'female' ? 'Women' : 'Men'
   const title = kind === 'pose' ? 'Choose a pose' : 'Choose an expression'
   const tabs = [
@@ -271,39 +298,58 @@ function RefDialog({
           {set.items.map((label, i) => {
             const n = i + 1
             const checked = same(value, set.id, n)
+            const thumbUrl = refUrl(kind, { gender, set: set.id, n }, true)
             return (
               <li key={n}>
-                <button
-                  type="button"
-                  onClick={() => onPick(set.id, n)}
-                  aria-pressed={checked}
+                <div
+                  data-ref-card
                   className={cn(
-                    'group relative block w-full overflow-hidden rounded-2xl border-2 text-left transition focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-none',
+                    'group relative overflow-hidden rounded-2xl border-2 transition',
                     checked
                       ? 'border-fuchsia-500 shadow-lg shadow-fuchsia-500/25'
                       : 'border-transparent hover:border-purple-300 dark:hover:border-purple-400/50',
                   )}
                 >
-                  <img
-                    src={refUrl(kind, { gender, set: set.id, n }, true)}
-                    alt=""
-                    loading="lazy"
-                    width={set.size[0]}
-                    height={set.size[1]}
-                    className="aspect-[480/538] w-full bg-zinc-800 object-cover transition group-hover:scale-[1.03]"
-                  />
-                  <span className="absolute top-1.5 left-1.5 grid size-5 place-items-center rounded-full bg-black/60 text-[10px] font-bold text-white tabular-nums">
-                    {n}
-                  </span>
-                  {checked && (
-                    <span className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-fuchsia-500 text-white">
-                      <Check className="size-3.5" aria-hidden="true" />
+                  <button
+                    type="button"
+                    onClick={() => onPick(set.id, n)}
+                    aria-pressed={checked}
+                    className="relative block w-full text-left focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-none focus-visible:ring-inset"
+                  >
+                    <img
+                      src={thumbUrl}
+                      alt=""
+                      loading="lazy"
+                      width={set.size[0]}
+                      height={set.size[1]}
+                      className="aspect-[480/538] w-full bg-zinc-800 object-cover transition group-hover:scale-[1.03]"
+                    />
+                    <span className="absolute top-1.5 left-1.5 grid size-5 place-items-center rounded-full bg-black/60 text-[10px] font-bold text-white tabular-nums">
+                      {n}
                     </span>
-                  )}
-                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-2 pt-5 pb-1.5 text-xs leading-tight font-medium text-white">
-                    {label}
-                  </span>
-                </button>
+                    {checked && (
+                      <span className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-fuchsia-500 text-white">
+                        <Check className="size-3.5" aria-hidden="true" />
+                      </span>
+                    )}
+                    <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent pt-5 pr-10 pb-1.5 pl-2 text-xs leading-tight font-medium text-white">
+                      {label}
+                    </span>
+                  </button>
+                  <RefInfo
+                    title={label}
+                    subtitle={`${set.label} · #${n}`}
+                    detail={set.details[i]}
+                    empty={`This ${name} has no description.`}
+                    image={thumbUrl}
+                    use={{
+                      label: `Use this ${name}`,
+                      inUse: checked,
+                      onUse: () => onPick(set.id, n),
+                    }}
+                    className="absolute right-1.5 bottom-1.5"
+                  />
+                </div>
               </li>
             )
           })}

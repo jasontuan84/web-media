@@ -48,14 +48,14 @@ import {
 } from '../prompt/options'
 import { formatPrice } from '../prompt/prices'
 import { type PreparedReference, prepareReference } from '../prompt/references'
-import { useProjectForm } from '../prompt/useProjectForm'
 import { AspectFrame } from '../prompt/SizePicker'
+import { useProjectForm } from '../prompt/useProjectForm'
 import { type BodyGender, heightScore, MIN_AGE, typicalHeight } from '../remix/body'
 import { ImageSlot, useSlot } from '../remix/ImageSlot'
 import { type Resolution, resolutions } from '../remix/recipe'
+import { preparedOf, restoreCustomRef, useCustomRefs } from './customRefs'
 import { Mannequin } from './Mannequin'
 import { ObjectPicker, type ReadyObject, useObjects } from './ObjectPicker'
-import { preparedOf, restoreCustomRef, useCustomRefs } from './customRefs'
 import { characterRunner } from './pipeline'
 import { RefPicker, type WordChoice } from './RefPicker'
 import {
@@ -67,6 +67,7 @@ import {
   pickTitle,
   type RefPick,
   refSize,
+  withLiveDetail,
 } from './refs'
 import {
   type CharacterSpec,
@@ -304,14 +305,20 @@ export default function CharacterCreateTool() {
   const typical = typicalHeight(body.age, body.gender)
   const unusual = !bodyMissing && Math.abs(heightScore(body.cm, body.age, body.gender)) > 2.5
 
+  // The user's own pose and face images; a custom pick sends the words its image has now.
+  const customPoses = useCustomRefs('pose', body.gender).items
+  const customFaces = useCustomRefs('expression', body.gender).items
+  const livePose = pose && withLiveDetail(pose, customPoses)
+  const liveFace = face && withLiveDetail(face, customFaces)
+
   const spec: CharacterSpec = {
     ...body,
     framing,
     angle,
     turnaround,
     expression,
-    ...(pose ? { pose } : {}),
-    ...(face ? { face } : {}),
+    ...(livePose ? { pose: livePose } : {}),
+    ...(liveFace ? { face: liveFace } : {}),
     description: description.trim(),
   }
   const posed = poseOf(spec)
@@ -362,19 +369,11 @@ export default function CharacterCreateTool() {
   const maxImages = models[options.model].maxImages
   const tooMany = imageCount > maxImages
   // The user's own pose and face images, kept with the run so its project has them.
-  const customPoses = useCustomRefs('pose', body.gender).items
-  const customFaces = useCustomRefs('expression', body.gender).items
   const customPose = posed?.custom && customPoses.find((i) => i.id === posed.custom?.id)
   const customFace = face?.custom && customFaces.find((i) => i.id === face.custom?.id)
   const customMissing = (!!posed?.custom && !customPose) || (!!face?.custom && !customFace)
   const canGenerate =
-    !!connection &&
-    !bodyMissing &&
-    !preparing &&
-    !failed &&
-    !locked &&
-    !tooMany &&
-    !customMissing
+    !!connection && !bodyMissing && !preparing && !failed && !locked && !tooMany && !customMissing
 
   function start() {
     if (!connection || !canGenerate) return
@@ -394,10 +393,7 @@ export default function CharacterCreateTool() {
       ...(customPose ? [{ ...preparedOf(customPose), role: 'Pose' }] : []),
       ...(customFace ? [{ ...preparedOf(customFace), role: 'Expression' }] : []),
     ]
-    const extras = [
-      ...(settingImage ? ['Setting'] : []),
-      ...objectImages.map((o) => `@${o.tag}`),
-    ]
+    const extras = [...(settingImage ? ['Setting'] : []), ...objectImages.map((o) => `@${o.tag}`)]
     const title = [characterTitle(spec), ...extras].join(' · ')
     const meta: CharacterMeta = {
       spec,
@@ -470,6 +466,7 @@ export default function CharacterCreateTool() {
             gender: pick.gender,
             label: pick.label,
             ...('seat' in pick ? { seat: pick.seat } : {}),
+            ...(pick.detail ? { detail: pick.detail } : {}),
           },
           reference,
         ).catch(() => {})
@@ -543,8 +540,12 @@ export default function CharacterCreateTool() {
     setOptions(next)
     setAdvanced(next.seed !== '')
   }
-  useProjectForm(TOOL, form, applyForm, (run) => reuse(run, false), () =>
-    applyForm(EMPTY_FORM),
+  useProjectForm(
+    TOOL,
+    form,
+    applyForm,
+    (run) => reuse(run, false),
+    () => applyForm(EMPTY_FORM),
   )
 
   /** Opens the form's images in the viewer: a slot by role, or an object by its id. */
@@ -586,7 +587,10 @@ export default function CharacterCreateTool() {
         blob: f.prepared.blob,
         caption: `${f.label} · ${f.prepared.width}×${f.prepared.height}`,
       })),
-      Math.max(0, filled.findIndex((f) => f.key === key)),
+      Math.max(
+        0,
+        filled.findIndex((f) => f.key === key),
+      ),
     )
   }
 
@@ -1036,7 +1040,7 @@ export default function CharacterCreateTool() {
               <RefPicker
                 kind="pose"
                 gender={body.gender}
-                value={pose}
+                value={livePose}
                 onPick={(set, n) => setPose(pickPose(body.gender, set, n))}
                 onCustom={(item) => setPose(customPick(item))}
                 onClear={() => setPose(undefined)}
@@ -1059,7 +1063,7 @@ export default function CharacterCreateTool() {
               <RefPicker
                 kind="expression"
                 gender={body.gender}
-                value={face}
+                value={liveFace}
                 onPick={(set, n) => {
                   setFace(pickExpression(body.gender, set, n))
                   setExpression('neutral')
@@ -1223,8 +1227,8 @@ export default function CharacterCreateTool() {
               >
                 <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 <span>
-                  The custom {posed?.custom && !customPose ? 'pose' : 'expression'} picked here
-                  is no longer in this browser. Pick another one, or clear it.
+                  The custom {posed?.custom && !customPose ? 'pose' : 'expression'} picked here is
+                  no longer in this browser. Pick another one, or clear it.
                 </span>
               </p>
             )}

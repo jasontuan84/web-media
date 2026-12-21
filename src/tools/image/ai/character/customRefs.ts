@@ -17,6 +17,8 @@ export interface CustomRef {
   label: string
   /** What a custom pose rests on; poses only. */
   seat?: Seat
+  /** The pose or expression in words, as the sheets' cells have it; read when saved from a clone. */
+  detail?: string
   blob: Blob
   width: number
   height: number
@@ -142,6 +144,8 @@ export async function addCustomRef(
   id: string = crypto.randomUUID(),
   /** What a pose rests on; standing when not given. */
   seat: Seat = 'none',
+  /** The pose or expression in words, sent with it to the model. */
+  detail?: string,
 ): Promise<LoadedRef> {
   const record: CustomRef = {
     id,
@@ -149,6 +153,7 @@ export async function addCustomRef(
     gender,
     label: label.slice(0, MAX_LABEL) || 'Custom',
     ...(kind === 'pose' ? { seat } : {}),
+    ...(detail ? { detail } : {}),
     blob: prepared.blob,
     width: prepared.width,
     height: prepared.height,
@@ -172,14 +177,21 @@ export async function restoreCustomRef(
   await startCustomRefs()
   const known = customRefById(record.id)
   if (known) return known
-  const loaded = await addCustomRef(record.kind, record.gender, prepared, record.label, record.id)
-  if (!record.seat) return loaded
-  return (await updateCustomRef(record.id, { seat: record.seat })) ?? loaded
+  return addCustomRef(
+    record.kind,
+    record.gender,
+    prepared,
+    record.label,
+    record.id,
+    record.seat,
+    record.detail,
+  )
 }
 
 export async function updateCustomRef(
   id: string,
-  change: Partial<Pick<CustomRef, 'label' | 'seat'>>,
+  /** An empty detail removes the words. */
+  change: Partial<Pick<CustomRef, 'label' | 'seat' | 'detail'>>,
 ): Promise<LoadedRef | undefined> {
   const item = customRefById(id)
   if (!item) return undefined
@@ -188,6 +200,7 @@ export async function updateCustomRef(
     ...change,
     label: (change.label ?? item.label).slice(0, MAX_LABEL) || 'Custom',
   }
+  if (!next.detail) delete next.detail
   items = items.map((i) => (i.id === id ? next : i))
   emit()
   const { url: _url, dataUrl: _dataUrl, ...record } = next

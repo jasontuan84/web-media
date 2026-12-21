@@ -13,6 +13,8 @@ import {
   useCustomRefs,
 } from './customRefs'
 import { looksLikeImage } from './ObjectPicker'
+import { RefInfo } from './RefInfo'
+import { DETAIL_EXAMPLE } from './refWords'
 import { labelFrom, MAX_LABEL, type RefKind, type RefPick, type Seat } from './refs'
 
 const seats: { value: Seat; label: string }[] = [
@@ -72,7 +74,10 @@ export function CustomRefTab({
 
   const drop = useDropZone(add)
 
-  async function change(item: LoadedRef, patch: { label?: string; seat?: Seat }) {
+  async function change(
+    item: LoadedRef,
+    patch: { label?: string; seat?: Seat; detail?: string },
+  ) {
     const next = await updateCustomRef(item.id, patch)
     if (next && value?.custom?.id === item.id) onChanged(next)
   }
@@ -98,8 +103,8 @@ export function CustomRefTab({
       className={cn('rounded-2xl', drop.over && 'outline-2 outline-offset-4 outline-purple-500')}
     >
       <p className="mb-3 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-        Your own {what} images for the {gender === 'female' ? 'women’s' : 'men’s'} list: a photo,
-        a drawing, a 3D render or a mannequin. The model copies only the {what}
+        Your own {what} images for the {gender === 'female' ? 'women’s' : 'men’s'} list: a photo, a
+        drawing, a 3D render or a mannequin. The model copies only the {what}
         {kind === 'pose' ? '' : ' (not the face itself)'}. They are kept in this browser; drop or
         paste images here.
       </p>
@@ -122,6 +127,7 @@ export function CustomRefTab({
           return (
             <li key={item.id} className="min-w-0">
               <div
+                data-ref-card
                 className={cn(
                   'group relative overflow-hidden rounded-2xl border-2 transition',
                   checked
@@ -156,6 +162,25 @@ export function CustomRefTab({
                 >
                   <Trash2 className="size-3.5" aria-hidden="true" />
                 </button>
+                <RefInfo
+                  title={item.label}
+                  subtitle={
+                    kind === 'pose'
+                      ? `Your own · ${(seats.find((s) => s.value === (item.seat ?? 'none'))?.label ?? 'Standing').toLowerCase()}`
+                      : 'Your own'
+                  }
+                  detail={item.detail}
+                  empty={`No description yet. ${kind === 'pose' ? 'Poses saved from Clone Pose' : 'Expressions saved from Clone Expression'} get one automatically, or write one.`}
+                  image={item.url}
+                  onSave={(detail) => change(item, { detail })}
+                  placeholder={DETAIL_EXAMPLE[kind]}
+                  use={{
+                    label: `Use this ${what}`,
+                    inUse: checked,
+                    onUse: () => onPick(item),
+                  }}
+                  className="absolute right-1.5 bottom-1.5"
+                />
               </div>
               <input
                 defaultValue={item.label}

@@ -22,6 +22,7 @@ import { openLightbox } from '@/components/ui/Lightbox'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
 import { addCustomRef, useCustomRefs } from '../character/customRefs'
+import { describeRef } from '../character/describeRef'
 import { GenerationCard, type SlotAction } from '../prompt/GenerationCard'
 import {
   clearAll,
@@ -365,8 +366,16 @@ export default function CloneExpressionTool() {
           new File([blob], name, { type: blob.type }),
           REMIX_REFERENCE_SIDE,
         )
-        await addCustomRef('expression', gender, prepared, label, id)
-        setNotice({ ok: true, text: `Saved “${label}” to your ${gender} expressions.` })
+        // The expression in words, as the sheets' faces have it: read from the mannequin.
+        const read = connection
+          ? await describeRef('expression', prepared.dataUrl, connection.key)
+          : { problem: 'no fal key connected' }
+        const detail = read.detail
+        await addCustomRef('expression', gender, prepared, label, id, undefined, detail)
+        setNotice({
+          ok: true,
+          text: `Saved “${label}” to your ${gender} expressions${read.detail ? ', with the expression in words.' : `, without words: the expression could not be read (${read.problem}).`}`,
+        })
       } catch (error) {
         setNotice({
           ok: false,

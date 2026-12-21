@@ -22,6 +22,7 @@ import { openLightbox } from '@/components/ui/Lightbox'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
 import { addCustomRef, useCustomRefs } from '../character/customRefs'
+import { describeRef } from '../character/describeRef'
 import { GenerationCard, type SlotAction } from '../prompt/GenerationCard'
 import {
   clearAll,
@@ -310,10 +311,15 @@ export default function ClonePoseTool() {
           new File([blob], name, { type: blob.type }),
           REMIX_REFERENCE_SIDE,
         )
-        await addCustomRef('pose', gender, prepared, label, id, seat)
+        // The pose in words, as the sheets' poses have it: read from the mannequin.
+        const read = connection
+          ? await describeRef('pose', prepared.dataUrl, connection.key)
+          : { problem: 'no fal key connected' }
+        const detail = read.detail
+        await addCustomRef('pose', gender, prepared, label, id, seat, detail)
         setNotice({
           ok: true,
-          text: `Saved “${label}” (${SEAT_WORDS[seat]}) to your ${gender} poses.`,
+          text: `Saved “${label}” (${SEAT_WORDS[seat]}) to your ${gender} poses${read.detail ? ', with the pose in words.' : `, without words: the pose could not be read (${read.problem}).`}`,
         })
       } catch (error) {
         setNotice({

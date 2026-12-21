@@ -12,6 +12,7 @@ import {
   refSets,
   refSize,
   refUrl,
+  withLiveDetail,
 } from './refs'
 import {
   buildCharacterPrompt,
@@ -429,10 +430,7 @@ describe('setting and objects', () => {
   })
 
   it('puts the person in the setting instead of the studio', () => {
-    const prompt = buildCharacterPrompt(
-      { ...adult, framing: 'half' },
-      { setting: 1, guide: 2 },
-    )
+    const prompt = buildCharacterPrompt({ ...adult, framing: 'half' }, { setting: 1, guide: 2 })
     expect(prompt).toContain('in the place shown in image 1')
     expect(prompt).toContain('SETTING: the background is the place in image 1')
     expect(prompt).toContain('not its grey background')
@@ -527,7 +525,6 @@ describe('pose and expression references', () => {
     const old = { gender: 'female' as const, set: 'playful', n: 5, label: 'Salute' }
     expect(freshPick<PosePick>('pose', { ...old, seat: 'none' }).detail).toBe(salute?.detail)
   })
-
 
   it('ignores the pose on a turnaround sheet and on a refine', () => {
     const spec = { ...adult, turnaround: true, pose: chair, face: laugh }
@@ -661,6 +658,36 @@ describe('custom pose and expression images', () => {
     expect(prompt).toContain('They sit on a plain chair')
     expect(prompt).toContain('besides the chair')
     expect(prompt).not.toContain('white mannequin')
+  })
+
+  it('sends the words of a custom pose or face saved from a clone', () => {
+    const detail =
+      'Turned about 45° toward the right of the picture. The arm on the left of the picture reaching toward the camera.'
+    const pose = customPick({ ...item, detail })
+    expect(pose.detail).toBe(detail)
+    expect(customPick(item)).not.toHaveProperty('detail')
+    const spec = { ...adult, gender: 'male' as const, pose }
+    const prompt = buildCharacterPrompt(spec, planImages({ spec }).numbers)
+    expect(prompt).toContain(`The pose in words, left and right as seen in image 1: ${detail}`)
+
+    const { seat: _seat, ...face } = customPick({
+      ...item,
+      detail: 'Wink: the eye on the left of the picture shut.',
+    })
+    const faced = { ...adult, gender: 'male' as const, framing: 'face' as const, face }
+    expect(buildCharacterPrompt(faced, planImages({ spec: faced }).numbers)).toContain(
+      'In words, left and right as seen in image 1: Wink: the eye on the left of the picture shut.',
+    )
+  })
+
+  it('gives a custom pick the words its image has now', () => {
+    const pick = customPick(item)
+    const later = withLiveDetail(pick, [{ id: 'abc', detail: 'Arms up.' }])
+    expect(later.detail).toBe('Arms up.')
+    expect(withLiveDetail(later, [{ id: 'abc' }])).not.toHaveProperty('detail')
+    expect(withLiveDetail(pick, [])).toBe(pick)
+    const sheet = { gender: 'male' as const, set: 'standing', n: 1, label: 'x', detail: 'Sheet.' }
+    expect(withLiveDetail(sheet, [{ id: 'abc', detail: 'Other.' }])).toBe(sheet)
   })
 
   it('copies only the expression from a custom face, not the face itself', () => {
