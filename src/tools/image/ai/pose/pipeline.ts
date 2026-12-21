@@ -11,6 +11,7 @@ import {
   DESCRIBE_PROMPT,
   type Gender,
   NO_READING,
+  noteOf,
   type PoseReading,
   parseReading,
 } from './recipe'
@@ -99,6 +100,11 @@ export function clonePoseRunner(plan: ClonePosePlan): SlotRunner {
     const image = result.images?.[0]
     if (!image) throw new FalError('server', 'fal.ai returned no image.')
     const blob = await fetchMedia(image.url, context.signal)
-    return { blob, seed: result.seed, flagged: result.has_nsfw_concepts?.[0] === true }
+    return {
+      blob,
+      seed: result.seed,
+      flagged: result.has_nsfw_concepts?.[0] === true,
+      note: noteOf(described),
+    }
   }
 }

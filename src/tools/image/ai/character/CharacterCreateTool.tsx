@@ -1239,7 +1239,7 @@ export default function CharacterCreateTool() {
                   This run sends {imageCount} images
                   {usesGuide(spec) ? ' (with the mannequin guide)' : ''}, and{' '}
                   {models[options.model].name} takes {maxImages} at most. Remove some photos, or
-                  pick Nano Banana Pro (up to {models['nano-banana-pro'].maxImages}) or Seedream
+                  pick Nano Banana 3 or Pro (up to {models['nano-banana-3'].maxImages}) or Seedream
                   4.5 (up to {models.seedream.maxImages}).
                 </span>
               </p>

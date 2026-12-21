@@ -10,7 +10,7 @@ import {
   sizes,
 } from './options'
 
-export type PriceSource = 'account' | 'public' | 'list'
+export type PriceSource = 'account' | 'public' | 'list' | 'tokens'
 
 interface Table {
   key: string
@@ -22,9 +22,10 @@ let table: Table | null = null
 let loadingKey: string | null = null
 const listeners = new Set<() => void>()
 
-const cells = modelOrder.flatMap((model) =>
-  (Object.keys(sizes) as SizeId[]).map((size) => ({ model, size })),
-)
+// A token-billed model is priced from its token rates: the estimator prices tokens, not images.
+const cells = modelOrder
+  .filter((model) => !models[model].tokens)
+  .flatMap((model) => (Object.keys(sizes) as SizeId[]).map((size) => ({ model, size })))
 
 /** fal's list price, known in advance: shown until the account's prices arrive. */
 export function listPrice(model: ModelId, size: SizeId): number {
@@ -85,7 +86,11 @@ export function usePrices(key: string | undefined): Prices {
   return {
     price: (model, size) => prices?.prices[`${model}:${size}`] ?? listPrice(model, size),
     sourceOf: (model, size) =>
-      prices && prices.prices[`${model}:${size}`] !== undefined ? prices.source : 'list',
+      models[model].tokens
+        ? 'tokens'
+        : prices && prices.prices[`${model}:${size}`] !== undefined
+          ? prices.source
+          : 'list',
   }
 }
 
@@ -99,4 +104,5 @@ export const sourceLabel: Record<PriceSource, string> = {
   account: 'Your fal price, from fal.ai’s estimator',
   public: 'fal.ai list price, from fal.ai’s estimator',
   list: 'fal.ai list price, may have changed',
+  tokens: 'Estimate from fal.ai’s token prices: the actual cost depends on the thinking',
 }

@@ -12,6 +12,7 @@
  * reframe the shot.
  */
 
+import type { Seat } from '../character/refs'
 import { type ModelId, models, referencesCost } from '../prompt/options'
 
 export const MAX_DETAILS = 500
@@ -50,6 +51,10 @@ export interface PoseReading {
   remove: string[]
   /** Feet on the ground in the frame: the backdrop gets a floor and a contact shadow. */
   floor: boolean
+  /** "Crouching chin on hand": a short name, as the pose sheets' cells have. */
+  label: string
+  /** What the body rests on, as Character Create's custom poses say it. */
+  seat: Seat
 }
 
 export const DESCRIBE_PROMPT = `You write the variable parts of an image-edit prompt that replaces the main person in this photo with a faceless white mannequin in exactly the same pose, camera and crop. Look carefully and answer with one JSON object only, no markdown, with these keys:
@@ -61,15 +66,46 @@ export const DESCRIBE_PROMPT = `You write the variable parts of an image-edit pr
 "props": a list of the objects the person holds, sits, leans or rests on, each with its place, for example ["the round café table she leans on", "the cup in her left hand"]; [] when none.
 "remove": a list of everything else visible in the photo that must go, short nouns, for example ["saucer", "chairs", "brick wall", "pavement", "text"]; include the person's hair, clothing items and jewellery by name.
 "floor": true when the feet stand or rest on the ground inside the frame, else false.
+"label": two to five words naming the pose, as a sheet of poses would, for example "Crouching, chin on hand".
+"seat": what the body's weight rests on: "none" when standing (walking, leaning while standing included); "chair" for a chair, armchair or sofa with a back; "block" for a stool, bench, box, step or ledge without a back; "floor" when sitting, kneeling, crouching or lying on the ground.
 
 Example answer:
-{"subject":"the young woman","pose":"seated low, crouching/squatting with knees raised close to the chest, upper body leaning slightly forward toward the camera; head tilted gently to her right, resting the side of the cheek and jaw against the back of the raised right hand, right elbow bent and propped on the right knee; left forearm lying horizontally across the top of the knees with the left hand relaxed; shoulders soft and relaxed","camera":"slightly high, close eye-level selfie-style angle","crop":"at the knees and forearms","props":[],"remove":["long hair","black top","bracelets","buildings","brick wall","chairs","barrels","pavement","plants"],"floor":false}`
+{"subject":"the young woman","pose":"seated low, crouching/squatting with knees raised close to the chest, upper body leaning slightly forward toward the camera; head tilted gently to her right, resting the side of the cheek and jaw against the back of the raised right hand, right elbow bent and propped on the right knee; left forearm lying horizontally across the top of the knees with the left hand relaxed; shoulders soft and relaxed","camera":"slightly high, close eye-level selfie-style angle","crop":"at the knees and forearms","props":[],"remove":["long hair","black top","bracelets","buildings","brick wall","chairs","barrels","pavement","plants"],"floor":false,"label":"Crouching, chin on hand","seat":"floor"}`
 
 const text = (value: unknown, max: number) =>
   typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''
 
 const list = (value: unknown, max: number) =>
-  Array.isArray(value) ? value.map((v) => text(v, 120)).filter(Boolean).slice(0, max) : []
+  Array.isArray(value)
+    ? value
+        .map((v) => text(v, 120))
+        .filter(Boolean)
+        .slice(0, max)
+    : []
+
+const SEATS: Seat[] = ['none', 'chair', 'block', 'floor']
+
+/** The seat in the note's words, as Character Create's custom poses name them. */
+export const SEAT_WORDS: Record<Seat, string> = {
+  none: 'standing',
+  chair: 'on a chair',
+  block: 'on a seat',
+  floor: 'on the floor',
+}
+
+/** The note shown on a result: "Crouching, chin on hand · on the floor". */
+export function noteOf(reading: PoseReading): string {
+  return `${reading.label} · ${SEAT_WORDS[reading.seat]}`
+}
+
+/** The name a result is saved under: the first part of its note. */
+export const labelOfNote = (note?: string) => note?.split(' · ')[0]?.trim() || 'Pose'
+
+/** What a result rests on, from its note; standing when the note does not say. */
+export function seatOfNote(note?: string): Seat {
+  const words = note?.split(' · ')[1]?.trim()
+  return SEATS.find((s) => SEAT_WORDS[s] === words) ?? 'none'
+}
 
 /** The vision model's answer, checked; undefined when it holds no pose. */
 export function parseReading(answer: string): PoseReading | undefined {
@@ -88,6 +124,8 @@ export function parseReading(answer: string): PoseReading | undefined {
       props: list(v.props, 6),
       remove: list(v.remove, 20),
       floor: v.floor === true,
+      label: text(v.label, 40).replace(/\.$/, '') || 'Pose',
+      seat: SEATS.find((s) => s === text(v.seat, 10).toLowerCase()) ?? 'none',
     }
   } catch {
     return undefined
@@ -103,6 +141,8 @@ export const NO_READING: PoseReading = {
   props: [],
   remove: ['furniture', 'scenery', 'other people'],
   floor: false,
+  label: 'Pose',
+  seat: 'none',
 }
 
 /** One request: the result at the model's price, plus the two images sent to it. */

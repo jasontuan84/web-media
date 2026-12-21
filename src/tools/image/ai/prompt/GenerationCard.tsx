@@ -86,6 +86,7 @@ function SlotTile({
   if (slot.status === 'done' && slot.url && slot.blob) {
     const blob = slot.blob
     const name = slot.name ?? 'image.png'
+    const actionState = action?.state?.(slot)
     // Opens on this image, with the run's other results one arrow away.
     const view = () => {
       const items = resultsOf(generation)
@@ -112,6 +113,14 @@ function SlotTile({
             className="block w-full object-cover"
           />
         </button>
+        {slot.note && !slot.flagged && (
+          <p
+            title={slot.note}
+            className="absolute top-3 left-3 max-w-[calc(100%-1.5rem)] truncate rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white backdrop-blur"
+          >
+            {slot.note}
+          </p>
+        )}
         {slot.flagged && (
           <p className="absolute inset-x-3 top-3 flex items-center gap-2 rounded-xl bg-black/70 px-3 py-2 text-xs text-amber-200 backdrop-blur">
             <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
@@ -136,12 +145,12 @@ function SlotTile({
             {action && (
               <button
                 type="button"
-                title={action.title}
-                onClick={() => action.onClick(blob, name, generation)}
+                title={actionState?.title ?? action.title}
+                onClick={() => action.onClick(blob, name, generation, slot)}
                 className="grid size-8 place-items-center rounded-lg bg-white/15 backdrop-blur transition hover:bg-white/30"
               >
-                {action.icon}
-                <span className="sr-only">{action.label}</span>
+                {actionState?.icon ?? action.icon}
+                <span className="sr-only">{actionState?.title ?? action.label}</span>
               </button>
             )}
             {onUseAsReference && (
@@ -234,7 +243,9 @@ export interface SlotAction {
   /** The tooltip: what it does and what it costs. */
   title: string
   icon: ReactNode
-  onClick: (blob: Blob, name: string, generation: Generation) => void
+  onClick: (blob: Blob, name: string, generation: Generation, slot: ImageSlot) => void
+  /** Another icon and tooltip for an image the action was already used on. */
+  state?: (slot: ImageSlot) => { icon: ReactNode; title: string } | undefined
 }
 
 interface Props {

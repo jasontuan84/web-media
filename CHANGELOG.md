@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Added
+
+- Clone Expression: any photo of a face in, the same facial expression on a white mannequin head out (female or male), always 1K, framed, lit and backed like the faces of Character Create's expression sheets. A vision model finds the largest face and its mouth (a photo with no face stops before the image is paid for), describes a close crop of the face area by area as a sculptor would (forehead, eyebrows, eyes and cheeks, nose, mouth, chin) and reads the mouth from its own enlarged crop as plain facts (lips sealed or parted, dark gap, which teeth) that decide whether the mouth is open and what shows. One image request then sculpts that expression into the faceless mannequin of Clone Pose, with the face crop as the expression reference, in a six-part prompt: the images' roles, a perfectly frontal framing, the expression area by area, the glossy white material without eyeballs, what not to take from the person, and the dark charcoal backdrop with a rim light. A sealed mouth is said positively and teeth are named only when they show. Intensity (Softer, As in photo, Stronger) and optional extra details. Each result shows what was read and what fal billed for it, and can be saved to your expressions, so it appears in Character Create's Expression, Custom tab; runs are saved in projects
+- Nano Banana 3 (`google/nano-banana-3` and its edit endpoint) in the model list of every AI image tool, asked for its resolution (1K, 2K or 4K) and medium thinking. fal bills it by tokens, so its price is an estimate from fal's token rates (about $0.051 at 1K, $0.071 at 2K, $0.145 at 4K, plus about $0.002 for each image sent) and is not asked of fal's estimator
+- Clone Pose: Save to my poses on each result keeps it as a custom pose in Character Create's Pose, Custom tab, named after the pose read from the photo and with what it rests on (standing, a chair, a seat, the floor), which also shows as the note on the image
+- AI image results can carry a short note from their tool, shown on the image and kept in the project
+
+### Changed
+
+- Nano Banana 3 is the default model of every AI image tool; a saved choice of an older model list starts over from it
+
 ## 1.4.0 - 2026-12-20
 
 ### Added

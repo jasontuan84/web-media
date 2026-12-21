@@ -122,6 +122,36 @@ describe('prices', () => {
     expect(referencesCost('pro', [{ width: 1000, height: 1000 }])).toBeCloseTo(0.015)
   })
 
+  it('estimates Nano Banana 3 from fal’s token prices, by resolution', () => {
+    // 1,120 image tokens at $35.294/M, 1,200 thinking tokens at $8.823/M, a 600-token prompt at $1.764/M.
+    const at1K = 1120 * 35.294e-6 + 1200 * 8.823e-6 + 600 * 1.764e-6
+    expect(models['nano-banana-3'].price({ width: 928, height: 1024 })).toBeCloseTo(at1K, 6)
+    expect(at1K).toBeCloseTo(0.0512, 4)
+    expect(models['nano-banana-3'].price({ width: 1536, height: 2048 })).toBeCloseTo(
+      at1K + 560 * 35.294e-6,
+      6,
+    )
+    expect(models['nano-banana-3'].price({ width: 4096, height: 2304 })).toBeCloseTo(
+      at1K + 2660 * 35.294e-6,
+      6,
+    )
+    // Each image sent is about 1,120 input tokens, whatever its size.
+    expect(
+      referencesCost('nano-banana-3', [
+        { width: 2048, height: 2048 },
+        { width: 640, height: 1024 },
+      ]),
+    ).toBeCloseTo(2 * 1120 * 1.764e-6, 8)
+  })
+
+  it('asks Nano Banana 3 for its resolution and medium thinking, and leaves it out of the estimator', () => {
+    const input = buildInput('x', { ...defaultOptions, model: 'nano-banana-3', size: 'square' }, 0)
+    expect(input).toMatchObject({ resolution: '1K', thinking_level: 'medium', num_images: 1 })
+    expect(models['nano-banana-3'].tokens).toBe(true)
+    expect(endpointFor('nano-banana-3', 1)).toBe('google/nano-banana-3/edit')
+    expect(RECOMMENDED_MODEL).toBe('nano-banana-3')
+  })
+
   it('formats cents with enough digits to compare', () => {
     expect(formatPrice(0.016589)).toBe('$0.017')
     expect(formatPrice(0.0021)).toBe('$0.0021')

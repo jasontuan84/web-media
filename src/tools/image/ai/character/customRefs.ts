@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { BodyGender } from '../remix/body'
 import { type PreparedReference, toDataUrl } from '../prompt/references'
+import type { BodyGender } from '../remix/body'
 import { MAX_LABEL, type RefKind, type Seat } from './refs'
 
 /*
@@ -140,13 +140,15 @@ export async function addCustomRef(
   prepared: PreparedReference,
   label: string,
   id: string = crypto.randomUUID(),
+  /** What a pose rests on; standing when not given. */
+  seat: Seat = 'none',
 ): Promise<LoadedRef> {
   const record: CustomRef = {
     id,
     kind,
     gender,
     label: label.slice(0, MAX_LABEL) || 'Custom',
-    ...(kind === 'pose' ? { seat: 'none' as Seat } : {}),
+    ...(kind === 'pose' ? { seat } : {}),
     blob: prepared.blob,
     width: prepared.width,
     height: prepared.height,

@@ -152,13 +152,14 @@ export const sizeGroups: { title: string; ids: SizeId[] }[] = [
   },
 ]
 
-export type ModelId = 'turbo' | 'dev' | 'pro' | 'nano-banana' | 'nano-banana-pro' | 'seedream'
+export type ModelId =
+  'turbo' | 'dev' | 'pro' | 'nano-banana' | 'nano-banana-pro' | 'nano-banana-3' | 'seedream'
 
 export type ModelFamily = 'FLUX.2' | 'Nano Banana' | 'Seedream'
 
 /**
  * How a model takes the size: FLUX.2 and Seedream take width and height;
- * Nano Banana takes an aspect ratio (and Pro a 1K, 2K or 4K resolution).
+ * Nano Banana takes an aspect ratio (and Pro and 3 a 1K, 2K or 4K resolution).
  */
 export type Sizing = 'pixels' | 'ratio'
 
@@ -186,11 +187,37 @@ export interface ModelInfo {
   price: (size: { width: number; height: number }) => number
   /** fal list price in USD per megapixel of reference images, on top (0: included). */
   inputRate: number
+  /**
+   * Billed by tokens, not by image: the price is an estimate made from fal's
+   * token rates, and fal's estimator, which prices tokens not images, is not
+   * asked. The response carries the actual cost.
+   */
+  tokens?: true
 }
 
 const mpOf = (size: { width: number; height: number }) => (size.width * size.height) / 1_000_000
 
-/** Nano Banana Pro's resolution for a longest side: the smallest that covers it. */
+/**
+ * Nano Banana 3's token prices on fal, in USD per token: input text and
+ * images $1.764, output text and thinking $8.823, output image $35.294, per
+ * million.
+ */
+export const NANO3_RATES = { input: 1.764e-6, text: 8.823e-6, image: 35.294e-6 }
+
+/** Output tokens of one Nano Banana 3 image, by resolution (fal: 1,120 at 1K, 1,680 at 2K). */
+export const NANO3_IMAGE_TOKENS = { '1K': 1120, '2K': 1680, '4K': 3780 } as const
+
+/**
+ * Thinking and text tokens of one image at the default medium thinking, an
+ * estimate: fal's own 2K tests billed $0.068 to $0.073, about 1,000 to 1,500
+ * text tokens over the image's.
+ */
+export const NANO3_THINKING_TOKENS = 1200
+
+/** Input tokens of one reference image (Gemini's high media resolution) and of the prompt. */
+export const NANO3_INPUT_TOKENS = { image: 1120, prompt: 600 }
+
+/** Nano Banana Pro's and 3's resolution for a longest side: the smallest that covers it. */
 export function nanoResolution(width: number, height: number): '1K' | '2K' | '4K' {
   const side = Math.max(width, height)
   return side <= 1024 ? '1K' : side <= 2048 ? '2K' : '4K'
@@ -264,6 +291,23 @@ export const models: Record<ModelId, ModelInfo> = {
     // $0.15 an image; 4K is billed double.
     price: (size) => (nanoResolution(size.width, size.height) === '4K' ? 0.3 : 0.15),
   },
+  'nano-banana-3': {
+    id: 'nano-banana-3',
+    family: 'Nano Banana',
+    label: '3',
+    name: 'Nano Banana 3',
+    hint: 'Newest, thinks before drawing, about $0.05 at 1K',
+    endpoint: 'google/nano-banana-3',
+    editEndpoint: 'google/nano-banana-3/edit',
+    maxImages: 14,
+    sizing: 'ratio',
+    inputRate: 0,
+    tokens: true,
+    price: (size) =>
+      NANO3_IMAGE_TOKENS[nanoResolution(size.width, size.height)] * NANO3_RATES.image +
+      NANO3_THINKING_TOKENS * NANO3_RATES.text +
+      NANO3_INPUT_TOKENS.prompt * NANO3_RATES.input,
+  },
   seedream: {
     id: 'seedream',
     family: 'Seedream',
@@ -281,6 +325,7 @@ export const models: Record<ModelId, ModelInfo> = {
 }
 
 export const modelOrder: ModelId[] = [
+  'nano-banana-3',
   'nano-banana-pro',
   'nano-banana',
   'pro',
@@ -290,7 +335,7 @@ export const modelOrder: ModelId[] = [
 ]
 
 /** The model each AI tool starts with: the best result, not the cheapest. */
-export const RECOMMENDED_MODEL: ModelId = 'nano-banana-pro'
+export const RECOMMENDED_MODEL: ModelId = 'nano-banana-3'
 
 /** Aspect ratios Nano Banana takes. */
 const NANO_RATIOS = ['21:9', '16:9', '3:2', '4:3', '5:4', '1:1', '4:5', '3:4', '2:3', '9:16']
@@ -346,7 +391,10 @@ export function modelInput(model: ModelId, request: ImageRequest): Record<string
     return {
       ...common,
       aspect_ratio: nearestRatio(width, height),
-      ...(model === 'nano-banana-pro' ? { resolution: nanoResolution(width, height) } : {}),
+      ...(model === 'nano-banana-pro' || model === 'nano-banana-3'
+        ? { resolution: nanoResolution(width, height) }
+        : {}),
+      ...(model === 'nano-banana-3' ? { thinking_level: 'medium' } : {}),
       output_format: format,
       num_images: 1,
     }
@@ -375,7 +423,7 @@ export interface PromptOptions {
 }
 
 /** Raised when the model list changes in a way every saved choice should start over from. */
-export const MODEL_CATALOG = 2
+export const MODEL_CATALOG = 3
 
 export const defaultOptions: PromptOptions = {
   size: 'full_hd_portrait',
@@ -470,6 +518,9 @@ export function referenceSize(width: number, height: number, max = REFERENCE_MAX
  * run sends them all.
  */
 export function referencesCost(model: ModelId, references: { width: number; height: number }[]) {
+  // Nano Banana 3 bills each image as input tokens, whatever its size.
+  if (model === 'nano-banana-3')
+    return references.length * NANO3_INPUT_TOKENS.image * NANO3_RATES.input
   const mp = references.reduce((sum, r) => sum + (r.width * r.height) / 1_000_000, 0)
   return models[model].inputRate * mp
 }

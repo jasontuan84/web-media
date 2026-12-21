@@ -114,7 +114,8 @@ export default function PromptToImageTool() {
   const each =
     prices.price(options.model, options.size) + referencesCost(options.model, references.ready)
   const total = each * options.count
-  const priceSource = refCount ? 'list' : prices.sourceOf(options.model, options.size)
+  const tokens = !!models[options.model].tokens
+  const priceSource = refCount && !tokens ? 'list' : prices.sourceOf(options.model, options.size)
   const short = balance.status === 'ok' && balance.balance.amount < total
   const priceOf = (model: ModelId) =>
     prices.price(model, options.size) + referencesCost(model, references.ready)
@@ -283,7 +284,7 @@ export default function PromptToImageTool() {
             </div>
             <div
               className="text-right sm:ml-auto"
-              title={`${sourceLabel[priceSource]}${refCount ? ', plus the attached images at fal’s list rate per megapixel' : ''}. An estimate: fal bills the actual cost to your account.`}
+              title={`${sourceLabel[priceSource]}${refCount && !tokens ? ', plus the attached images at fal’s list rate per megapixel' : ''}. An estimate: fal bills the actual cost to your account.`}
             >
               <p className="text-lg leading-tight font-bold tabular-nums">
                 ≈ {formatPrice(each)}

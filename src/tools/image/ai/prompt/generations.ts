@@ -45,6 +45,8 @@ export interface ImageSlot {
   flagged?: boolean
   /** The step a multi-step run is on, e.g. "Step 2 of 3: cutting out". */
   step?: string
+  /** A tool's short note on the finished image, e.g. what it read from the photo. */
+  note?: string
   error?: string
 }
 
@@ -303,6 +305,8 @@ export type SlotRunner = (context: SlotContext) => Promise<{
   blob: Blob
   seed?: number
   flagged?: boolean
+  /** Kept on the image and shown on it. */
+  note?: string
 }>
 
 async function runSlot(generation: Generation, index: number, key: string, signal: AbortSignal) {
@@ -332,6 +336,7 @@ async function runSlot(generation: Generation, index: number, key: string, signa
         seed: result.seed,
         name: fileNameFor(title ?? prompt, result.seed, options.format),
         flagged: result.flagged,
+        note: result.note,
       })
       return
     }

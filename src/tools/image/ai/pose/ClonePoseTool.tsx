@@ -1,6 +1,9 @@
 import {
+  BookmarkCheck,
+  BookmarkPlus,
   ChevronDown,
   CircleAlert,
+  CircleCheck,
   Cloud,
   Dices,
   LoaderCircle,
@@ -18,7 +21,8 @@ import { Button } from '@/components/ui/Button'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
-import { GenerationCard } from '../prompt/GenerationCard'
+import { addCustomRef, useCustomRefs } from '../character/customRefs'
+import { GenerationCard, type SlotAction } from '../prompt/GenerationCard'
 import {
   clearAll,
   confirmClearAll,
@@ -41,13 +45,21 @@ import {
   savedModel,
 } from '../prompt/options'
 import { formatPrice } from '../prompt/prices'
-import type { PreparedReference } from '../prompt/references'
+import { type PreparedReference, prepareReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
 import { useProjectForm } from '../prompt/useProjectForm'
 import { ImageSlot, useSlot } from '../remix/ImageSlot'
-import { type Resolution, remixSize, resolutions } from '../remix/recipe'
+import { REMIX_REFERENCE_SIDE, type Resolution, remixSize, resolutions } from '../remix/recipe'
 import { clonePoseRunner, mannequinUrl } from './pipeline'
-import { clonePoseCost, type Gender, genders, MAX_DETAILS } from './recipe'
+import {
+  clonePoseCost,
+  type Gender,
+  genders,
+  labelOfNote,
+  MAX_DETAILS,
+  SEAT_WORDS,
+  seatOfNote,
+} from './recipe'
 
 export const TOOL = 'clone-pose'
 const OPTIONS_KEY = 'clone-pose:options'
@@ -118,6 +130,9 @@ const countOptions: SegmentOption<PromptOptions['count']>[] = [1, 2, 3, 4].map((
   value: n as PromptOptions['count'],
   label: String(n),
 }))
+
+/** A result's place among the saved poses: one per image, so saving twice keeps one. */
+const savedId = (generation: Generation, index: number) => `${generation.id}:${index}`
 
 const formatOptions: SegmentOption<OutputFormat>[] = [
   { value: 'png', label: 'PNG', hint: 'Lossless' },
@@ -190,6 +205,12 @@ export default function ClonePoseTool() {
   const [details, setDetails] = useState('')
   const [advanced, setAdvanced] = useState(() => loadOptions().seed !== '')
   const photo = useSlot()
+  // Every saved pose, to mark the results already among them.
+  const savedFemale = useCustomRefs('pose', 'female')
+  const savedMale = useCustomRefs('pose', 'male')
+  const savedIds = new Set([...savedFemale.items, ...savedMale.items].map((item) => item.id))
+  const [saving, setSaving] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
 
   const setOptions = (change: Partial<CloneOptions>) => {
     setOptionsState((current) => {
@@ -240,6 +261,7 @@ export default function ClonePoseTool() {
       width: size.width,
       height: size.height,
     })
+    setNotice(null)
     setActiveId(
       generate(
         trimmed ? `${title}: ${trimmed}` : title,
@@ -249,6 +271,59 @@ export default function ClonePoseTool() {
         { tool: TOOL, title: trimmed ? `${title}: ${trimmed}` : title, size, meta, runner },
       ),
     )
+  }
+
+  /** Keeps a result as a custom pose of Character Create, with the name and seat read from the photo. */
+  const saveAction: SlotAction = {
+    label: 'Save to my poses',
+    title: 'Save to my poses: use it in Character Create, Pose, Custom',
+    icon: <BookmarkPlus className="size-4" aria-hidden="true" />,
+    state: (slot) => {
+      const generation = generations.find((g) => g.slots.includes(slot))
+      if (!generation) return undefined
+      const id = savedId(generation, generation.slots.indexOf(slot))
+      if (saving === id)
+        return {
+          icon: <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />,
+          title: 'Saving…',
+        }
+      return savedIds.has(id)
+        ? {
+            icon: <BookmarkCheck className="size-4" aria-hidden="true" />,
+            title: 'Saved in my poses',
+          }
+        : undefined
+    },
+    onClick: async (blob, name, generation, slot) => {
+      const meta = generation.meta as CloneMeta | undefined
+      const gender = meta?.gender ?? options.gender
+      const id = savedId(generation, generation.slots.indexOf(slot))
+      const label = labelOfNote(slot.note)
+      const seat = seatOfNote(slot.note)
+      if (savedIds.has(id)) {
+        setNotice({ ok: true, text: `“${label}” is already in your ${gender} poses.` })
+        return
+      }
+      setSaving(id)
+      try {
+        const prepared = await prepareReference(
+          new File([blob], name, { type: blob.type }),
+          REMIX_REFERENCE_SIDE,
+        )
+        await addCustomRef('pose', gender, prepared, label, id, seat)
+        setNotice({
+          ok: true,
+          text: `Saved “${label}” (${SEAT_WORDS[seat]}) to your ${gender} poses.`,
+        })
+      } catch (error) {
+        setNotice({
+          ok: false,
+          text: error instanceof Error ? error.message : 'The image could not be saved.',
+        })
+      } finally {
+        setSaving(null)
+      }
+    },
   }
 
   async function reuse(saved: Generation, scroll = true) {
@@ -275,8 +350,12 @@ export default function ClonePoseTool() {
     setOptions(next)
     setAdvanced(next.seed !== '')
   }
-  useProjectForm(TOOL, form, applyForm, (run) => reuse(run, false), () =>
-    applyForm(EMPTY_FORM),
+  useProjectForm(
+    TOOL,
+    form,
+    applyForm,
+    (run) => reuse(run, false),
+    () => applyForm(EMPTY_FORM),
   )
 
   function view() {
@@ -404,8 +483,7 @@ export default function ClonePoseTool() {
                 </span>
               </p>
               <p className="text-xs whitespace-nowrap text-zinc-500 tabular-nums dark:text-zinc-400">
-                {options.count > 1 ? `${formatPrice(total)} for ${options.count} · ` : ''}list
-                price
+                {options.count > 1 ? `${formatPrice(total)} for ${options.count} · ` : ''}list price
               </p>
             </div>
             <Button
@@ -476,10 +554,10 @@ export default function ClonePoseTool() {
           <p className="mt-3 flex items-start gap-2 text-xs text-zinc-500 dark:text-zinc-400">
             <Cloud className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <span>
-              Runs on fal.ai in two steps: a vision model (Gemini, through fal’s OpenRouter)
-              first reads the pose from the photo, then the image model poses the mannequin. The
-              photo (scaled to 1536 px at most, without location or camera data), the mannequin
-              image and your details are sent with your key and billed to your fal account.{' '}
+              Runs on fal.ai in two steps: a vision model (Gemini, through fal’s OpenRouter) first
+              reads the pose from the photo, then the image model poses the mannequin. The photo
+              (scaled to 1536 px at most, without location or camera data), the mannequin image and
+              your details are sent with your key and billed to your fal account.{' '}
               <Link to="/settings#ai" className="underline decoration-dotted hover:text-purple-600">
                 AI settings
               </Link>
@@ -580,12 +658,49 @@ export default function ClonePoseTool() {
       </aside>
 
       <section aria-label="Results" className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-2">
+        {notice && (
+          <p
+            role={notice.ok ? 'status' : 'alert'}
+            className={cn(
+              'flex items-start gap-2 rounded-xl px-3 py-2 text-xs',
+              notice.ok
+                ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                : 'bg-red-500/10 text-red-800 dark:text-red-200',
+            )}
+          >
+            {notice.ok ? (
+              <CircleCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span className="flex-1">
+              {notice.text}
+              {notice.ok && (
+                <>
+                  {' '}
+                  Pick it in{' '}
+                  <Link to="/tools/character-create" className="font-medium underline">
+                    Character Create
+                  </Link>
+                  , Pose, Custom.
+                </>
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              className="font-medium underline-offset-2 hover:underline"
+            >
+              Dismiss
+            </button>
+          </p>
+        )}
         {generations.length === 0 ? (
           <div className="rounded-3xl border-2 border-dashed border-zinc-300/70 px-6 py-10 text-center dark:border-white/10">
             <p className="font-medium">Your pose clones will appear here</p>
             <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
-              Any photo in, the same pose on a mannequin out, ready to use as a pose reference.
-              Each run is saved in the project above.
+              Any photo in, the same pose on a mannequin out. Save the ones you like to your poses
+              and use them in Character Create. Each run is saved in the project above.
             </p>
           </div>
         ) : (
@@ -611,6 +726,7 @@ export default function ClonePoseTool() {
                 generation={generation}
                 onReuse={reuse}
                 locked={locked}
+                action={generation.meta ? saveAction : undefined}
               />
             ))}
           </>

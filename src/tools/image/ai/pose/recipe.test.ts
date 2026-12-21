@@ -3,10 +3,13 @@ import { models } from '../prompt/options'
 import {
   buildClonePosePrompt,
   clonePoseCost,
+  labelOfNote,
   MANNEQUIN_SIZE,
   NO_READING,
+  noteOf,
   type PoseReading,
   parseReading,
+  seatOfNote,
 } from './recipe'
 
 const crouch: PoseReading = {
@@ -17,6 +20,8 @@ const crouch: PoseReading = {
   props: [],
   remove: ['Bracelets', 'brick wall', 'hair'],
   floor: false,
+  label: 'Crouching, chin on hand',
+  seat: 'floor',
 }
 
 describe('parseReading', () => {
@@ -31,6 +36,8 @@ describe('parseReading', () => {
       props: ['the cup in her left hand'],
       remove: ['saucer'],
       floor: true,
+      label: 'Pose',
+      seat: 'none',
     })
   })
 
@@ -38,6 +45,14 @@ describe('parseReading', () => {
     expect(parseReading('I cannot help with that.')).toBeUndefined()
     expect(parseReading('{"subject":"the woman"}')).toBeUndefined()
     expect(parseReading('{broken')).toBeUndefined()
+  })
+
+  it('reads the pose name and what it rests on, standing when unsure', () => {
+    const reading = parseReading(
+      '{"pose":"sitting","label":"Seated, legs crossed.","seat":"Chair"}',
+    )
+    expect(reading).toMatchObject({ label: 'Seated, legs crossed', seat: 'chair' })
+    expect(parseReading('{"pose":"sitting","seat":"sofa"}')?.seat).toBe('none')
   })
 
   it('falls back to "the person" without a subject', () => {
@@ -99,5 +114,20 @@ describe('clonePoseCost', () => {
     expect(clonePoseCost('nano-banana-pro', out, photo)).toBe(models['nano-banana-pro'].price(out))
     const mp = 1 + (MANNEQUIN_SIZE.width * MANNEQUIN_SIZE.height) / 1e6
     expect(clonePoseCost('dev', out, photo)).toBeCloseTo(models.dev.price(out) + 0.012 * mp)
+  })
+})
+
+describe('the note and saving to my poses', () => {
+  it('names the pose and what it rests on, as the custom poses do', () => {
+    expect(noteOf(crouch)).toBe('Crouching, chin on hand · on the floor')
+    expect(noteOf({ ...crouch, seat: 'block' })).toBe('Crouching, chin on hand · on a seat')
+  })
+
+  it('saves under the name, with the seat read back from the note', () => {
+    const note = noteOf({ ...crouch, seat: 'chair' })
+    expect(labelOfNote(note)).toBe('Crouching, chin on hand')
+    expect(seatOfNote(note)).toBe('chair')
+    expect(seatOfNote(undefined)).toBe('none')
+    expect(labelOfNote(undefined)).toBe('Pose')
   })
 })
