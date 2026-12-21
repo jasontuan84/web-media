@@ -23,6 +23,10 @@ import { Button } from '@/components/ui/Button'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
+import { CameraConflicts, CameraPanel } from '../camera/CameraPanel'
+import { type CameraSettings, DEFAULT_CAMERA, sanitizeCamera } from '../camera/camera'
+import { describeShot } from '../camera/shot'
+import { characterSubject } from '../camera/subject'
 import { GenerationCard, type SlotAction } from '../prompt/GenerationCard'
 import {
   clearAll,
@@ -77,6 +81,7 @@ import {
   type Expression,
   expressions,
   type Framing,
+  faceHidden,
   framingOrder,
   framings,
   MAX_AGE,
@@ -92,7 +97,6 @@ import {
   viewOf,
 } from './spec'
 import { TaggedDescription } from './TaggedDescription'
-import { ViewDial } from './ViewDial'
 
 export const TOOL = 'character-create'
 // v2: 2K became the default (same price on Nano Banana Pro, more detail in the face).
@@ -148,6 +152,8 @@ interface CharacterForm {
   gender: BodyGender
   framing: Framing
   angle: number
+  /** Height, aim and lens; without it the photographer's default, eye level and 85 mm. */
+  camera?: CameraSettings
   turnaround: boolean
   expression: Expression
   pose?: PosePick
@@ -182,6 +188,8 @@ interface CharacterMeta {
   roles: ('result' | 'character' | 'outfit' | 'setting' | 'object' | 'pose' | 'face')[]
   /** The @tag of each object reference, in order. */
   objectTags?: string[]
+  /** The camera set by hand, to put back in the form. */
+  camera?: CameraSettings
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -262,6 +270,7 @@ export default function CharacterCreateTool() {
   const [gender, setGender] = useState<BodyGender>('female')
   const [framing, setFraming] = useState<Framing>('face')
   const [angle, setAngle] = useState(0)
+  const [rig, setRig] = useState<CameraSettings>()
   const [turnaround, setTurnaround] = useState(false)
   const [expression, setExpression] = useState<Expression>('neutral')
   const [pose, setPose] = useState<PosePick>()
@@ -311,7 +320,7 @@ export default function CharacterCreateTool() {
   const livePose = pose && withLiveDetail(pose, customPoses)
   const liveFace = face && withLiveDetail(face, customFaces)
 
-  const spec: CharacterSpec = {
+  const baseSpec: CharacterSpec = {
     ...body,
     framing,
     angle,
@@ -321,6 +330,19 @@ export default function CharacterCreateTool() {
     ...(liveFace ? { face: liveFace } : {}),
     description: description.trim(),
   }
+  // A camera set by hand replaces the default one; a turnaround sheet keeps its own.
+  const camera = rig && !turnaround ? { ...rig, direction: angle } : undefined
+  const shot = camera && !bodyMissing ? describeShot(camera, characterSubject(baseSpec)) : undefined
+  const spec: CharacterSpec = shot ? { ...baseSpec, camera: shot } : baseSpec
+  // What the camera panel shows: the hand-set camera, or the default one at eye height.
+  const shown: CameraSettings = rig
+    ? { ...rig, direction: angle }
+    : {
+        ...DEFAULT_CAMERA,
+        direction: angle,
+        height: bodyMissing ? DEFAULT_CAMERA.height : characterSubject(baseSpec).eyeCm,
+        lens: '85mm',
+      }
   const posed = poseOf(spec)
   const characterImage = character.state.status === 'ready' ? character.state.prepared : undefined
   const outfitImage = outfit.state.status === 'ready' ? outfit.state.prepared : undefined
@@ -400,6 +422,7 @@ export default function CharacterCreateTool() {
       resolution: options.resolution,
       roles,
       objectTags: objectImages.map((o) => o.tag),
+      ...(camera ? { camera } : {}),
     }
     const runner = characterRunner({
       spec,
@@ -447,6 +470,7 @@ export default function CharacterCreateTool() {
     setGender(s.gender)
     setFraming(s.framing)
     setAngle(s.angle)
+    setRig(meta.camera && sanitizeCamera(meta.camera))
     setTurnaround(s.turnaround)
     setExpression(s.expression)
     setPose(s.pose && freshPick('pose', s.pose))
@@ -490,6 +514,7 @@ export default function CharacterCreateTool() {
       gender,
       framing,
       angle,
+      ...(rig ? { camera: rig } : {}),
       turnaround,
       expression,
       ...(pose ? { pose } : {}),
@@ -509,6 +534,7 @@ export default function CharacterCreateTool() {
       gender,
       framing,
       angle,
+      rig,
       turnaround,
       expression,
       pose,
@@ -527,6 +553,7 @@ export default function CharacterCreateTool() {
     setGender(f.gender)
     setFraming(f.framing)
     setAngle(f.angle)
+    setRig(f.camera && sanitizeCamera(f.camera))
     setTurnaround(f.turnaround)
     setExpression(f.expression)
     setPose(f.pose && freshPick('pose', f.pose))
@@ -974,58 +1001,70 @@ export default function CharacterCreateTool() {
             </div>
           </fieldset>
 
-          {/* 5. Where the camera stands. */}
+          {/* 7. The camera: the same panel as the Image Workflow's Camera node. */}
           <div>
-            <StepTitle n={7}>View</StepTitle>
-            <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
-              <ViewDial angle={angle} onChange={setAngle} disabled={turnaround || locked} />
-              <div className="min-w-0 flex-1 space-y-3">
-                <div>
-                  <p className="text-xl font-bold">
-                    {turnaround
-                      ? 'Turnaround sheet'
-                      : posed && angle === 0
-                        ? 'As in the pose'
-                        : view.name}
-                  </p>
-                  <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                    {turnaround
-                      ? 'Front, profile and back of the same person'
-                      : posed
-                        ? angle === 0
-                          ? 'Seen from the same side as the pose image'
-                          : `Turned ${Math.abs(angle)}° from the pose image`
-                        : view.detail}
-                  </p>
-                </div>
-                <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                  Drag the camera around the person, seen from above; the arrow is where they face.
-                  It snaps to front, ¾, profile and back, and stops at any angle in between. Arrow
-                  keys step 45°, with Shift 5°.
-                </p>
-                <label
-                  className={cn(
-                    'flex cursor-pointer items-center gap-3 rounded-2xl border p-3 transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-purple-500',
-                    turnaround
-                      ? 'border-purple-400 bg-purple-500/10'
-                      : 'border-zinc-200/80 bg-white/50 dark:border-white/10 dark:bg-white/[0.03]',
-                  )}
-                >
-                  <input
-                    type="checkbox"
-                    checked={turnaround}
-                    onChange={(event) => setTurnaround(event.target.checked)}
-                    className="size-4 accent-purple-600"
-                  />
-                  <span>
-                    <span className="block text-sm font-semibold">Turnaround sheet</span>
-                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-                      Front, profile and back side by side in one 16:9 image
-                    </span>
+            <StepTitle n={7} aside={turnaround ? 'A turnaround sheet is shot level' : undefined}>
+              Camera
+            </StepTitle>
+            <CameraPanel
+              camera={shown}
+              onChange={({ direction, ...part }) => {
+                if (direction !== undefined) setAngle(direction)
+                // Height, aim or lens set by hand replace the default camera.
+                if (Object.keys(part).length) setRig({ ...shown, ...part })
+              }}
+              disabled={locked}
+              subject={bodyMissing ? undefined : characterSubject(baseSpec)}
+              ownFraming="How much of the person shows is set by Framing above."
+              name={
+                turnaround
+                  ? 'Turnaround sheet'
+                  : rig
+                    ? undefined
+                    : `Default: ${posed && angle === 0 ? 'as in the pose' : view.name.toLowerCase()}, eye level, 85 mm`
+              }
+              note={
+                turnaround
+                  ? 'Front, profile and back of the same person, level and straight on; the height, aim and lens are not used.'
+                  : rig
+                    ? `Worked out for this person's height, pose and framing.${shot && !shot.level ? ' Not level: the proportion guide is left out so the angle can change the look.' : ''}`
+                    : `${posed ? (angle === 0 ? 'Seen from the same side as the pose image.' : `Turned ${Math.abs(angle)}° from the pose image.`) : view.detail} Move the camera up or down, tilt it or change the lens to set your own.`
+              }
+              words={turnaround ? undefined : shot?.words}
+              action={
+                rig && (
+                  <button
+                    type="button"
+                    onClick={() => setRig(undefined)}
+                    className="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium text-purple-700 hover:bg-purple-500/10 dark:text-purple-300"
+                  >
+                    Default camera
+                  </button>
+                )
+              }
+            >
+              <label
+                className={cn(
+                  'mt-3 flex cursor-pointer items-center gap-3 rounded-2xl border p-3 transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-purple-500',
+                  turnaround
+                    ? 'border-purple-400 bg-purple-500/10'
+                    : 'border-zinc-200/80 bg-white/50 dark:border-white/10 dark:bg-white/[0.03]',
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={turnaround}
+                  onChange={(event) => setTurnaround(event.target.checked)}
+                  className="size-4 accent-purple-600"
+                />
+                <span>
+                  <span className="block text-sm font-semibold">Turnaround sheet</span>
+                  <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                    Front, profile and back side by side in one 16:9 image
                   </span>
-                </label>
-              </div>
-            </div>
+                </span>
+              </label>
+            </CameraPanel>
           </div>
 
           {/* 8–9. The pose and the face, picked from the reference sheets. */}
@@ -1057,7 +1096,10 @@ export default function CharacterCreateTool() {
               </p>
             </div>
             <div className="min-w-0">
-              <StepTitle n={9} aside="Optional">
+              <StepTitle
+                n={9}
+                aside={faceHidden(spec) ? 'The face is not seen from behind' : 'Optional'}
+              >
                 Expression
               </StepTitle>
               <RefPicker
@@ -1127,6 +1169,12 @@ export default function CharacterCreateTool() {
                   ? `Sitting on @${objects.items[0].tag}, short black bob, silver hoop earrings…`
                   : 'Short black bob, freckles, light brown skin, silver hoop earrings…'
               }
+            />
+            <CameraConflicts
+              className="mt-2"
+              text={description}
+              camera={camera ?? { ...DEFAULT_CAMERA, direction: angle }}
+              ownFraming
             />
           </div>
 

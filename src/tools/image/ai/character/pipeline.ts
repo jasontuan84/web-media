@@ -25,6 +25,10 @@ export interface CharacterPlan {
   setting?: PreparedReference
   /** Things to put in the picture; the description tags them by name. */
   objects?: (PreparedReference & { tag: string })[]
+  /** The pose image itself, for a pose that is neither a sheet cell nor a saved one (Image Workflow). */
+  poseImage?: PreparedReference
+  /** The face image itself, likewise. */
+  faceImage?: PreparedReference
   model: ModelId
   format: OutputFormat
   seed: string
@@ -92,10 +96,12 @@ export function characterRunner(input: CharacterPlan): SlotRunner {
         case 'guide':
           return guideUrl()
         case 'pose':
+          if (plan.poseImage) return Promise.resolve(plan.poseImage.dataUrl)
           return pose
             ? refBlob('pose', pose, context.signal).then(toDataUrl)
             : Promise.reject(new Error('No pose picked.'))
         case 'face':
+          if (plan.faceImage) return Promise.resolve(plan.faceImage.dataUrl)
           return face
             ? refBlob('expression', face, context.signal).then(toDataUrl)
             : Promise.reject(new Error('No expression picked.'))

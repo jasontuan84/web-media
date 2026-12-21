@@ -117,6 +117,12 @@ export function useCustomRefs(kind: RefKind, gender: BodyGender) {
   return { items: all.filter((i) => i.kind === kind && i.gender === gender), error: problem }
 }
 
+/** Every saved pose and expression, of both genders, once they are read. */
+export async function allCustomRefs(): Promise<LoadedRef[]> {
+  await startCustomRefs()
+  return items
+}
+
 export function customRefById(id: string): LoadedRef | undefined {
   return items.find((i) => i.id === id)
 }

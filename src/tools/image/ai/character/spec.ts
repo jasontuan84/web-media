@@ -231,6 +231,53 @@ export interface CharacterSpec {
   /** A face from the reference sheets: it replaces `expression`. */
   face?: RefPick
   description: string
+  /**
+   * A shot set outside this tool (Image Workflow's Camera node): its words
+   * replace the CAMERA line, and a shot that is not level goes without the
+   * straight-on proportion guide, which would pull it back to level.
+   */
+  camera?: ShotOverride
+}
+
+export interface ShotOverride {
+  words: string
+  level: boolean
+  /** Added to the first sentence, where the shot weighs most: "from a low angle, looking up". */
+  lead?: string
+  /** How the angle changes the body's look, said with its measurements. */
+  perspective?: string
+}
+
+/**
+ * The proportions block under a shot from above or below. Its rules ask for
+ * the level view of a reference sheet (no bigger head, no longer legs), and
+ * the model kept to them over the camera: here they are the real body, and
+ * the angle may change how it looks.
+ */
+export function withPerspective(body: string, perspective: string): string {
+  return [
+    body
+      .replace(
+        ' Do not enlarge the head or face, as images often do: a head drawn too big makes the person look shorter.',
+        ' This is the real head, before the camera angle.',
+      )
+      .replace(' Do not enlarge or shrink the head.', '')
+      .replace(' Do not enlarge the head.', '')
+      .replace('elongated limbs, an oversized or undersized head, ', '')
+      .replace(
+        '- Keep exactly these proportions in every image, view, pose and outfit of this person.',
+        '- Keep exactly these real proportions; only the camera angle changes how they look.',
+      ),
+    `- PERSPECTIVE: these are the body's real measurements, and the camera angle changes how they look in the picture, as in any real photo: ${perspective}. Show this perspective; do not straighten it back to a level, front-on view.`,
+  ].join('\n')
+}
+
+/**
+ * Seen from behind (a back or three-quarter back view, not on a turnaround
+ * sheet): the face is not in the picture, so no expression is asked of it.
+ */
+export function faceHidden(spec: { angle?: number; turnaround?: boolean }): boolean {
+  return !spec.turnaround && Math.abs(normalizeAngle(spec.angle ?? 0)) >= 135
 }
 
 /** The picked pose, if the picture uses one: a turnaround sheet stands in the default pose. */
@@ -678,7 +725,7 @@ export function outfitLine(n: number, spec: Pick<CharacterSpec, 'framing' | 'tur
  * came out stepped back to the waist or the knees to show the clothes.
  */
 export function shotLine(
-  spec: Pick<CharacterSpec, 'framing' | 'age' | 'gender' | 'cm'>,
+  spec: Pick<CharacterSpec, 'framing' | 'age' | 'gender' | 'cm'> & { camera?: ShotOverride },
   outfit?: number,
   setting?: number,
   pose?: number,
@@ -694,6 +741,15 @@ export function shotLine(
       ? 'wearing a white "QT" T-shirt'
       : 'wearing the white "QT" studio set'
   const who = `${personWords(spec.age, spec.gender)} ${wearing}`
+  // A shot set outside: its lens and height are in the CAMERA line, its angle said here.
+  const angle = spec.camera?.lead ? `, photographed ${spec.camera.lead}` : ''
+  if (spec.camera) {
+    if (spec.framing === 'face')
+      return `A photorealistic close-up headshot of ${who}${angle}: a tight head-and-shoulders crop, not a bust shot or a medium close-up, ${where}.`
+    if (spec.framing === 'half')
+      return `A photorealistic medium shot of ${who}${posed}${angle}, cropped at the waist: not a three-quarter, cowboy or full-length shot, ${where}.`
+    return `A photorealistic full-length photo of ${who}${posed}, head to toe${angle}, ${where}.`
+  }
   if (spec.framing === 'face') {
     const { metres } = closeShot(spec, 'face')
     return `A photorealistic close-up headshot of ${who}: a tight head-and-shoulders crop, not a bust shot or a medium close-up. Shot on an 85 mm portrait lens at f/2.8 from about ${metres} m, the lens at eye level, ${where}.`
@@ -812,11 +868,11 @@ export function buildCharacterPrompt(spec: CharacterSpec, images: PromptImages =
 
   // A close-up shows no body to measure, and the whole-body numbers made the
   // model step back to show it.
-  lines.push(
+  const body =
     picked && images.pose
       ? bodyFor(spec).replace('arms reaching mid-thigh', 'arms long enough to reach mid-thigh')
-      : bodyFor(spec),
-  )
+      : bodyFor(spec)
+  lines.push(spec.camera?.perspective ? withPerspective(body, spec.camera.perspective) : body)
   if (images.guide) {
     const guide = guideLine(images.guide, spec.turnaround ? 'full' : spec.framing)
     // The mannequin stands on grey: with a setting, its backdrop must not win.
@@ -854,11 +910,15 @@ export function buildCharacterPrompt(spec: CharacterSpec, images: PromptImages =
     objects.length && description
       ? `${pose}, unless the description asks for another pose with the objects (sitting on, leaning on, holding); the body proportions stay the same`
       : pose
+  // From behind the face does not show: an expression for it only fought the view.
+  const expression = faceHidden(spec)
+    ? 'the face is turned away from the camera and not visible'
+    : expressions[spec.expression].prompt
   if (!(picked && images.pose) && !(face && images.face))
-    lines.push(`POSE AND EXPRESSION: ${posed}; ${expressions[spec.expression].prompt}.`)
+    lines.push(`POSE AND EXPRESSION: ${posed}; ${expression}.`)
   else {
     if (!poseText) lines.push(`POSE: ${posed}.`)
-    if (!faceText) lines.push(`EXPRESSION: ${expressions[spec.expression].prompt}.`)
+    if (!faceText) lines.push(`EXPRESSION: ${expression}.`)
   }
   // A seated pose in the studio keeps its chair or cube.
   const seat =
@@ -923,8 +983,11 @@ export function buildRefinePrompt(spec: CharacterSpec, images: PromptImages): st
  * instead: "from far away" made them step back to the knees.
  */
 export function cameraLine(
-  spec: Pick<CharacterSpec, 'framing' | 'turnaround' | 'cm' | 'age' | 'gender' | 'pose'>,
+  spec: Pick<CharacterSpec, 'framing' | 'turnaround' | 'cm' | 'age' | 'gender' | 'pose'> & {
+    camera?: ShotOverride
+  },
 ): string {
+  if (spec.camera) return spec.camera.words
   const clean = 'A clean photo: no measuring lines, rulers, numbers or labels.'
   const pose = poseOf(spec)
   if (spec.turnaround || spec.framing === 'full')
@@ -983,10 +1046,16 @@ export function isSideView(angle: number): boolean {
  * body stayed turned to the front and only the head turned.
  */
 export function usesGuide(
-  spec: Pick<CharacterSpec, 'framing' | 'turnaround'> & { angle?: number; pose?: PosePick },
+  spec: Pick<CharacterSpec, 'framing' | 'turnaround'> & {
+    angle?: number
+    pose?: PosePick
+    camera?: ShotOverride
+  },
 ): boolean {
   // The mannequin stands straight: it would undo a picked pose.
   if (poseOf(spec)) return false
+  // And it is drawn level: it would undo a shot from above or below.
+  if (spec.camera && !spec.camera.level) return false
   return !spec.turnaround && spec.framing !== 'face' && !isSideView(spec.angle ?? 0)
 }
 
@@ -997,6 +1066,7 @@ export type PlanImage =
 
 export function planImages(plan: {
   spec: Pick<CharacterSpec, 'framing' | 'turnaround'> & {
+    camera?: ShotOverride
     angle?: number
     pose?: PosePick
     face?: RefPick
@@ -1016,7 +1086,8 @@ export function planImages(plan: {
   if (!plan.result) plan.objects?.forEach((_, index) => order.push({ role: 'object', index }))
   // So are its pose and expression.
   if (!plan.result && poseOf(plan.spec)) order.push({ role: 'pose' })
-  if (!plan.result && plan.spec.face) order.push({ role: 'face' })
+  // A face to copy is not sent for a picture that shows the back of the head.
+  if (!plan.result && plan.spec.face && !faceHidden(plan.spec)) order.push({ role: 'face' })
   if (usesGuide(plan.spec)) order.push({ role: 'guide' })
   const numbers: PromptImages = {}
   order.forEach((image, i) => {

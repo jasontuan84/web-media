@@ -25,6 +25,7 @@ import {
   closeShot,
   defaultOutfit,
   expandTags,
+  faceHidden,
   HEAD_OVERSHOOT,
   isSideView,
   missingInput,
@@ -378,6 +379,18 @@ describe('prompt', () => {
     )
     expect(personWords(16, 'male')).toBe('a 16-year-old teenage boy')
     expect(personWords(11, 'female')).toBe('an 11-year-old girl')
+  })
+})
+
+describe('seen from behind', () => {
+  it('asks no expression of a face the picture does not show', () => {
+    const back = buildCharacterPrompt({ ...adult, angle: 180, expression: 'smile' })
+    expect(back).not.toContain('closed-mouth smile')
+    expect(back).toContain('the face is turned away from the camera and not visible')
+    expect(faceHidden({ angle: 135 })).toBe(true)
+    expect(faceHidden({ angle: 90 })).toBe(false)
+    // A turnaround sheet shows the front too.
+    expect(faceHidden({ angle: 180, turnaround: true })).toBe(false)
   })
 })
 

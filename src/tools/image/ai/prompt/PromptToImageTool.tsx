@@ -18,6 +18,9 @@ import { useDropZone } from '@/components/tool/FileDropArea'
 import { Button } from '@/components/ui/Button'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
+import { CameraConflicts, CameraPanel } from '../camera/CameraPanel'
+import { type CameraSettings, DEFAULT_CAMERA, sanitizeCamera } from '../camera/camera'
+import { cameraPrompt, withCamera } from '../camera/shot'
 import { GenerationCard } from './GenerationCard'
 import {
   clearAll,
@@ -56,12 +59,20 @@ const OPTIONS_KEY = 'prompt-to-image:options'
 /** The whole form as a project keeps it, run or not: put back when the project opens. */
 interface PromptForm {
   prompt: string
+  /** Where the camera stands; without it the prompt alone decides. */
+  camera?: CameraSettings
   options: PromptOptions
   references: PreparedReference[]
 }
 
 /** The form of a new project: every input at its default. */
 const EMPTY_FORM: PromptForm = { prompt: '', options: defaultOptions, references: [] }
+
+/** What a run with a camera keeps, to put the form back: the prompt as typed. */
+interface PromptMeta {
+  prompt: string
+  camera: CameraSettings
+}
 
 function loadOptions(): PromptOptions {
   try {
@@ -87,6 +98,7 @@ export default function PromptToImageTool() {
   const connection = useFalConnection()
   const generations = useGenerations()
   const [prompt, setPrompt] = useState('')
+  const [camera, setCamera] = useState<CameraSettings>()
   const [options, setOptionsState] = useState(loadOptions)
   const [advanced, setAdvanced] = useState(() => loadOptions().seed !== '')
   const promptRef = useRef<HTMLTextAreaElement>(null)
@@ -125,7 +137,16 @@ export default function PromptToImageTool() {
 
   function start() {
     if (!connection || !canGenerate || locked) return
-    setActiveId(generate(trimmed, options, connection.key, references.ready))
+    const meta: PromptMeta | undefined = camera && { prompt: trimmed, camera }
+    setActiveId(
+      generate(
+        withCamera(trimmed, camera),
+        options,
+        connection.key,
+        references.ready,
+        meta ? { title: trimmed, meta } : {},
+      ),
+    )
   }
 
   /** A result becomes a reference for the next run. */
@@ -138,7 +159,9 @@ export default function PromptToImageTool() {
   async function reuse(saved: Generation, scroll = true) {
     // A run read back from its project gets its images ready for fal again.
     const generation = await hydrate(saved)
-    setPrompt(generation.prompt)
+    const meta = generation.meta as PromptMeta | undefined
+    setPrompt(meta?.camera ? meta.prompt : generation.prompt)
+    setCamera(meta?.camera && sanitizeCamera(meta.camera))
     setOptionsState(generation.options)
     localStorage.setItem(OPTIONS_KEY, JSON.stringify(generation.options))
     if (generation.options.seed) setAdvanced(true)
@@ -152,13 +175,15 @@ export default function PromptToImageTool() {
   const form = useMemo<PromptForm>(
     () => ({
       prompt,
+      ...(camera ? { camera } : {}),
       options,
       references: references.items.flatMap((item) => (item.prepared ? [item.prepared] : [])),
     }),
-    [prompt, options, references.items],
+    [prompt, camera, options, references.items],
   )
   function applyForm(f: PromptForm) {
     setPrompt(f.prompt ?? '')
+    setCamera(f.camera && sanitizeCamera(f.camera))
     const next = sanitizeOptions(f.options)
     setOptionsState(next)
     localStorage.setItem(OPTIONS_KEY, JSON.stringify(next))
@@ -246,6 +271,8 @@ export default function PromptToImageTool() {
             }
             className="block min-h-28 w-full resize-y rounded-2xl border border-zinc-200 bg-white/70 px-4 py-3 text-[15px] leading-relaxed transition outline-none placeholder:text-zinc-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-black/20 dark:focus:border-purple-400/60"
           />
+
+          {camera && <CameraConflicts className="mt-2" text={prompt} camera={camera} />}
 
           <ReferencePicker references={references} disabled={locked} />
 
@@ -412,6 +439,39 @@ export default function PromptToImageTool() {
             disabled={locked}
             priceOf={(id) => formatPrice(prices.price(options.model, id))}
           />
+
+          {/* The same camera as the Image Workflow's Camera node. */}
+          <div className="space-y-4 border-t border-zinc-200/70 pt-4 dark:border-white/10">
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={!!camera}
+                onChange={(event) => setCamera(event.target.checked ? DEFAULT_CAMERA : undefined)}
+                className="mt-0.5 size-4 accent-purple-600"
+              />
+              <span>
+                <span className="block text-sm font-semibold">Camera</span>
+                <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                  {camera
+                    ? 'Shot direction, height, aim, lens and shot size, added to the prompt.'
+                    : 'Off: the prompt alone decides the angle. Turn on to set it by hand.'}
+                </span>
+              </span>
+            </label>
+            {camera && (
+              <CameraPanel
+                camera={camera}
+                onChange={(part) => setCamera({ ...camera, ...part })}
+                disabled={locked}
+                words={cameraPrompt(camera)}
+                note={
+                  refCount
+                    ? 'Named for a standing adult. When you edit an image, the model tends to keep its angle: the camera works best for new pictures.'
+                    : 'Named for a standing adult. An approximation: the model reads words, not a 3D camera.'
+                }
+              />
+            )}
+          </div>
 
           <div className="border-t border-zinc-200/70 pt-4 dark:border-white/10">
             <button

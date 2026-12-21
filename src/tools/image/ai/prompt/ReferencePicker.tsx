@@ -1,7 +1,8 @@
-import { CircleAlert, ImagePlus, LoaderCircle, Plus, X } from 'lucide-react'
+import { CircleAlert, FolderOpen, ImagePlus, LoaderCircle, Plus, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { cn } from '@/lib/cn'
+import { AssetPicker } from '../assets/AssetPicker'
 import { MAX_REFERENCES, referencesLeft } from './options'
 import {
   type PreparedReference,
@@ -120,6 +121,7 @@ export function ReferencePicker({ references, disabled }: Props) {
   const { items, add, remove, notice, setNotice } = references
   const input = useRef<HTMLInputElement>(null)
   const left = referencesLeft(items.length)
+  const [saved, setSaved] = useState(false)
 
   return (
     <div className="mt-4">
@@ -235,6 +237,26 @@ export function ReferencePicker({ references, disabled }: Props) {
               <Plus className="size-5" aria-hidden="true" />
               <span className="text-[11px] font-medium">Add</span>
             </button>
+          </li>
+        )}
+        {left > 0 && (
+          <li>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => setSaved(true)}
+              title="A result of any AI image tool, a photo used before, or one of your poses and expressions"
+              className="flex size-[4.5rem] flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-zinc-300 text-zinc-500 transition hover:border-purple-400 hover:bg-purple-500/5 hover:text-purple-600 disabled:opacity-50 dark:border-white/15 dark:text-zinc-400 dark:hover:border-purple-400/60 dark:hover:text-purple-300"
+            >
+              <FolderOpen className="size-5" aria-hidden="true" />
+              <span className="text-[11px] font-medium">Saved</span>
+            </button>
+            <AssetPicker
+              open={saved}
+              onClose={() => setSaved(false)}
+              onPick={(file) => add([file])}
+              title="Saved images: reference"
+            />
             <input
               ref={input}
               type="file"

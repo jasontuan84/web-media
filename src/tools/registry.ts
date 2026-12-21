@@ -13,6 +13,7 @@ import {
   Shirt,
   UsersRound,
   WandSparkles,
+  Workflow,
 } from 'lucide-react'
 import { mimeOf } from '@/lib/mime'
 import { acceptedMimeTypes } from './audio/convert/formats'
@@ -370,6 +371,35 @@ export const tools: ToolDefinition[] = [
     requires: 'fal',
     projects: true,
     load: () => import('./image/ai/expression/CloneExpressionTool'),
+  },
+  {
+    slug: 'image-workflow',
+    name: 'Image Workflow',
+    description:
+      'Chain the AI image tools as nodes on a canvas: wire photos and text into Prompt to Image, Photo Remix, Fashion Extract, Clone Pose, Clone Expression or Character Create, set size and camera, and run each Generate on its own. Runs on fal.ai with your key.',
+    category: 'image',
+    icon: Workflow,
+    accepts: [],
+    keywords: [
+      'ai',
+      'workflow',
+      'node',
+      'nodes',
+      'graph',
+      'pipeline',
+      'chain',
+      'canvas',
+      'template',
+      'camera',
+      'generate',
+      'fal',
+    ],
+    badge: 'ai',
+    requires: 'fal',
+    projects: true,
+    wide: true,
+    workspace: true,
+    load: () => import('./image/ai/workflow/WorkflowTool'),
   },
 ]
 
