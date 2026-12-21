@@ -300,8 +300,7 @@ export default function PhotoRemixTool() {
   // states are what changes; the slot objects are new each render.
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
   const form = useMemo<RemixForm>(() => {
-    const ready = (slot: Slot) =>
-      slot.state.status === 'ready' ? slot.state.prepared : undefined
+    const ready = (slot: Slot) => (slot.state.status === 'ready' ? slot.state.prepared : undefined)
     const images = {
       template: ready(template),
       original: template.state.status === 'ready' ? template.state.original : undefined,
@@ -325,8 +324,12 @@ export default function PhotoRemixTool() {
     setOptions(next)
     setAdvanced(next.seed !== '')
   }
-  useProjectForm(TOOL, form, applyForm, (run) => reuse(run, false), () =>
-    applyForm(EMPTY_FORM),
+  useProjectForm(
+    TOOL,
+    form,
+    applyForm,
+    (run) => reuse(run, false),
+    () => applyForm(EMPTY_FORM),
   )
 
   /** Opens the form's images in the viewer, starting at one of them. */

@@ -272,9 +272,7 @@ export function ObjectPicker({ objects, numbers, disabled, onRetag, onView }: Pr
               <span className="font-medium text-purple-700 dark:text-purple-200">
                 {items.length ? 'Add' : 'Add objects'}
               </span>
-              <span className="text-[10px] leading-tight">
-                {MAX_OBJECTS - items.length} more
-              </span>
+              <span className="text-[10px] leading-tight">{MAX_OBJECTS - items.length} more</span>
             </button>
           </li>
         )}

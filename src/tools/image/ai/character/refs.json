@@ -5,10 +5,7 @@
         "id": "standing",
         "label": "Standing",
         "seat": "none",
-        "size": [
-          480,
-          538
-        ],
+        "size": [480, 538],
         "items": [
           "Hands on hips",
           "Hand on hip, legs crossed",
@@ -48,10 +45,7 @@
         "id": "playful",
         "label": "Playful",
         "seat": "none",
-        "size": [
-          480,
-          538
-        ],
+        "size": [480, 538],
         "items": [
           "Peace sign",
           "Arms out, one knee lifted",
@@ -91,10 +85,7 @@
         "id": "chair",
         "label": "Chair",
         "seat": "chair",
-        "size": [
-          465,
-          517
-        ],
+        "size": [465, 517],
         "items": [
           "Legs crossed, hand on knee",
           "Straddling backwards",
@@ -134,10 +125,7 @@
         "id": "seated",
         "label": "Seated",
         "seat": "block",
-        "size": [
-          465,
-          516
-        ],
+        "size": [465, 516],
         "items": [
           "Knees hugged",
           "Legs crossed, leaning on a hand",
@@ -177,10 +165,7 @@
         "id": "floor",
         "label": "Floor",
         "seat": "floor",
-        "size": [
-          465,
-          517
-        ],
+        "size": [465, 517],
         "items": [
           "Leaning on a hand, hand in hair",
           "Knee up, chin on hand",
@@ -221,10 +206,7 @@
       {
         "id": "set-1",
         "label": "Set 1",
-        "size": [
-          462,
-          514
-        ],
+        "size": [462, 514],
         "items": [
           "Neutral",
           "Soft smile",
@@ -263,10 +245,7 @@
       {
         "id": "set-2",
         "label": "Set 2",
-        "size": [
-          462,
-          514
-        ],
+        "size": [462, 514],
         "items": [
           "Smirk",
           "Kissy lips",
@@ -305,10 +284,7 @@
       {
         "id": "set-3",
         "label": "Set 3",
-        "size": [
-          462,
-          514
-        ],
+        "size": [462, 514],
         "items": [
           "Gentle smile",
           "Nervous grin",
@@ -352,10 +328,7 @@
         "id": "standing",
         "label": "Standing",
         "seat": "none",
-        "size": [
-          480,
-          538
-        ],
+        "size": [480, 538],
         "items": [
           "Arms at sides",
           "Relaxed, hands by thighs",
@@ -395,10 +368,7 @@
         "id": "playful",
         "label": "Playful",
         "seat": "none",
-        "size": [
-          480,
-          538
-        ],
+        "size": [480, 538],
         "items": [
           "Thumbs up",
           "Finger guns",
@@ -438,10 +408,7 @@
         "id": "chair",
         "label": "Chair",
         "seat": "chair",
-        "size": [
-          465,
-          516
-        ],
+        "size": [465, 516],
         "items": [
           "Straddling backwards",
           "Upright, hands on knees",
@@ -481,10 +448,7 @@
         "id": "seated",
         "label": "Seated",
         "seat": "block",
-        "size": [
-          465,
-          516
-        ],
+        "size": [465, 516],
         "items": [
           "Leaning forward, hands hanging",
           "Ankle on knee, hand on seat",
@@ -524,10 +488,7 @@
         "id": "floor",
         "label": "Floor",
         "seat": "floor",
-        "size": [
-          464,
-          517
-        ],
+        "size": [464, 517],
         "items": [
           "Knee up, arm on knee",
           "Knees up, arms on knees",
@@ -568,10 +529,7 @@
       {
         "id": "set-1",
         "label": "Set 1",
-        "size": [
-          462,
-          514
-        ],
+        "size": [462, 514],
         "items": [
           "Neutral",
           "Slight smile",
@@ -610,10 +568,7 @@
       {
         "id": "set-2",
         "label": "Set 2",
-        "size": [
-          462,
-          514
-        ],
+        "size": [462, 514],
         "items": [
           "Stern",
           "Calm, eyes lowered",
@@ -652,10 +607,7 @@
       {
         "id": "set-3",
         "label": "Set 3",
-        "size": [
-          462,
-          514
-        ],
+        "size": [462, 514],
         "items": [
           "Furious, shouting",
           "Flat, serious",

@@ -235,8 +235,12 @@ export default function FashionExtractTool() {
     setOptions(next)
     setAdvanced(next.seed !== '')
   }
-  useProjectForm(TOOL, form, applyForm, (run) => reuse(run, false), () =>
-    applyForm(EMPTY_FORM),
+  useProjectForm(
+    TOOL,
+    form,
+    applyForm,
+    (run) => reuse(run, false),
+    () => applyForm(EMPTY_FORM),
   )
 
   function view() {
@@ -359,8 +363,7 @@ export default function FashionExtractTool() {
                 </span>
               </p>
               <p className="text-xs whitespace-nowrap text-zinc-500 tabular-nums dark:text-zinc-400">
-                {options.count > 1 ? `${formatPrice(total)} for ${options.count} · ` : ''}list
-                price
+                {options.count > 1 ? `${formatPrice(total)} for ${options.count} · ` : ''}list price
               </p>
             </div>
             <Button
@@ -431,9 +434,9 @@ export default function FashionExtractTool() {
           <p className="mt-3 flex items-start gap-2 text-xs text-zinc-500 dark:text-zinc-400">
             <Cloud className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <span>
-              Runs on fal.ai: the photo (scaled to 1536 px at most, without location or camera
-              data) and your details are sent with your key and billed to your fal account. Only
-              use photos of people who agreed to it.{' '}
+              Runs on fal.ai: the photo (scaled to 1536 px at most, without location or camera data)
+              and your details are sent with your key and billed to your fal account. Only use
+              photos of people who agreed to it.{' '}
               <Link to="/settings#ai" className="underline decoration-dotted hover:text-purple-600">
                 AI settings
               </Link>

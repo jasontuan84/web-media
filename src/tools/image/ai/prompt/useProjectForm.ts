@@ -1,5 +1,10 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { currentProjectId, projectById, startProjects, subscribeProjects } from '@/ai/projects/store'
+import {
+  currentProjectId,
+  projectById,
+  startProjects,
+  subscribeProjects,
+} from '@/ai/projects/store'
 import { type Generation, latestRun, loadDraft, saveDraft } from './generations'
 
 /** A pause in typing or clicking before the form is saved. */

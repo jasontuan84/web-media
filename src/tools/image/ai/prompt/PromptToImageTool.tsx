@@ -165,8 +165,12 @@ export default function PromptToImageTool() {
     setAdvanced(next.seed !== '')
     references.replace(f.references ?? [])
   }
-  useProjectForm(PROMPT_TOOL, form, applyForm, (run) => reuse(run, false), () =>
-    applyForm(EMPTY_FORM),
+  useProjectForm(
+    PROMPT_TOOL,
+    form,
+    applyForm,
+    (run) => reuse(run, false),
+    () => applyForm(EMPTY_FORM),
   )
 
   return (
