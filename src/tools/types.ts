@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 
-export type CategoryId = 'audio' | 'video' | 'image'
+export type CategoryId = 'audio' | 'video' | 'image' | 'personal'
 
 export interface ToolCategory {
   id: CategoryId
@@ -10,6 +10,11 @@ export interface ToolCategory {
   icon: LucideIcon
   /** MIME patterns a file must match to be suggested this category. */
   accepts: string[]
+  /**
+   * Shown only once this cloud AI service is connected in Settings, like the
+   * tools that need it.
+   */
+  requires?: 'fal'
 }
 
 export interface ToolDefinition {

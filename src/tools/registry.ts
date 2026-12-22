@@ -2,6 +2,7 @@ import {
   ArrowRightLeft,
   AudioWaveform,
   Clapperboard,
+  ContactRound,
   FileImage,
   FileVideo,
   Images,
@@ -401,6 +402,30 @@ export const tools: ToolDefinition[] = [
     workspace: true,
     inHeader: true,
     load: () => import('./image/ai/workflow/WorkflowTool'),
+  },
+  {
+    slug: 'characters',
+    name: 'Characters',
+    description:
+      'Keep your characters once: a photo with gender, age, height and notes. Pick them in Character Create, Photo Remix, Prompt to Image and Image Workflow so every picture keeps the same person.',
+    category: 'personal',
+    icon: ContactRound,
+    accepts: [],
+    keywords: [
+      'ai',
+      'character',
+      'person',
+      'persona',
+      'personalization',
+      'profile',
+      'consistency',
+      'face',
+      'library',
+      'fal',
+    ],
+    badge: 'new',
+    requires: 'fal',
+    load: () => import('./personal/characters/CharactersTool'),
   },
 ]
 

@@ -1,13 +1,15 @@
 import { Download, FolderOpen, Settings, ShieldCheck } from 'lucide-react'
 import { NavLink } from 'react-router'
+import { useFalConnection } from '@/ai/fal/connection'
 import { cn } from '@/lib/cn'
 import { promptInstall, useCanInstall } from '@/pwa/install'
-import { categories, categoryOrder } from '@/tools/categories'
+import { categories, visibleCategories } from '@/tools/categories'
 import { FalBalance } from './FalBalance'
 import { Logo } from './Logo'
 
 export function Header() {
   const canInstall = useCanInstall()
+  const aiConnected = !!useFalConnection()
 
   return (
     <header className="dark:bg-night-950/50 sticky top-0 z-40 border-b border-white/40 bg-white/50 backdrop-blur-2xl dark:border-white/[0.06]">
@@ -15,7 +17,7 @@ export function Header() {
         <div className="flex items-center gap-8">
           <Logo />
           <nav aria-label="Categories" className="hidden items-center gap-1 sm:flex">
-            {categoryOrder.map((id) => (
+            {visibleCategories(aiConnected).map((id) => (
               <NavLink
                 key={id}
                 to={{ pathname: '/', hash: `#${id}` }}

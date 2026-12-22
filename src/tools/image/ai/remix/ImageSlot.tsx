@@ -1,7 +1,17 @@
-import { CircleAlert, FolderOpen, ImagePlus, LoaderCircle, RefreshCw, X } from 'lucide-react'
+import {
+  CircleAlert,
+  ContactRound,
+  FolderOpen,
+  ImagePlus,
+  LoaderCircle,
+  RefreshCw,
+  X,
+} from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useDropZone } from '@/components/tool/FileDropArea'
 import { cn } from '@/lib/cn'
+import { CharacterPicker } from '@/tools/personal/characters/CharacterPicker'
+import { type Character, characterFile } from '@/tools/personal/characters/characters'
 import { AssetPicker } from '../assets/AssetPicker'
 import {
   type PreparedReference,
@@ -128,6 +138,11 @@ interface Props {
   disabled?: boolean
   /** Opens the image in the viewer, once it is ready. */
   onView?: () => void
+  /**
+   * Offers the user's characters too: picking one sets their photo here,
+   * then calls `onPick` for what else the tool takes from them.
+   */
+  characters?: { fills: string; onPick?: (character: Character) => void }
 }
 
 /** A drop target for one image: click, drop, or paste while focused. */
@@ -141,6 +156,7 @@ export function ImageSlot({
   variant,
   disabled,
   onView,
+  characters,
 }: Props) {
   const { state, set, clear } = slot
   const input = useRef<HTMLInputElement>(null)
@@ -152,6 +168,7 @@ export function ImageSlot({
   const viewable = state.status === 'ready' && !!onView
   const open = () => (viewable ? onView?.() : pick())
   const [saved, setSaved] = useState(false)
+  const [picking, setPicking] = useState(false)
 
   const preview = state.thumbUrl && (
     <img
@@ -371,14 +388,37 @@ export function ImageSlot({
         )}
       </div>
       {!disabled && (
-        <button
-          type="button"
-          onClick={() => setSaved(true)}
-          className="mt-1.5 inline-flex items-center gap-1 rounded-md px-1 text-xs font-medium text-purple-700 hover:underline dark:text-purple-300"
-        >
-          <FolderOpen className="size-3.5" aria-hidden="true" />
-          From saved images
-        </button>
+        <div className="mt-1.5 flex flex-wrap gap-x-3">
+          {characters && (
+            <button
+              type="button"
+              onClick={() => setPicking(true)}
+              className="inline-flex items-center gap-1 rounded-md px-1 text-xs font-medium text-pink-700 hover:underline dark:text-pink-300"
+            >
+              <ContactRound className="size-3.5" aria-hidden="true" />
+              From my characters
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setSaved(true)}
+            className="inline-flex items-center gap-1 rounded-md px-1 text-xs font-medium text-purple-700 hover:underline dark:text-purple-300"
+          >
+            <FolderOpen className="size-3.5" aria-hidden="true" />
+            From saved images
+          </button>
+        </div>
+      )}
+      {picking && characters && (
+        <CharacterPicker
+          fills={characters.fills}
+          onClose={() => setPicking(false)}
+          onPick={(character) => {
+            const file = characterFile(character)
+            if (file) set(file)
+            characters.onPick?.(character)
+          }}
+        />
       )}
       <AssetPicker
         open={saved}

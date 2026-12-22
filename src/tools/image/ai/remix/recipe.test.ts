@@ -79,14 +79,49 @@ describe('steps', () => {
 describe('swap prompt', () => {
   it('with only a person, swaps face, hair and body and keeps everything else', () => {
     const prompt = buildRemixPrompt(swaps('person'))
-    expect(prompt).toContain('Replace the person in image 1 with the person in image 2')
-    expect(prompt).toContain('face')
-    expect(prompt).toContain('hair')
-    expect(prompt).toContain('body shape')
-    expect(prompt).toContain('keeping the pose, facial expression and gaze of image 1')
-    expect(prompt).toContain('Keep the outfit, shoes and accessories of image 1 unchanged.')
+    expect(prompt).toContain('with the person of image 2 in place of the person in it')
+    expect(prompt).not.toContain('Edit image 1')
+    expect(prompt).toContain('IDENTITY: the person is the one in image 2')
+    expect(prompt).toContain('every mole, freckle or mark')
+    expect(prompt).toContain('makeup of image 2')
+    expect(prompt).toContain('Show the facial expression of image 1 on this face')
+    expect(prompt).toContain('HAIR: copy the hair of image 2 exactly')
+    expect(prompt).toContain('Do not keep the hairstyle of image 1')
+    expect(prompt).toContain('BODY: the build of the person in image 2')
+    expect(prompt).toContain('Keep the clothes, shoes, bags and jewellery of image 1 unchanged.')
     expect(prompt).toContain('Keep the background, setting and props of image 1 unchanged.')
     expect(prompt).not.toContain('image 3')
+    expect(prompt).not.toContain('BODY PROPORTIONS')
+  })
+
+  it('takes a picked character’s height for the body, unless the details give one', () => {
+    const prompt = buildRemixPrompt(swaps('person'), '', '', { cm: 165, gender: 'female' })
+    expect(prompt).toContain('at the proportions below')
+    expect(prompt).toContain('Height: 165 cm, shown only through proportions (female)')
+    expect(buildRemixPrompt(swaps('person'), '180 cm', '180 cm', { cm: 165 })).toContain(
+      'Height: 180 cm',
+    )
+    // Without a new person, the template's own body stays.
+    expect(buildRemixPrompt(swaps('outfit'), '', '', { cm: 165 })).not.toContain('BODY PROPORTIONS')
+  })
+
+  it('lists a picked character’s height as coming from the person', () => {
+    const line = recipeLines(swaps('person'), false, '', { cm: 165 }).find((l) =>
+      l.what.startsWith('Body proportions'),
+    )
+    expect(line).toEqual({ what: 'Body proportions for 165 cm', from: 'person' })
+    expect(
+      recipeLines(swaps('person'), false, '170cm', { cm: 165 }).find((l) =>
+        l.what.startsWith('Body proportions'),
+      ),
+    ).toEqual({ what: 'Body proportions for 170 cm', from: 'details' })
+  })
+
+  it('with a person and an outfit, leaves hair accessories with the old hair', () => {
+    expect(buildRemixPrompt(swaps('person', 'outfit'))).toContain(
+      'hair accessories go with the old hair',
+    )
+    expect(buildRemixPrompt(swaps('outfit'))).not.toContain('hair accessories')
   })
 
   it('with only an outfit, keeps the person and the background', () => {

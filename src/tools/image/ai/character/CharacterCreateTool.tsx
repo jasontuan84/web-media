@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/Button'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
+import { type Character, withNotes } from '@/tools/personal/characters/characters'
 import { CameraConflicts, CameraPanel } from '../camera/CameraPanel'
 import { type CameraSettings, DEFAULT_CAMERA, sanitizeCamera } from '../camera/camera'
 import { describeShot } from '../camera/shot'
@@ -688,6 +689,19 @@ export default function CharacterCreateTool() {
     },
   }
 
+  /** A saved character: their photo is set by the slot; their body and notes fill the form. */
+  function pickCharacter(c: Character) {
+    // The sheets differ for women and men: a pick does not carry over.
+    if (c.gender !== gender) {
+      setPose(undefined)
+      setFace(undefined)
+    }
+    setGender(c.gender)
+    setAgeText(String(c.age))
+    setHeightText(String(c.cm))
+    setDescription((d) => withNotes(d, c.notes, MAX_DESCRIPTION))
+  }
+
   /** A result becomes the character photo: other views and expressions keep the same face. */
   function toCharacter(blob: Blob, name: string) {
     character.set(new File([blob], name, { type: blob.type }))
@@ -763,6 +777,11 @@ export default function CharacterCreateTool() {
                 number={imageNumbers.character}
                 disabled={locked}
                 onView={() => view2('character')}
+                characters={{
+                  fills:
+                    'Sets the character photo, gender, age and height, and adds the notes to the description.',
+                  onPick: pickCharacter,
+                }}
               />
             </div>
             <div className="min-w-0">

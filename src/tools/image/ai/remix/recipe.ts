@@ -5,7 +5,10 @@
  */
 
 import { type ModelId, models, referencesCost, type SizePreset } from '../prompt/options'
-import { parseHeight, proportionsPrompt } from './body'
+import { type HeightSpec, parseHeight, proportionsPrompt } from './body'
+
+/** A height and gender given apart from the details: those of a picked character. */
+export type PersonBody = Pick<HeightSpec, 'cm' | 'gender'>
 
 /** The images a remix can take besides the template, in the order they are sent. */
 export type SwapRole = 'person' | 'outfit' | 'setting'
@@ -46,9 +49,12 @@ export function recipeLines(
   swaps: Set<SwapRole>,
   keepOriginal = false,
   details = '',
+  /** The person's own height (a picked character); a height in the details wins. */
+  body?: PersonBody,
 ): RecipeLine[] {
   const kept = keepOriginal && canKeepOriginal(swaps, details)
-  const height = parseHeight(details)
+  const written = parseHeight(details)
+  const height = written ?? (swaps.has('person') ? body : undefined)
   return [
     {
       what: kept ? 'Face, hair & skin (original pixels)' : 'Face, hair & body',
@@ -56,7 +62,14 @@ export function recipeLines(
     },
     { what: 'Outfit', from: swaps.has('outfit') ? 'outfit' : 'template' },
     { what: 'Setting', from: swaps.has('setting') ? 'setting' : 'template' },
-    ...(height ? [{ what: `Body proportions for ${height.cm} cm`, from: 'details' as const }] : []),
+    ...(height
+      ? [
+          {
+            what: `Body proportions for ${height.cm} cm`,
+            from: written ? ('details' as const) : ('person' as const),
+          },
+        ]
+      : []),
     { what: 'Pose & expression', from: 'template' },
     { what: 'Camera & light', from: 'template' },
   ]
@@ -148,27 +161,36 @@ export function buildRemixPrompt(
   details = '',
   /** Where a height is read from: the details, even when they go to the blend step. */
   bodyFrom = details,
+  /** The person's own height and gender (a picked character); a height in the details wins. */
+  body?: PersonBody,
 ): string {
   const n = imageNumbers(swaps)
-  const height = parseHeight(bodyFrom)
-  const lines = [
-    `Image 1 is the template photo. Edit image 1 and keep it as it is wherever this does not say otherwise: the same composition, framing, camera angle, height and distance, lens, lighting, colour grading, pose, gesture, hands and fingers, gaze, facial expression and mood, with the person at the same place${height ? '' : ' and size'} in the frame.`,
-  ]
+  const height = parseHeight(bodyFrom) ?? (n.person ? body : undefined)
+  const at = `with the person at the same place${height ? '' : ' and size'} in the frame`
+  const lines = n.person
+    ? // The change named first, as a new photo: "edit image 1" made models keep its face.
+      [
+        `Image 1 is the template photo; image ${n.person} shows another person. Make the photo of image 1 again with the person of image ${n.person} in place of the person in it. From image 1 keep the composition, framing, camera angle, height and distance, lens, lighting, colour grading, pose, gesture, hands and fingers, gaze, facial expression and mood, ${at}.`,
+        personLines(n.person, !!height),
+      ]
+    : [
+        `Image 1 is the template photo. Edit image 1 and keep it as it is wherever this does not say otherwise: the same composition, framing, camera angle, height and distance, lens, lighting, colour grading, pose, gesture, hands and fingers, gaze, facial expression and mood, ${at}.`,
+      ]
   // One clear change, named first: vague edits make the model redraw more than asked.
   if (n.outfit && !n.person) lines.push('Change only the clothing.')
-
-  lines.push(
-    n.person
-      ? `Replace the person in image 1 with the person in image ${n.person}: take their face and facial features, skin tone, hair (cut, length and colour) and body shape from image ${n.person}, so they are clearly recognisable as that person, while keeping the pose, facial expression and gaze of image 1. Take nothing else from image ${n.person}: not its clothes, pose, light or background.`
-      : height
+  if (!n.person)
+    lines.push(
+      height
         ? 'Keep the person in image 1: the same face, facial features, makeup, skin tone and skin texture, and hair. Do not retouch or beautify them. Only their body takes the proportions below.'
         : 'Keep the person in image 1 as they are: the same face, facial features, makeup, skin tone and skin texture, hair and body. Do not retouch, reshape or beautify them.',
-  )
+    )
 
   lines.push(
     n.outfit
-      ? `Dress the person in the outfit from image ${n.outfit}: the same garments, colours, materials, patterns, shoes and accessories, fitted naturally to the pose and body of image 1, with natural folds, drape and shadows in the light of image 1, not pasted on. Take only the items image ${n.outfit} actually shows: shoes, socks, bags, jewellery and accessories it does not show stay exactly as they are in image 1. Ignore whoever wears it in image ${n.outfit}, and any text or labels around it.`
-      : 'Keep the outfit, shoes and accessories of image 1 unchanged.',
+      ? `Dress the person in the outfit from image ${n.outfit}: the same garments, colours, materials, patterns, shoes and accessories, fitted naturally to the pose and body of image 1, with natural folds, drape and shadows in the light of image 1, not pasted on. Take only the items image ${n.outfit} actually shows: shoes, socks, bags, jewellery and accessories it does not show stay exactly as they are in image 1${n.person ? ' (hair accessories go with the old hair)' : ''}. Ignore whoever wears it in image ${n.outfit}, and any text or labels around it.`
+      : n.person
+        ? 'Keep the clothes, shoes, bags and jewellery of image 1 unchanged. Hair accessories of image 1 go with its hair: keep them only where the new hair can hold them naturally.'
+        : 'Keep the outfit, shoes and accessories of image 1 unchanged.',
   )
 
   lines.push('Keep the background, setting and props of image 1 unchanged.')
@@ -178,6 +200,20 @@ export function buildRemixPrompt(
   if (extra) lines.push(`Also: ${extra}`)
   lines.push('Photorealistic, seamless and natural, with no sign of editing.')
   return lines.join('\n')
+}
+
+/**
+ * Who the new person is: their face, hair and build from their photo, as
+ * Character Create's IDENTITY line asks. Only "face, hair (cut, length and
+ * colour)" let models keep the template's face, makeup and hairstyle (a braid
+ * with its hair tie stayed a braid).
+ */
+function personLines(n: number, proportions: boolean): string {
+  return [
+    `IDENTITY: the person is the one in image ${n}, recognisable at a glance as the same person; nothing of the face of the person in image 1 stays. Copy exactly from image ${n}: the face shape and jawline, the chin, the eyes (size, shape, eyelids, colour), the eyebrows (shape and thickness), the nose, the lips, the skin tone and texture, and every mole, freckle or mark in the same place. Their makeup is the makeup of image ${n} (lip colour too), not that of image 1. Show the facial expression of image 1 on this face without changing its features. Do not beautify, slim or restyle the face. The face is small in a body shot: keep it sharp and detailed at that size so the likeness holds, and do not draw the head bigger to show it.`,
+    `HAIR: copy the hair of image ${n} exactly: the length, colour, texture and waves or curls, the parting and its side, the fringe, the volume, and how it is worn (loose, tied, braided or up, as in image ${n}). Do not keep the hairstyle of image 1: no braid, ponytail, bun or hair tie of image 1 unless image ${n} has it. Let the hair fall naturally for the pose and head tilt of image 1.`,
+    `BODY: the build of the person in image ${n} (shoulders, frame and weight)${proportions ? ', at the proportions below' : ''}. Take nothing else from image ${n}: not its clothes, pose, light or background.`,
+  ].join('\n')
 }
 
 /** The blend step's prompt, for a single composite image. */

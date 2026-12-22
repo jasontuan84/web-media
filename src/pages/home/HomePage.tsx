@@ -3,7 +3,7 @@ import { useDeferredValue, useState } from 'react'
 import { useFalConnection } from '@/ai/fal/connection'
 import { mimeOf } from '@/lib/mime'
 import { usePendingFile } from '@/lib/pendingFile'
-import { categories, categoryOrder } from '@/tools/categories'
+import { categories, visibleCategories } from '@/tools/categories'
 import { categoryForFile, searchTools, tools, toolsIn } from '@/tools/registry'
 import { CategorySection } from './CategorySection'
 import { Hero } from './Hero'
@@ -47,7 +47,7 @@ export function HomePage() {
         </div>
 
         <div className="grid gap-8">
-          {categoryOrder.map((id) => (
+          {visibleCategories(aiConnected).map((id) => (
             <CategorySection
               key={id}
               category={categories[id]}

@@ -6,6 +6,7 @@ import { type PreparedReference, toDataUrl } from '../prompt/references'
 import {
   buildBlendPrompt,
   buildRemixPrompt,
+  type PersonBody,
   type RemixStep,
   remixSteps,
   type SwapRole,
@@ -23,6 +24,8 @@ export interface RemixPlan {
   /** The template at full size: when set, only the new outfit is laid over it. */
   original?: PreparedReference
   details: string
+  /** The person's own height and gender (a picked character). */
+  body?: PersonBody
   model: ModelId
   format: OutputFormat
   seed: string
@@ -149,7 +152,7 @@ export function remixRunner(plan: RemixPlan): SlotRunner {
       current = await edit(
         plan,
         context,
-        buildRemixPrompt(swaps, plan.setting ? '' : plan.details, plan.details),
+        buildRemixPrompt(swaps, plan.setting ? '' : plan.details, plan.details, plan.body),
         images,
       )
     }

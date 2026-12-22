@@ -1,5 +1,6 @@
 import {
   ClipboardCopy,
+  ContactRound,
   Copy,
   FolderOpen,
   Group,
@@ -13,6 +14,8 @@ import { useMemo, useRef, useState } from 'react'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { Segmented } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
+import { CharacterPicker } from '@/tools/personal/characters/CharacterPicker'
+import { characterFile } from '@/tools/personal/characters/characters'
 import { AssetPicker } from '../assets/AssetPicker'
 import { CameraConflicts, CameraPanel } from '../camera/CameraPanel'
 import { sanitizeCamera } from '../camera/camera'
@@ -444,6 +447,7 @@ function ImageSettings({
   const url = useObjectUrl(image?.blob)
   const input = useRef<HTMLInputElement>(null)
   const [saved, setSaved] = useState(false)
+  const [picking, setPicking] = useState(false)
   return (
     <div className="space-y-3">
       <button
@@ -492,10 +496,24 @@ function ImageSettings({
           <FolderOpen className="size-3.5" aria-hidden="true" />
           From saved images
         </ActionButton>
+        <ActionButton onClick={() => setPicking(true)}>
+          <ContactRound className="size-3.5" aria-hidden="true" />
+          From my characters
+        </ActionButton>
       </div>
+      {picking && (
+        <CharacterPicker
+          fills="Sets their photo as this image. Their gender, age, height and notes go in a Character Create node: Fill from a character."
+          onClose={() => setPicking(false)}
+          onPick={(character) => {
+            const file = characterFile(character)
+            if (file) onChooseImage(node, file)
+          }}
+        />
+      )}
       <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
         Saved images are the results of every AI image tool, the photos their runs were sent with,
-        and your poses and expressions.
+        and your poses and expressions. My characters are the people you keep in Personalization.
       </p>
       <AssetPicker
         open={saved}

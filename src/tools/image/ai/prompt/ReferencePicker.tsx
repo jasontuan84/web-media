@@ -1,7 +1,17 @@
-import { CircleAlert, FolderOpen, ImagePlus, LoaderCircle, Plus, X } from 'lucide-react'
+import {
+  CircleAlert,
+  ContactRound,
+  FolderOpen,
+  ImagePlus,
+  LoaderCircle,
+  Plus,
+  X,
+} from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { cn } from '@/lib/cn'
+import { CharacterPicker } from '@/tools/personal/characters/CharacterPicker'
+import { characterFile } from '@/tools/personal/characters/characters'
 import { AssetPicker } from '../assets/AssetPicker'
 import { MAX_REFERENCES, referencesLeft } from './options'
 import {
@@ -122,6 +132,7 @@ export function ReferencePicker({ references, disabled }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const left = referencesLeft(items.length)
   const [saved, setSaved] = useState(false)
+  const [picking, setPicking] = useState(false)
 
   return (
     <div className="mt-4">
@@ -257,6 +268,30 @@ export function ReferencePicker({ references, disabled }: Props) {
               onPick={(file) => add([file])}
               title="Saved images: reference"
             />
+          </li>
+        )}
+        {left > 0 && (
+          <li>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => setPicking(true)}
+              title="One of your characters: their photo is added as a reference"
+              className="flex size-[4.5rem] flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-zinc-300 text-zinc-500 transition hover:border-pink-400 hover:bg-pink-500/5 hover:text-pink-600 disabled:opacity-50 dark:border-white/15 dark:text-zinc-400 dark:hover:border-pink-400/60 dark:hover:text-pink-300"
+            >
+              <ContactRound className="size-5" aria-hidden="true" />
+              <span className="text-[11px] font-medium">Character</span>
+            </button>
+            {picking && (
+              <CharacterPicker
+                fills="Adds their photo as a reference image. Say in the prompt what they should do: “the woman from the reference, reading in a café”."
+                onClose={() => setPicking(false)}
+                onPick={(character) => {
+                  const file = characterFile(character)
+                  if (file) add([file])
+                }}
+              />
+            )}
             <input
               ref={input}
               type="file"

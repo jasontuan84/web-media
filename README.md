@@ -33,6 +33,7 @@ Your files never leave your device.
 - [Settings and AI Connect](#settings-and-ai-connect)
 - [Projects](#projects)
 - [Saved images](#saved-images)
+- [Personalization: Characters](#personalization-characters)
 - [Project structure](#project-structure)
 - [Adding a tool](#adding-a-tool)
 - [Limitations](#limitations)
@@ -51,7 +52,7 @@ Your files never leave your device.
 ## Features
 
 - **Private by design**: media tools process everything locally in the browser. Nothing is uploaded to a server.
-- **Optional cloud AI**: connect your own fal.ai key in Settings to unlock AI image tools (Prompt to Image, Photo Remix, Character Create, Fashion Item Extraction, Clone Pose, Clone Expression) and Image Workflow, which chains them as nodes on a canvas. They are the only tools that send anything out: the prompt and the images you attach, straight to fal.ai, billed to your fal account.
+- **Optional cloud AI**: connect your own fal.ai key in Settings to unlock AI image tools (Prompt to Image, Photo Remix, Character Create, Fashion Item Extraction, Clone Pose, Clone Expression) and Image Workflow, which chains them as nodes on a canvas, plus the Personalization block, where you keep your own characters to reuse in those tools. They are the only tools that send anything out: the prompt and the images you attach, straight to fal.ai, billed to your fal account.
 - **Nothing to install**: open the page and start. Drop a file on the home page to see the tools that fit.
 - **Installable and offline**: install it as an app (PWA) from Chrome, Edge or Safari. It opens in its own window, works without a connection, and on desktop Chrome and Edge offers "Open with WebMedia" for media files.
 - **WebAssembly power**: ffmpeg.wasm for encoding and decoding, libheif and libavif for images, onnxruntime-web (WebGPU or WASM) for AI.
@@ -260,6 +261,8 @@ Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, reque
 
 - **1. Template photo** (required): the photo to recreate. Its composition, camera angle, lens, light, pose, gesture, gaze, facial expression and mood are always kept.
 - **2. Swap in** (each optional): **Person** (face, hair, skin tone and body shape), **Outfit** (clothes, shoes, accessories) and **Setting** (background and location). What is not swapped comes from the template. Each slot takes a click, a drop or a paste while focused.
+- **A new person** takes their face (features, moles and marks, their own makeup), hair (length, colour, texture, parting and how it is worn: the template's braid, bun or hair tie is not kept) and build from their photo; the template gives the pose, the facial expression (shown on the new face), the camera, light, clothes and background. The swap prompt names the change first ("make the photo of image 1 again with the person of image 2"), with the same IDENTITY wording as Character Create: asked only to "edit image 1", models kept the template's face and hairstyle.
+- **From my characters** under Person also sends the character's height and gender: the body takes their proportions, shown as "Body proportions for 165 cm ← Person" and under Extra details, where **Keep the template's body instead** drops it. A height typed in the details wins; another photo in the Person slot drops the character's body. Reuse and the project form keep it.
 - **The result**: chips under the slots show where each part comes from (for example "Outfit ← Template", "Face, hair & body ← Person") and update as slots fill.
 - **3. Extra details** (optional): free text added to the end of the prompt, for what the images cannot say. With a template and only details, it works as a plain edit.
 - **Keeps the original**: in an outfit swap (no new person or setting), a human parsing model (SegFormer, a one-time 29 MB download, run in the browser) finds the clothes in the template and the result, and only those are laid over the template: face, hair, skin, background and light stay the template's own pixels.
@@ -338,7 +341,7 @@ Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, reque
 
 `/tools/image-workflow`, shown only once fal.ai is connected, as the **Workflow** button at the right of the Images block's title on the home page. The AI image tools as nodes on a canvas, so one tool's result can feed the next:
 
-- **Nodes**: Image (upload, or pick from [Saved images](#saved-images)) and Text feed the tool nodes Prompt to Image, Photo Remix, Fashion Extract, Clone Pose, Clone Expression and Character Create, which write the prompt for free. Size and Camera set the picture. **Pose** and **Expression** give Character Create its pose and face: a pick from the reference sheets or your own, words, or an image wired in such as the picked result of a Clone Pose (its name and what it rests on come along); they follow the gender of the Character Create they feed. **Generate** renders a recipe with its own model, images per run, format and seed: the only node that costs money. **Output** keeps every run, newest first, marked when made with older settings, until you delete it; click an image for the viewer, tick one to send it on. Preview shows a prompt, Note is for yourself, Group frames nodes.
+- **Nodes**: Image (upload, or pick from [Saved images](#saved-images) or [your characters](#personalization-characters)) and Text feed the tool nodes Prompt to Image, Photo Remix, Fashion Extract, Clone Pose, Clone Expression and Character Create, which write the prompt for free. Size and Camera set the picture. **Pose** and **Expression** give Character Create its pose and face: a pick from the reference sheets or your own, words, or an image wired in such as the picked result of a Clone Pose (its name and what it rests on come along); they follow the gender of the Character Create they feed. **Generate** renders a recipe with its own model, images per run, format and seed: the only node that costs money. **Output** keeps every run, newest first, marked when made with older settings, until you delete it; click an image for the viewer, tick one to send it on. Preview shows a prompt, Note is for yourself, Group frames nodes.
 - **Run** on a Generate card or in its settings renders that Generate only. A node that stops the run (an Image node without an image, a missing input) is marked in red, selected and brought into view, and the Generate says where it stopped.
 - **The camera** is sent only to Prompt to Image and Character Create; Photo Remix, Clone Pose, Clone Expression and Fashion Extract keep their photo's camera or shoot in a fixed way, and a wired Camera says it is not used.
 - **Canvas**: wires are type-checked (no loops); drag with the middle mouse button or scroll to pan, Ctrl/⌘ with the wheel to zoom, drag a box to select (Shift adds). Copy, cut and paste (⌘/Ctrl+C, X, V; pastes under the mouse, also into another workflow), duplicate (⌘/Ctrl+D), group (⌘/Ctrl+G), undo and redo.
@@ -452,7 +455,22 @@ The AI image tools (Prompt to Image, Photo Remix, Character Create, Fashion Item
 
 ## Saved images
 
-A picker of every image this browser keeps, to use one again as an input without downloading it first (`src/tools/image/ai/assets/`): **Results** of every AI image tool's projects (filtered by tool, searchable, with the project's name), **Photos used** (the images runs were sent with, each once) and **My poses** and **My expressions** (Character Create's custom images). It opens from the Image node of Image Workflow, from **From saved images** under every image slot of the AI image tools and from **Saved** beside Prompt to Image's Add. A picked image is prepared like a file chosen from the computer; nothing is copied until then.
+A picker of every image this browser keeps, to use one again as an input without downloading it first (`src/tools/image/ai/assets/`): **Results** of every AI image tool's projects (filtered by tool, searchable, with the project's name), **Photos used** (the images runs were sent with, each once) and **My poses** and **My expressions** (Character Create's custom images). It opens from the Image node of Image Workflow, from **From saved images** under every image slot of the AI image tools and from **Saved** beside Prompt to Image's Add (with **Character** next to it for [your characters](#personalization-characters)). A picked image is prepared like a file chosen from the computer; nothing is copied until then.
+
+## Personalization: Characters
+
+The **Personalization** block of the home page (and its link in the header) is shown only once fal.ai is connected in Settings, like the AI tools. It holds **Characters** (`/tools/characters`): people you describe once and pick again in the AI image tools, so every picture keeps the same person without filling the same inputs each time.
+
+- **A character** is one photo (prepared like any reference: upright, scaled to 1536 px at most, without metadata), a name, gender, age, height in cm and free notes (what the photo does not show: marks, style, what they always wear). The photo can be chosen, dropped, pasted or picked from [Saved images](#saved-images). One photo keeps the tools' logic as it is: it is sent exactly as a photo chosen in the tool would be.
+- **The library** is a gallery of portrait cards, newest first (searchable past six), with an editor for each: the photo on the left, the details on the right, the usual height range for the age as a hint, and a warning before leaving unsaved changes.
+- **Picking one** (**From my characters** beside **From saved images**, or **Character** in Prompt to Image):
+  - Character Create, under the Character photo: sets the photo, gender, age and height, and adds the notes to the description once (a pose or expression of the other gender's sheets is dropped, as when the gender is changed by hand).
+  - Photo Remix, under the Person slot: sets the photo of the person to swap in, and their height and gender for the body's proportions.
+  - Prompt to Image, **Character** beside Add and Saved: adds the photo as a reference image; the prompt is left as you wrote it.
+  - Image Workflow: an Image node takes the photo; a Character Create node has **Fill from a character** for the gender, age, height and notes.
+- **Storage**: IndexedDB database `webmedia-characters` (one record per character) with the photos as files in the site's private folder under `characters/`, as the poses and expressions are. Characters outlive projects; a project keeps its own copy of the photo it was run with. Changes in another tab show up at once (BroadcastChannel). Files of deleted characters are swept on a later visit.
+
+Code: `src/tools/personal/characters/` (records and storage, editor, library, picker).
 
 ## Image viewer
 
@@ -487,7 +505,7 @@ src/
     image/                Image worker (decode, resize, encode) and its main-thread client
   tools/
     types.ts              ToolDefinition, ToolCategory
-    categories.ts         Audio, Video, Images
+    categories.ts         Audio, Video, Images, Personalization (shown once fal.ai is connected)
     registry.ts           Tool list, search, MIME filtering
     audio/convert/        Audio Converter: formats (pure logic), queue, UI
     audio/split/          Audio Splitter: split (pure logic), source, export, editor, UI
@@ -505,6 +523,7 @@ src/
     image/ai/workflow/    Image Workflow: graph, nodes, run engine, templates, canvas, inspector, workflow bar
     image/ai/camera/      Camera settings, shot words, contradiction check and panel, shared by the workflow and tools
     image/ai/assets/      Saved images: results, photos used, poses and expressions, and their picker
+    personal/characters/  Characters: the user's people (photo, body, notes), library, editor and picker
   ai/fal/                 fal.ai client (test, queue, media, balance, price estimate), key store
   ai/projects/            Saved projects of the AI tools: IndexedDB, store, zip export and import
   sw.ts                   Service worker: precache, runtime cache, COOP/COEP, share target

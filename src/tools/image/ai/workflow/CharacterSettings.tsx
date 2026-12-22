@@ -1,4 +1,8 @@
+import { ContactRound } from 'lucide-react'
+import { useState } from 'react'
 import { Segmented } from '@/components/ui/Segmented'
+import { CharacterPicker } from '@/tools/personal/characters/CharacterPicker'
+import { withNotes } from '@/tools/personal/characters/characters'
 import {
   type Framing,
   framingOrder,
@@ -25,6 +29,7 @@ export function CharacterSettings({
 }) {
   const spec = characterSpecOf(node)
   const { gender, turnaround } = spec
+  const [picking, setPicking] = useState(false)
 
   const number = (key: 'cm' | 'age', min: number, max: number, label: string) => (
     <label className="block space-y-1.5">
@@ -44,6 +49,32 @@ export function CharacterSettings({
 
   return (
     <div className="space-y-5">
+      <button
+        type="button"
+        onClick={() => setPicking(true)}
+        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-zinc-200 px-3 text-sm font-medium hover:bg-purple-500/10 dark:border-white/10"
+      >
+        <ContactRound className="size-3.5" aria-hidden="true" />
+        Fill from a character
+      </button>
+      {picking && (
+        <CharacterPicker
+          fills="Sets the gender, age and height, and adds the notes to the description. Wire an Image node with the same character for the face."
+          onClose={() => setPicking(false)}
+          onPick={(c) =>
+            set({
+              gender: c.gender,
+              cm: c.cm,
+              age: c.age,
+              description: withNotes(
+                String(node.params.description ?? ''),
+                c.notes,
+                MAX_DESCRIPTION,
+              ),
+            })
+          }
+        />
+      )}
       <Segmented
         label="Gender"
         value={gender}

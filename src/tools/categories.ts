@@ -1,4 +1,4 @@
-import { AudioLines, Clapperboard, Images } from 'lucide-react'
+import { AudioLines, Clapperboard, Fingerprint, Images } from 'lucide-react'
 import type { CategoryId, ToolCategory } from './types'
 
 export const categories: Record<CategoryId, ToolCategory> = {
@@ -23,6 +23,19 @@ export const categories: Record<CategoryId, ToolCategory> = {
     icon: Images,
     accepts: ['image/*'],
   },
+  personal: {
+    id: 'personal',
+    name: 'Personalization',
+    tagline: 'Your own characters, kept once and reused by every AI image tool.',
+    icon: Fingerprint,
+    accepts: [],
+    requires: 'fal',
+  },
 }
 
-export const categoryOrder: CategoryId[] = ['image', 'audio', 'video']
+export const categoryOrder: CategoryId[] = ['image', 'personal', 'audio', 'video']
+
+/** The categories to show: those that need an AI service only once it is connected. */
+export function visibleCategories(aiConnected: boolean): CategoryId[] {
+  return categoryOrder.filter((id) => !categories[id].requires || aiConnected)
+}

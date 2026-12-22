@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/Button'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
+import { type Character, characterFile } from '@/tools/personal/characters/characters'
 import { GenerationCard } from '../prompt/GenerationCard'
 import {
   clearAll,
@@ -57,6 +58,7 @@ import {
   imageNumbers,
   keptSize,
   MAX_DETAILS,
+  type PersonBody,
   type Resolution,
   recipeLines,
   remixCost,
@@ -124,7 +126,29 @@ interface RemixForm {
   outfit?: PreparedReference
   setting?: PreparedReference
   details: string
+  /** The height and gender of the character picked as the person. */
+  personBody?: PickedBody
   options: RemixOptions
+}
+
+/** A picked character's height and gender, kept while their photo is the person. */
+interface PickedBody extends PersonBody {
+  /** Whose: shown beside the height. */
+  name: string
+  /** The person photo's file name: another photo there drops the body. */
+  file: string
+}
+
+/** A picked body as saved, checked. */
+// biome-ignore lint/suspicious/noExplicitAny: read from storage, every field is checked.
+function pickedFrom(v: any): PickedBody | undefined {
+  if (!v || !Number.isFinite(v.cm) || typeof v.file !== 'string') return undefined
+  return {
+    cm: v.cm,
+    gender: v.gender === 'male' ? 'male' : v.gender === 'female' ? 'female' : undefined,
+    name: typeof v.name === 'string' ? v.name : '',
+    file: v.file,
+  }
 }
 
 /** The form of a new project: every input at its default. */
@@ -137,6 +161,8 @@ interface RemixMeta {
   roles: ('template' | SwapRole)[]
   /** The template's full-size copy, to keep it when the run is reused. */
   original?: PreparedReference
+  /** The picked character's height and gender, sent with the person. */
+  personBody?: PickedBody
 }
 
 const countOptions: SegmentOption<PromptOptions['count']>[] = [1, 2, 3, 4].map((n) => ({
@@ -185,6 +211,7 @@ export default function PhotoRemixTool() {
   const [options, setOptionsState] = useState(loadOptions)
   const [details, setDetails] = useState('')
   const [advanced, setAdvanced] = useState(() => loadOptions().seed !== '')
+  const [picked, setPicked] = useState<PickedBody>()
 
   const template = useSlot(true)
   const person = useSlot()
@@ -220,7 +247,13 @@ export default function PhotoRemixTool() {
   const keeping = canKeepOriginal(swaps, details) && !!original
   const finalSize = keeping && original ? keptSize(original.width, original.height) : size
   const trimmed = details.trim()
-  const height = parseHeight(trimmed)
+  // A picked character's body counts while their photo is the person; a height typed in the details wins.
+  const personBody =
+    picked && person.state.status !== 'empty' && person.state.name === picked.file
+      ? picked
+      : undefined
+  const written = parseHeight(trimmed)
+  const height = written ?? personBody
   const body = height ? bodyProportions(height.cm, height.gender) : undefined
   const steps = remixSteps(swaps, trimmed, keeping)
   // Images the AI receives in the swap step: the setting is never sent.
@@ -255,7 +288,13 @@ export default function PhotoRemixTool() {
       ) as PreparedReference
       return { ...prepared, role: roleLabel[role] }
     })
-    const meta: RemixMeta = { details: trimmed, resolution: options.resolution, roles, original }
+    const meta: RemixMeta = {
+      details: trimmed,
+      resolution: options.resolution,
+      roles,
+      original,
+      ...(personBody && swaps.has('person') ? { personBody } : {}),
+    }
     const runner = remixRunner({
       template: templateImage,
       person: swaps.has('person') ? person.state.prepared : undefined,
@@ -263,6 +302,10 @@ export default function PhotoRemixTool() {
       setting: swaps.has('setting') ? setting.state.prepared : undefined,
       original: keeping ? original : undefined,
       details: trimmed,
+      body:
+        swaps.has('person') && personBody
+          ? { cm: personBody.cm, gender: personBody.gender }
+          : undefined,
       model: options.model,
       format: options.format,
       seed: options.seed,
@@ -290,6 +333,7 @@ export default function PhotoRemixTool() {
     template.restore(byRole.get('template'), meta.original)
     for (const role of swapOrder) swapSlots[role].restore(byRole.get(role))
     setDetails(meta.details)
+    setPicked(pickedFrom(meta.personBody))
     const { model, count, format, seed } = generation.options
     setOptions({ model, count, format, seed, resolution: meta.resolution })
     if (seed) setAdvanced(true)
@@ -311,15 +355,17 @@ export default function PhotoRemixTool() {
     return {
       ...Object.fromEntries(Object.entries(images).filter(([, v]) => v)),
       details,
+      ...(personBody ? { personBody } : {}),
       options,
     }
-  }, [template.state, person.state, outfit.state, setting.state, details, options])
+  }, [template.state, person.state, outfit.state, setting.state, details, personBody, options])
   function applyForm(f: RemixForm) {
     template.restore(f.template, f.original)
     person.restore(f.person)
     outfit.restore(f.outfit)
     setting.restore(f.setting)
     setDetails(f.details ?? '')
+    setPicked(pickedFrom(f.personBody))
     const next = optionsFrom(f.options ?? {})
     setOptions(next)
     setAdvanced(next.seed !== '')
@@ -420,6 +466,21 @@ export default function PhotoRemixTool() {
                       number={numbers[role]}
                       disabled={locked}
                       onView={() => view(role)}
+                      characters={
+                        role === 'person'
+                          ? {
+                              fills:
+                                'Sets their photo as the person to swap in, with their height and gender for the body.',
+                              onPick: (c: Character) =>
+                                setPicked({
+                                  cm: c.cm,
+                                  gender: c.gender,
+                                  name: c.name,
+                                  file: characterFile(c)?.name ?? '',
+                                }),
+                            }
+                          : undefined
+                      }
                     />
                   )
                 })}
@@ -431,7 +492,7 @@ export default function PhotoRemixTool() {
                   The result
                 </p>
                 <ul className="flex flex-wrap gap-1.5 text-xs">
-                  {recipeLines(swaps, keeping, details).map((line) => {
+                  {recipeLines(swaps, keeping, details, personBody).map((line) => {
                     const swapped = line.from !== 'template'
                     return (
                       <li
@@ -485,10 +546,23 @@ export default function PhotoRemixTool() {
                   <span className="font-medium text-zinc-700 dark:text-zinc-200">
                     {body.cm} cm{body.gender ? `, ${body.gender}` : ''}
                   </span>{' '}
-                  is sent as proportions, which the AI follows better than a number: 1:
+                  {!written && personBody?.name ? `(${personBody.name}) ` : ''}is sent as
+                  proportions, which the AI follows better than a number: 1:
                   {body.heads} head-to-body, legs about {Math.round(body.legShare * 100)}% of the
                   height, shoulders about {body.shoulderCm} cm wide. The body is redrawn, so the
                   original pixels are not kept.
+                  {!written && personBody && (
+                    <>
+                      {' '}
+                      <button
+                        type="button"
+                        onClick={() => setPicked(undefined)}
+                        className="font-medium text-purple-700 hover:underline dark:text-purple-300"
+                      >
+                        Keep the template’s body instead
+                      </button>
+                    </>
+                  )}
                 </span>
               </p>
             )}

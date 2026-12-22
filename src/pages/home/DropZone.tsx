@@ -35,7 +35,9 @@ export function DropZone() {
   }
 
   if (file && category) {
-    const Icon = { audio: FileAudio, video: FileVideo, image: FileImage }[category]
+    const Icon = { audio: FileAudio, video: FileVideo, image: FileImage, personal: FileImage }[
+      category
+    ]
     return (
       <div className="animate-fade-up border-glow flex items-center gap-4 rounded-3xl border-2 p-4 text-left shadow-xl shadow-purple-500/20">
         <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-lg shadow-purple-500/30">
