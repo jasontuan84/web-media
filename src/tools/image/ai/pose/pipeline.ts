@@ -1,7 +1,9 @@
 import { FalError, fetchMedia, runQueued } from '@/ai/fal/client'
+import { renderGuide } from '../character/figure'
 import type { SlotContext, SlotRunner } from '../prompt/generations'
 import { type ModelId, modelInput, models, type OutputFormat } from '../prompt/options'
 import { type PreparedReference, toDataUrl } from '../prompt/references'
+import { bodyProportions } from '../remix/body'
 import femaleUrl from './assets/mannequin-female.webp'
 import maleUrl from './assets/mannequin-male.webp'
 import {
@@ -10,17 +12,24 @@ import {
   DESCRIBE_MODELS,
   DESCRIBE_PROMPT,
   type Gender,
+  MANNEQUIN_SIZE,
   NO_READING,
   noteOf,
   type PoseReading,
   parseReading,
 } from './recipe'
 
+/** The mannequins' pictures, for the picker. */
 export const mannequinUrl: Record<Gender, string> = { female: femaleUrl, male: maleUrl }
+
+/** Adult proportions for the drawn mannequin: no child's build. */
+const ADULT = 25
 
 export interface ClonePosePlan {
   photo: PreparedReference
   gender: Gender
+  /** The mannequin's height, in cm. */
+  cm: number
   details: string
   model: ModelId
   format: OutputFormat
@@ -67,17 +76,23 @@ async function readPose(photo: PreparedReference, context: SlotContext): Promise
   return NO_READING
 }
 
-/** One clone: the pose read in words, then the photo and the mannequin in one edit request. */
+/**
+ * One clone: the pose read in words, then the photo and the mannequin in one
+ * edit request. The mannequin is drawn here at the height's proportions,
+ * full body on the studio grey, as Fashion Extract draws it.
+ */
 export function clonePoseRunner(plan: ClonePosePlan): SlotRunner {
   // Read once for all the images of the run.
   let mannequin: Promise<string> | undefined
   let pose: Promise<PoseReading> | undefined
   return async (context) => {
-    mannequin ??= fetch(mannequinUrl[plan.gender]).then((response) => {
-      if (!response.ok)
-        throw new Error(`The mannequin image could not be loaded (${response.status}).`)
-      return response.blob().then(toDataUrl)
-    })
+    mannequin ??= renderGuide(
+      bodyProportions(plan.cm, plan.gender),
+      plan.gender,
+      ADULT,
+      MANNEQUIN_SIZE,
+      'full',
+    ).then(toDataUrl)
     context.step('Step 1 of 2: reading the pose')
     pose ??= readPose(plan.photo, context)
     const [described, mannequinData] = await Promise.all([pose, mannequin])
@@ -88,7 +103,7 @@ export function clonePoseRunner(plan: ClonePosePlan): SlotRunner {
     const result = await runQueued<EditResult>(
       models[plan.model].editEndpoint,
       modelInput(plan.model, {
-        prompt: buildClonePosePrompt(plan.gender, plan.details, described),
+        prompt: buildClonePosePrompt(plan.gender, plan.details, described, plan.cm),
         imageUrls: [plan.photo.dataUrl, mannequinData],
         width: plan.width,
         height: plan.height,
@@ -104,7 +119,7 @@ export function clonePoseRunner(plan: ClonePosePlan): SlotRunner {
       blob,
       seed: result.seed,
       flagged: result.has_nsfw_concepts?.[0] === true,
-      note: noteOf(described),
+      note: noteOf(described, plan.cm),
     }
   }
 }

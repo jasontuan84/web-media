@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Generation, ImageSlot } from '../prompt/generations'
 import type { Workflow } from './graph'
 import { makeNode } from './nodes'
-import { pickedSlot, recipeInto, signatureOf } from './run'
+import { clonePoseParams, pickedSlot, recipeInto, signatureOf } from './run'
 
 // The image engine runs ffmpeg.wasm, which has no Node build; nothing here calls it.
 vi.mock('@/wasm/image/client', () => ({}))
@@ -298,5 +298,31 @@ describe('Character Create', () => {
     const recipe = await recipeInto(w, w.nodes[1], [])
     expect(recipe.preview).toContain('Front view')
     expect(recipe.preview).not.toContain('True side profile')
+  })
+})
+
+describe('Clone Pose node', () => {
+  it('starts each mannequin at its own default height, and keeps the height set', () => {
+    const node = makeNode('clone-pose', 'cp', 0, 0)
+    expect(clonePoseParams(node)).toEqual({
+      gender: 'female',
+      heights: { female: 175, male: 192 },
+      cm: 175,
+    })
+    const male = { ...node, params: { ...node.params, gender: 'male' } }
+    expect(clonePoseParams(male).cm).toBe(192)
+    const set = { ...node, params: { gender: 'female', heights: { female: 160, male: 192 } } }
+    expect(clonePoseParams(set).cm).toBe(160)
+  })
+
+  it('gives a node saved before heights the defaults, and checks what it reads', () => {
+    const old = { ...makeNode('clone-pose', 'cp', 0, 0), params: { gender: 'male' } }
+    expect(clonePoseParams(old).cm).toBe(192)
+    const wrong = { ...old, params: { gender: 'robot', heights: { female: 999, male: 'x' } } }
+    expect(clonePoseParams(wrong)).toEqual({
+      gender: 'female',
+      heights: { female: 175, male: 192 },
+      cm: 175,
+    })
   })
 })

@@ -482,14 +482,11 @@ export async function recipeOf(ctx: Context, node: WorkflowNode): Promise<Recipe
     }
     case 'clone-pose': {
       const photo = await required<PreparedReference>(ctx, node, 'photo')
-      const gender: PoseGender =
-        (node.params.gender as PoseGender) in poseGenders
-          ? (node.params.gender as PoseGender)
-          : 'female'
+      const { gender, cm } = clonePoseParams(node)
       return {
         tool: node.type,
         title: details.trim() || 'Clone Pose',
-        preview: buildClonePosePrompt(gender, details),
+        preview: buildClonePosePrompt(gender, details, undefined, cm),
         previewNote: 'A vision model reads the pose from the photo first and fills in the blanks.',
         references: [{ ...photo, role: 'Photo' }],
         defaultSize: remixSize(photo.width, photo.height, '2k'),
@@ -498,6 +495,7 @@ export async function recipeOf(ctx: Context, node: WorkflowNode): Promise<Recipe
           runner: clonePoseRunner({
             photo,
             gender,
+            cm,
             details,
             model: render.model,
             format: render.format,
@@ -563,6 +561,20 @@ export function fashionParams(node: WorkflowNode): {
       : 'female'
   const heights = cleanHeights(node.params.heights)
   return { mode, gender, heights, cm: heights[gender] }
+}
+
+/** A Clone Pose node's mannequin and its height; a node saved before heights has the defaults. */
+export function clonePoseParams(node: WorkflowNode): {
+  gender: PoseGender
+  heights: Record<PoseGender, number>
+  cm: number
+} {
+  const gender: PoseGender =
+    (node.params.gender as PoseGender) in poseGenders
+      ? (node.params.gender as PoseGender)
+      : 'female'
+  const heights = cleanHeights(node.params.heights)
+  return { gender, heights, cm: heights[gender] }
 }
 
 /** The recipe wired into a node's recipe input (Generate, Prompt preview). */

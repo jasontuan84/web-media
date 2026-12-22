@@ -25,6 +25,7 @@ import {
 } from './refNodes'
 import {
   characterSpecOf,
+  clonePoseParams,
   fashionParams,
   generateSettings,
   metaOf,
@@ -381,7 +382,14 @@ function NodeBody({
         </p>
       )
     }
-    case 'clone-pose':
+    case 'clone-pose': {
+      const { gender, cm } = clonePoseParams(node)
+      return (
+        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+          {gender} mannequin · {cm} cm · Writes the prompt, free
+        </p>
+      )
+    }
     case 'clone-expression':
     case 'photo-remix':
     case 'prompt-to-image': {

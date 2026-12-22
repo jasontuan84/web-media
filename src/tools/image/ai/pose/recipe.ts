@@ -14,6 +14,7 @@
 
 import type { Seat } from '../character/refs'
 import { type ModelId, models, referencesCost } from '../prompt/options'
+import { bodyProportions, DEFAULT_HEIGHTS } from '../remix/body'
 
 export const MAX_DETAILS = 500
 
@@ -93,9 +94,12 @@ export const SEAT_WORDS: Record<Seat, string> = {
   floor: 'on the floor',
 }
 
-/** The note shown on a result: "Crouching, chin on hand · on the floor". */
-export function noteOf(reading: PoseReading): string {
-  return `${reading.label} · ${SEAT_WORDS[reading.seat]}`
+/**
+ * The note shown on a result: "Crouching, chin on hand · on the floor", then
+ * the mannequin's height when it has one, "· 175 cm".
+ */
+export function noteOf(reading: PoseReading, cm?: number): string {
+  return `${reading.label} · ${SEAT_WORDS[reading.seat]}${cm ? ` · ${cm} cm` : ''}`
 }
 
 /** The name a result is saved under: the first part of its note. */
@@ -162,13 +166,20 @@ function joinAnd(items: string[]): string {
     : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
 }
 
-/** The edit prompt: the reading in the fixed template. Image 1 is the photo, image 2 the mannequin. */
+/**
+ * The edit prompt: the reading in the fixed template. Image 1 is the photo,
+ * image 2 the mannequin, drawn at the height's proportions (as Fashion
+ * Extract's is): the photo gives no scale, so the height is said as head
+ * lengths and leg length, and the crop and framing stay the photo's.
+ */
 export function buildClonePosePrompt(
   gender: Gender,
   details = '',
   reading: PoseReading = NO_READING,
+  cm: number = DEFAULT_HEIGHTS[gender],
 ): string {
   const { subject, pose, camera, crop, props, remove, floor } = reading
+  const proportions = bodyProportions(cm, gender)
   const always = ['hair', 'clothing', 'shoes', 'jewelry', 'watch', 'accessories']
   const gone = [...new Set([...always, ...remove.map((r) => r.toLowerCase())])]
   const cameraPart = [
@@ -181,6 +192,7 @@ export function buildClonePosePrompt(
 
   const lines = [
     `Recreate the first image exactly, but replace ${subject} with the faceless glossy white mannequin from the second image (egg-shaped head with no facial features, smooth glossy white material, same ${genders[gender].proportions} proportions as the second image, no hair, no clothing, no shoes, no accessories).`,
+    `The mannequin is ${cm} cm tall, shown through its proportions exactly as drawn in the second image: about ${proportions.heads} head lengths tall, legs (soles to crotch) about ${Math.round(proportions.legShare * 100)}% of its height. It keeps these proportions in the pose; the crop and the figure's size in the frame still follow the first image.`,
     `Match ${subject}'s pose precisely: ${pose}. The mannequin's smooth featureless head has the same angle, tilt and facing direction.`,
     `Keep ${cameraPart}. Take only the mannequin's look from the second image, not its standing pose or its framing.`,
   ]

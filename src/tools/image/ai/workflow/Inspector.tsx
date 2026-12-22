@@ -34,7 +34,7 @@ import { generateState, useRecipePreview, wiredSize } from './NodeCard'
 import { cameraIgnored, groups, nodeTypes, titleOf } from './nodes'
 import { ExpressionSettings, PoseSettings } from './RefNodeSettings'
 import { characterGenderFor } from './refNodes'
-import { fashionParams, generateSettings, runsOf, wiredCamera } from './run'
+import { clonePoseParams, fashionParams, generateSettings, runsOf, wiredCamera } from './run'
 import { groupColor, useObjectUrl } from './ui'
 
 interface Props {
@@ -291,20 +291,29 @@ function Body({
           />
         </Field>
       )
-    case 'clone-pose':
+    case 'clone-pose': {
+      const { gender, heights, cm } = clonePoseParams(node)
       return (
-        <Segmented
-          label="Mannequin"
-          value={node.params.gender as string}
-          options={[
-            { value: 'female', label: 'Female' },
-            { value: 'male', label: 'Male' },
-          ]}
-          onChange={(gender) => set({ gender })}
-          size="pill"
-          columns={2}
-        />
+        <div className="space-y-4">
+          <Segmented
+            label="Mannequin"
+            value={gender}
+            options={[
+              { value: 'female', label: 'Female' },
+              { value: 'male', label: 'Male' },
+            ]}
+            onChange={(next) => set({ gender: next })}
+            size="pill"
+            columns={2}
+          />
+          <MannequinHeight
+            gender={gender}
+            value={cm}
+            onChange={(next) => set({ heights: { ...heights, [gender]: next } })}
+          />
+        </div>
       )
+    }
     case 'fashion-extract': {
       const { mode, gender, heights, cm } = fashionParams(node)
       return (

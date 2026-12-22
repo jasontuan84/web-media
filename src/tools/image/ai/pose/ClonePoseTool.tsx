@@ -24,6 +24,8 @@ import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
 import { addCustomRef, useCustomRefs } from '../character/customRefs'
 import { describeRef } from '../character/describeRef'
+import { MannequinHeight } from '../fashion/MannequinHeight'
+import { cleanHeight, cleanHeights, DEFAULT_HEIGHTS } from '../fashion/recipe'
 import { GenerationCard, type SlotAction } from '../prompt/GenerationCard'
 import {
   clearAll,
@@ -72,6 +74,8 @@ interface CloneOptions {
   format: OutputFormat
   seed: string
   gender: Gender
+  /** Each mannequin's height, in cm: switching back finds it as it was. */
+  heights: Record<Gender, number>
   resolution: Resolution
   catalog: number
 }
@@ -82,6 +86,7 @@ const defaults: CloneOptions = {
   format: 'png',
   seed: '',
   gender: 'female',
+  heights: DEFAULT_HEIGHTS,
   resolution: '2k',
   catalog: MODEL_CATALOG,
 }
@@ -104,6 +109,7 @@ function optionsFrom(v: any): CloneOptions {
       format: v.format === 'jpeg' ? 'jpeg' : 'png',
       seed: typeof v.seed === 'string' && /^\d{0,10}$/.test(v.seed) ? v.seed : '',
       gender: v.gender in genders ? v.gender : defaults.gender,
+      heights: cleanHeights(v.heights),
       resolution: v.resolution in resolutions ? v.resolution : defaults.resolution,
       catalog: MODEL_CATALOG,
     }
@@ -116,6 +122,8 @@ function optionsFrom(v: any): CloneOptions {
 interface CloneMeta {
   details: string
   gender: Gender
+  /** The mannequin's height; older runs have none (their mannequin was a fixed picture). */
+  cm?: number
   resolution: Resolution
 }
 
@@ -195,18 +203,21 @@ export default function ClonePoseTool() {
   const failed = photo.state.status === 'error'
   const canGenerate = !!connection && !!image && !preparing && !locked
 
-  const title = `${genders[options.gender].label} mannequin`
+  const cm = options.heights[options.gender]
+  const title = `${genders[options.gender].label} mannequin · ${cm} cm`
 
   function start() {
     if (!connection || !canGenerate || !image || !size) return
     const meta: CloneMeta = {
       details: trimmed,
       gender: options.gender,
+      cm,
       resolution: options.resolution,
     }
     const runner = clonePoseRunner({
       photo: image,
       gender: options.gender,
+      cm,
       details: trimmed,
       model: options.model,
       format: options.format,
@@ -291,7 +302,17 @@ export default function ClonePoseTool() {
     photo.restore(generation.references[0])
     setDetails(meta.details)
     const { model, count, format, seed } = generation.options
-    setOptions({ model, count, format, seed, gender: meta.gender, resolution: meta.resolution })
+    setOptions({
+      model,
+      count,
+      format,
+      seed,
+      gender: meta.gender,
+      ...(meta.cm
+        ? { heights: { ...options.heights, [meta.gender]: cleanHeight(meta.cm, meta.gender) } }
+        : {}),
+      resolution: meta.resolution,
+    })
     if (seed) setAdvanced(true)
     if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -354,11 +375,25 @@ export default function ClonePoseTool() {
               <MannequinPicker
                 value={options.gender}
                 onChange={(gender) => setOptions({ gender })}
+                captions={{
+                  female: `${options.heights.female} cm`,
+                  male: `${options.heights.male} cm`,
+                }}
               />
+              <div className="mt-3">
+                <MannequinHeight
+                  gender={options.gender}
+                  value={cm}
+                  onChange={(next) =>
+                    setOptions({ heights: { ...options.heights, [options.gender]: next } })
+                  }
+                  disabled={locked}
+                />
+              </div>
               <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                The same pose and crop on a white mannequin, on a mid grey backdrop. Things the
-                person holds or rests on (a cup, a table, a chair) stay as plain white props;
-                everything else is left out.
+                The same pose and crop on a white mannequin at this height, on a mid grey backdrop.
+                Things the person holds or rests on (a cup, a table, a chair) stay as plain white
+                props; everything else is left out.
               </p>
             </div>
           </div>

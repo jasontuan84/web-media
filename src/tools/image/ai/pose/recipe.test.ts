@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { models } from '../prompt/options'
+import { bodyProportions, DEFAULT_HEIGHTS } from '../remix/body'
 import {
   buildClonePosePrompt,
   clonePoseCost,
@@ -105,6 +106,24 @@ describe('buildClonePosePrompt', () => {
   it('adds the details, trimmed', () => {
     expect(buildClonePosePrompt('female', ' no chair ', crouch)).toMatch(/Also: no chair\n/)
   })
+
+  it("says the mannequin's height as its proportions, each gender at its own default", () => {
+    const at = (gender: 'female' | 'male', cm: number) => bodyProportions(cm, gender)
+    const female = buildClonePosePrompt('female', '', crouch)
+    expect(female).toBe(buildClonePosePrompt('female', '', crouch, DEFAULT_HEIGHTS.female))
+    expect(DEFAULT_HEIGHTS).toEqual({ female: 175, male: 192 })
+    expect(female).toContain(
+      `The mannequin is 175 cm tall, shown through its proportions exactly as drawn in the second image: about ${at('female', 175).heads} head lengths tall`,
+    )
+    expect(buildClonePosePrompt('male', '', crouch)).toContain('The mannequin is 192 cm tall')
+    const short = buildClonePosePrompt('female', '', crouch, 155)
+    expect(short).toContain('The mannequin is 155 cm tall')
+    expect(short).toContain(`about ${at('female', 155).heads} head lengths tall`)
+    // The photo still sets the crop and the figure's size.
+    expect(short).toContain(
+      "the crop and the figure's size in the frame still follow the first image",
+    )
+  })
 })
 
 describe('clonePoseCost', () => {
@@ -121,12 +140,17 @@ describe('the note and saving to my poses', () => {
   it('names the pose and what it rests on, as the custom poses do', () => {
     expect(noteOf(crouch)).toBe('Crouching, chin on hand · on the floor')
     expect(noteOf({ ...crouch, seat: 'block' })).toBe('Crouching, chin on hand · on a seat')
+    expect(noteOf(crouch, 168)).toBe('Crouching, chin on hand · on the floor · 168 cm')
   })
 
   it('saves under the name, with the seat read back from the note', () => {
     const note = noteOf({ ...crouch, seat: 'chair' })
     expect(labelOfNote(note)).toBe('Crouching, chin on hand')
     expect(seatOfNote(note)).toBe('chair')
+    // The height after the seat leaves both readings as they were.
+    const tall = noteOf({ ...crouch, seat: 'chair' }, 192)
+    expect(labelOfNote(tall)).toBe('Crouching, chin on hand')
+    expect(seatOfNote(tall)).toBe('chair')
     expect(seatOfNote(undefined)).toBe('none')
     expect(labelOfNote(undefined)).toBe('Pose')
   })

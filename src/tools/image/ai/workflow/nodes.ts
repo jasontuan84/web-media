@@ -122,7 +122,8 @@ const types: NodeType[] = [
     ],
     outputs: [{ key: 'recipe', type: 'Recipe' }],
     width: 220,
-    defaults: () => ({ gender: 'female' }),
+    // Nodes saved before the heights take each gender's default (run.ts).
+    defaults: () => ({ gender: 'female', heights: { ...DEFAULT_HEIGHTS } }),
   },
   {
     type: 'clone-expression',
