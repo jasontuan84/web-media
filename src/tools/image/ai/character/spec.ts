@@ -9,7 +9,7 @@ import {
 } from '../remix/body'
 import { type Resolution, ratioLabel, remixSize, resolutions } from '../remix/recipe'
 import { CROP_AT, landmarkAt } from './figure'
-import type { PosePick, RefPick } from './refs'
+import { OWN_SIDES, type PosePick, type RefPick } from './refs'
 
 /*
  * Character Create: one person on a grey studio backdrop, drawn to the
@@ -578,6 +578,16 @@ const sourceOf = (pick: RefPick, n: number, part: 'body' | 'face') =>
     ? `the ${part === 'face' ? 'face' : 'person or figure'} in image ${n}`
     : `the white mannequin${part === 'face' ? ' face' : ''} in image ${n}`
 
+/** A cell's words, with whose left and right they mean. */
+function poseWords(detail: string, n: number): string {
+  const own = detail.startsWith(OWN_SIDES)
+  const words = own ? detail.slice(OWN_SIDES.length).trim() : detail
+  const sides = own
+    ? `left and right are the mannequin's own (facing the camera, its right hand is on the left of image ${n})`
+    : `left and right as seen in image ${n}`
+  return `The pose in words, ${sides}: ${words} Where these words and image ${n} differ, image ${n} is right.`
+}
+
 /**
  * A pose copied from a reference mannequin. The framing decides how much of
  * it shows: all of it in a full-body shot, the arms and hands in a waist-up
@@ -593,9 +603,7 @@ export function poseLine(
   const seat = seatWords(pose.seat, n, !!scene.setting, !!pose.custom)
   const parts = [
     `POSE: the person takes exactly the pose of ${sourceOf(pose, n, 'body')}; not mirrored, the same hand and leg doing the same thing.`,
-    pose.detail
-      ? `The pose in words, left and right as seen in image ${n}: ${pose.detail} Where these words and image ${n} differ, image ${n} is right.`
-      : '',
+    pose.detail ? poseWords(pose.detail, n) : '',
     POSE_PARTS[spec.framing].replaceAll('{n}', String(n)),
     seat
       ? `${seat}${scene.objects && scene.description ? ', unless the description says they sit on one of the objects' : ''}.`

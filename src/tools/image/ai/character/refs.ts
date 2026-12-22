@@ -28,6 +28,13 @@ export interface RefSet {
   details: string[]
 }
 
+/**
+ * How a cell's words start when their left and right are the figure's own:
+ * the women's newer sheets are described that way, the others as seen in the
+ * picture.
+ */
+export const OWN_SIDES = "Left and right are the figure's own."
+
 /** The set of the user's own images, after the sheets. */
 export const CUSTOM_SET = 'custom'
 

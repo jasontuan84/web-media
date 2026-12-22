@@ -12,8 +12,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A sheet can mix standing, seated and floor poses: each cell has its own seat, so a stool or floor pose gets the framing and camera of a seated pose
 - `scripts/slice-character-sheets.mjs --set <gender>/<kind>/<id>` cuts one sheet into the existing list; a set can give its own boxes for the cell numbers
 
+### Changed
+
+- The women's Standing, Playful, Chair and Seated pose sheets remade: the same poses in the same order on one shared grey studio backdrop (Standing 14 is now Runway walk), each sent with its words as written for the new sheets. Seated keeps its cube poses and its three floor poses, each with its own seat. Floor and the men's sheets stay as they were
+
 ### Fixed
 
+- The words sent with the women's new pose sheets said their left and right were as seen in the image while the words meant the mannequin's own; the prompt now says whose left and right they are
 - Cutting a sheet no longer smears a streak across the corner when a figure or a prop reaches the cell number
 
 ## 1.6.0 - 2026-12-22

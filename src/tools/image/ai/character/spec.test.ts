@@ -33,6 +33,7 @@ import {
   outfitLine,
   personWords,
   planImages,
+  poseLine,
   poseOf,
   proportionsOf,
   snapAngle,
@@ -572,7 +573,9 @@ describe('pose and expression references', () => {
       seat: 'none',
     })
     expect(pickPose('female', 'sports-athletics', 15)?.label).toBe('Victory pose')
-    expect(chair).toMatchObject({ label: 'Arm on backrest', seat: 'chair' })
+    expect(chair).toMatchObject({ label: 'Elbow over the backrest', seat: 'chair' })
+    expect(pickPose('female', 'seated', 1)?.seat).toBe('block')
+    expect(pickPose('female', 'seated', 12)).toMatchObject({ label: 'Cross-legged', seat: 'floor' })
     expect(floor?.seat).toBe('floor')
     expect(pickPose('female', 'chair', 16)).toBeUndefined()
     expect(refUrl('pose', { gender: 'male', set: 'floor', n: 9 })).toBe(
@@ -602,8 +605,10 @@ describe('pose and expression references', () => {
     const salute = pickPose('female', 'playful', 5)
     expect(salute?.detail).toContain('salute')
     expect(pickExpression('male', 'set-1', 1)?.detail).toMatch(/^Neutral/)
-    // A hand whose arm the mannequin hides in front of its body: still two arms.
-    expect(pickPose('female', 'playful', 9)?.detail).toContain('hidden in front of the body')
+    // The women's remade sheets keep their words as written, with the figure's own sides.
+    expect(pickPose('female', 'playful', 9)?.detail).toMatch(
+      /^Left and right are the figure's own\. Three-quarter back view/,
+    )
     for (const g of ['female', 'male'] as const)
       for (const kind of ['pose', 'expression'] as const)
         for (const set of refSets(g, kind)) expect(set.details).toHaveLength(15)
@@ -648,7 +653,16 @@ describe('pose and expression references', () => {
     const [first, second] = prompt.split('\n\n')
     expect(first).toContain('in the exact pose of the figure in image 3')
     expect(second).toMatch(/^POSE: the person takes exactly the pose of the white mannequin/)
-    expect(second).toContain('The arm on the left of the picture raised in a salute')
+    // The cell's words say whose left and right they mean, once and the right way.
+    expect(second).toContain(
+      "The pose in words, left and right are the mannequin's own (facing the camera, its right hand is on the left of image 3): Front view. Right hand at the forehead in a salute",
+    )
+    expect(second).not.toContain('as seen in image 3')
+    expect(second).not.toContain("figure's own")
+    const male = poseLine(3, pickPose('male', 'playful', 1) as PosePick, { framing: 'full' })
+    expect(male).toContain(
+      'The pose in words, left and right as seen in image 3: Facing the camera',
+    )
     expect(prompt).toContain('which hip is higher and pushed out to the side')
     expect(prompt).toContain('Do not fall back to a neutral, symmetrical stance')
     expect(prompt.indexOf('POSE:')).toBeLessThan(prompt.indexOf('IDENTITY:'))
@@ -713,7 +727,7 @@ describe('pose and expression references', () => {
 
   it('names the pose and the face in the title', () => {
     expect(characterTitle({ ...adult, pose: chair, face: laugh })).toBe(
-      'Female · 170 cm · 25 y · Full body · Front · Arm on backrest · Laughing',
+      'Female · 170 cm · 25 y · Full body · Front · Elbow over the backrest · Laughing',
     )
   })
 })
