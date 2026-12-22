@@ -1,60 +1,50 @@
 import { describe, expect, it, vi } from 'vitest'
 
-const png = (n: number) => new Blob([new Uint8Array(n)], { type: 'image/png' })
-const photo = png(5)
+// The real customRefs module opens IndexedDB when imported; only its types are used here.
+vi.mock('../character/customRefs', () => ({ allCustomRefs: async () => [] }))
+vi.mock('@/gallery/store', () => ({}))
 
-vi.mock('@/ai/projects/db', () => ({
-  getAll: async (store: string) =>
-    store === 'projects'
-      ? [{ id: 'p1', tool: 'clone-pose', name: 'Poses' }]
-      : [
-          {
-            id: 'r1',
-            projectId: 'p1',
-            tool: 'clone-pose',
-            prompt: '',
-            title: 'Clone pose',
-            startedAt: 10,
-            slots: [
-              { status: 'done', blob: png(3), note: 'Crouching · on the floor' },
-              { status: 'error' },
-            ],
-            references: [{ name: 'me.jpg', blob: photo, role: 'Photo' }],
-          },
-          {
-            id: 'r2',
-            projectId: 'p1',
-            tool: 'clone-pose',
-            prompt: '',
-            startedAt: 20,
-            slots: [],
-            // The same photo again: listed once.
-            references: [{ name: 'me.jpg', blob: photo }],
-          },
-          {
-            id: 'r3',
-            projectId: 'gone',
-            startedAt: 30,
-            slots: [{ status: 'done', blob: png(1) }],
-            references: [],
-          },
-        ],
-}))
-vi.mock('../character/customRefs', () => ({
-  allCustomRefs: async () => [
-    { id: 'c1', kind: 'pose', gender: 'male', label: 'Lean', blob: png(2), createdAt: 5 },
-  ],
-}))
+const png = (n: number) => new Blob([new Uint8Array(n)], { type: 'image/png' })
 
 describe('saved images', () => {
-  it('lists results, photos once, and custom poses, newest first', async () => {
-    const { loadAssets, assetFile } = await import('./assets')
-    const list = await loadAssets()
-    expect(list.map((a) => a.kind)).toEqual(['result', 'photo', 'pose'])
-    expect(list[0].label).toContain('Crouching')
-    expect(list[0].project?.name).toBe('Poses')
+  it('lists Gallery items with their category, and custom poses, newest first', async () => {
+    const { toAssets, assetFile } = await import('./assets')
+    const categories = [
+      { id: 'sit', gallery: 'pose' as const, parentId: null, name: 'Sitting', createdAt: 0 },
+      { id: 'chair', gallery: 'pose' as const, parentId: 'sit', name: 'Chair', createdAt: 0 },
+    ]
+    const item = (id: string, at: number, categoryId: string | null) => ({
+      id,
+      gallery: 'pose' as const,
+      categoryId,
+      name: `Pose ${id}`,
+      blob: png(3),
+      width: 1,
+      height: 1,
+      createdAt: at,
+      url: '',
+    })
+    const refs = [
+      {
+        id: 'c1',
+        kind: 'pose' as const,
+        gender: 'male' as const,
+        label: 'Lean',
+        blob: png(2),
+        width: 1,
+        height: 1,
+        createdAt: 15,
+        url: '',
+        dataUrl: '',
+      },
+    ]
+    const list = toAssets([item('a', 10, 'chair'), item('b', 20, null)], categories, refs)
+    expect(list.map((a) => a.id)).toEqual(['g:b', 'c:c1', 'g:a'])
+    expect(list.map((a) => a.kind)).toEqual(['pose', 'my-pose', 'pose'])
+    expect(list[2].category).toBe('Sitting / Chair')
+    expect(list[0].category).toBeUndefined()
     const file = assetFile(list[0])
-    expect(file.name).toMatch(/\.png$/)
+    expect(file.name).toBe('Pose b.png')
     expect(file.type).toBe('image/png')
   })
 })

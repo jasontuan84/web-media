@@ -1,4 +1,13 @@
-import { ChevronLeft, ChevronRight, Download, Maximize, X, ZoomIn, ZoomOut } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FolderPlus,
+  Maximize,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react'
 import {
   type PointerEvent as ReactPointerEvent,
   useCallback,
@@ -17,6 +26,8 @@ export interface LightboxItem {
   caption?: string
   /** Downloaded as is when given; otherwise src is fetched. */
   blob?: Blob
+  /** Offers "Add to gallery" for this image (see src/gallery/AddToGallery.tsx). */
+  onAddToGallery?: () => void
 }
 
 /*
@@ -256,6 +267,17 @@ function Viewer({ items, start }: { items: LightboxItem[]; start: number }) {
           <span className="sr-only">Fit to screen</span>
         </button>
         <span className="mx-1 h-6 w-px bg-white/15" aria-hidden="true" />
+        {item.onAddToGallery && (
+          <button
+            type="button"
+            className={button}
+            onClick={item.onAddToGallery}
+            title="Add to gallery"
+          >
+            <FolderPlus className="size-5" aria-hidden="true" />
+            <span className="sr-only">Add to gallery</span>
+          </button>
+        )}
         <button type="button" className={button} onClick={download} title="Download">
           <Download className="size-5" aria-hidden="true" />
           <span className="sr-only">Download</span>

@@ -238,7 +238,6 @@ export const tools: ToolDefinition[] = [
     ],
     badge: 'ai',
     requires: 'fal',
-    projects: true,
     load: () => import('./image/ai/prompt/PromptToImageTool'),
   },
   {
@@ -265,7 +264,6 @@ export const tools: ToolDefinition[] = [
     ],
     badge: 'ai',
     requires: 'fal',
-    projects: true,
     load: () => import('./image/ai/remix/PhotoRemixTool'),
   },
   {
@@ -292,7 +290,6 @@ export const tools: ToolDefinition[] = [
     ],
     badge: 'ai',
     requires: 'fal',
-    projects: true,
     load: () => import('./image/ai/character/CharacterCreateTool'),
   },
   {
@@ -318,7 +315,6 @@ export const tools: ToolDefinition[] = [
     ],
     badge: 'ai',
     requires: 'fal',
-    projects: true,
     load: () => import('./image/ai/fashion/FashionExtractTool'),
   },
   {
@@ -344,7 +340,6 @@ export const tools: ToolDefinition[] = [
     ],
     badge: 'ai',
     requires: 'fal',
-    projects: true,
     load: () => import('./image/ai/pose/ClonePoseTool'),
   },
   {
@@ -370,7 +365,6 @@ export const tools: ToolDefinition[] = [
     ],
     badge: 'ai',
     requires: 'fal',
-    projects: true,
     load: () => import('./image/ai/expression/CloneExpressionTool'),
   },
   {
@@ -397,7 +391,6 @@ export const tools: ToolDefinition[] = [
     ],
     badge: 'ai',
     requires: 'fal',
-    projects: true,
     wide: true,
     workspace: true,
     inHeader: true,

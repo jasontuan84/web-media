@@ -9,11 +9,12 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { formatMoney, useFalBalance } from '@/ai/fal/balance'
 import { useFalConnection } from '@/ai/fal/connection'
 import { providers } from '@/ai/providers'
+import { useLeaveWarning } from '@/components/tool/LeaveGuard'
 import { Button } from '@/components/ui/Button'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
@@ -42,9 +43,7 @@ import {
   savedModel,
 } from '../prompt/options'
 import { formatPrice } from '../prompt/prices'
-import type { PreparedReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
-import { useProjectForm } from '../prompt/useProjectForm'
 import { ImageSlot, useSlot } from '../remix/ImageSlot'
 import { MannequinHeight } from './MannequinHeight'
 import { extractRunner } from './pipeline'
@@ -104,7 +103,7 @@ function loadOptions(): ExtractOptions {
   }
 }
 
-/** Options as saved (in this browser or in a project), checked against this version. */
+/** Options as saved in this browser, checked against this version. */
 // biome-ignore lint/suspicious/noExplicitAny: read from storage, every field is checked.
 function optionsFrom(v: any): ExtractOptions {
   try {
@@ -124,15 +123,6 @@ function optionsFrom(v: any): ExtractOptions {
     return defaults
   }
 }
-
-/** The whole form as a project keeps it. */
-interface ExtractForm {
-  photo?: PreparedReference
-  details: string
-  options: ExtractOptions
-}
-
-const EMPTY_FORM: ExtractForm = { details: '', options: defaults }
 
 /** What a run keeps to be put back in the form; the photo is its only reference. */
 interface ExtractMeta {
@@ -176,6 +166,8 @@ export default function FashionExtractTool() {
   const connection = useFalConnection()
   const balance = useFalBalance()
   const generations = useGenerations(TOOL)
+  // Results live only in this page: leaving or reloading asks first.
+  useLeaveWarning(generations.length > 0)
   const [options, setOptionsState] = useState(loadOptions)
   const [details, setDetails] = useState('')
   const [advanced, setAdvanced] = useState(() => loadOptions().seed !== '')
@@ -268,26 +260,6 @@ export default function FashionExtractTool() {
     if (seed) setAdvanced(true)
     if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' })
   }
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the slot's state is what changes.
-  const form = useMemo<ExtractForm>(
-    () => ({ ...(image ? { photo: image } : {}), details, options }),
-    [photo.state, details, options],
-  )
-  function applyForm(f: ExtractForm) {
-    photo.restore(f.photo)
-    setDetails(f.details ?? '')
-    const next = optionsFrom(f.options ?? {})
-    setOptions(next)
-    setAdvanced(next.seed !== '')
-  }
-  useProjectForm(
-    TOOL,
-    form,
-    applyForm,
-    (run) => reuse(run, false),
-    () => applyForm(EMPTY_FORM),
-  )
 
   function view() {
     const { thumbUrl, prepared, name } = photo.state
@@ -641,7 +613,7 @@ export default function FashionExtractTool() {
             <p className="font-medium">Your outfits will appear here</p>
             <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
               One photo in, the whole outfit out: worn by a white mannequin, or laid out on grey
-              item by item. Each run is saved in the project above.
+              item by item. Add the ones to keep to the Gallery; the rest go when the page reloads.
             </p>
           </div>
         ) : (
@@ -655,7 +627,7 @@ export default function FashionExtractTool() {
                 size="sm"
                 onClick={() => confirmClearAll(generations.length) && clearAll(TOOL)}
                 disabled={locked}
-                title="Delete every outfit of this project"
+                title="Clear every outfit from the list"
               >
                 <Trash2 className="size-4" aria-hidden="true" />
                 Clear all

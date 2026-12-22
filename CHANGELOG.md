@@ -8,10 +8,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Gallery: a new **Gallery** menu, shown once fal.ai is connected, with five galleries (Location, Pose, Expression, Outfit, Photos). Each has its own categories, two levels deep, made, renamed, moved and deleted there; images are uploaded, moved, downloaded and deleted there. Kept in this browser, images as files in the site's private folder
+- **Add to gallery** on every result of the AI image tools and in the viewer (also for Image Workflow outputs): pick the gallery (the tool's own first: Pose, Expression, Outfit or Photos) and the category, or make one on the spot
+- Import in Image Workflow's menu, for a workflow exported as a .zip
+
 - Fashion Item Extraction on a mannequin, now the default: the outfit of the photo worn by the Female (default) or Male white mannequin of Clone Pose, standing front on, full body, on a grey studio backdrop. A vision model first lists every item with its colour, fabric, cut, how it is worn and where (sides named as sides of the frame, where the bag hangs), then the image model dresses the mannequin in exactly that list, keeping the mannequin, its pose, framing, backdrop and light, and leaving out hair, face, skin, things held and the photo's background. Flat lay stays as the other choice. The Fashion Extract node of Image Workflow has the same choice and a new template, Dress a mannequin in an outfit; nodes and runs made before stay flat lays
 - Mannequin height in Fashion Item Extraction: 175 cm for the Female mannequin and 192 cm for the Male to start, each kept on its own, set with a number field, − and + buttons or a slider, with a live figure drawn at that height's proportions. The mannequin sent to the model is drawn at those proportions and the prompt sizes every garment for that height, so hems fall where they do in the photo. In the tool and in the Image Workflow node
 
 ### Changed
+
+- Only Image Workflow saves projects (its workflows). The other AI image tools no longer save runs or forms: results stay for the visit, and the images to keep go to the Gallery. Their projects from earlier versions are deleted the first time the app opens. The project bar and the Projects page are gone (`/projects` opens Image Workflow)
+- Saved images (the picker of inputs) lists the Gallery's images by gallery and category, beside My poses and My expressions
+- Leaving or reloading a tool also asks first when it has results only kept in the page, or nodes on an unsaved workflow canvas
 
 - Character Create starts at 175 cm for a woman and 192 cm for a man, age 24, in the tool and in a new Image Workflow node (the node started at 170 cm and 25). Switching the gender moves a height still at the other gender's default to the new one's; a height you typed stays
 - Saved images are files, not database records: the results of the AI image tools, the images sent with each run, project covers, the images of a saved form and custom poses and expressions are kept as files in the site's private folder (the browser's Origin Private File System), one folder per project and one for custom poses and expressions. IndexedDB keeps only the data and a pointer to each file, so it stays small. The same image is written once per folder, deleting a project deletes its folder, and files no longer used are cleaned up. Images saved by earlier versions are moved to files the first time the app opens; browsers without the private folder keep them in the database as before

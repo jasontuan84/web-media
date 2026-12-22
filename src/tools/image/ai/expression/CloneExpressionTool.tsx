@@ -12,11 +12,12 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { formatMoney, useFalBalance } from '@/ai/fal/balance'
 import { useFalConnection } from '@/ai/fal/connection'
 import { providers } from '@/ai/providers'
+import { useLeaveWarning } from '@/components/tool/LeaveGuard'
 import { Button } from '@/components/ui/Button'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
@@ -46,9 +47,8 @@ import {
   savedModel,
 } from '../prompt/options'
 import { formatPrice } from '../prompt/prices'
-import { type PreparedReference, prepareReference } from '../prompt/references'
+import { prepareReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
-import { useProjectForm } from '../prompt/useProjectForm'
 import { ImageSlot, useSlot } from '../remix/ImageSlot'
 import { REMIX_REFERENCE_SIDE, remixSize } from '../remix/recipe'
 import { cloneExpressionRunner } from './pipeline'
@@ -98,7 +98,7 @@ function loadOptions(): CloneOptions {
   }
 }
 
-/** Options as saved (in this browser or in a project), checked against this version. */
+/** Options as saved in this browser, checked against this version. */
 // biome-ignore lint/suspicious/noExplicitAny: read from storage, every field is checked.
 function optionsFrom(v: any): CloneOptions {
   try {
@@ -115,15 +115,6 @@ function optionsFrom(v: any): CloneOptions {
     return defaults
   }
 }
-
-/** The whole form as a project keeps it. */
-interface CloneForm {
-  photo?: PreparedReference
-  details: string
-  options: CloneOptions
-}
-
-const EMPTY_FORM: CloneForm = { details: '', options: defaults }
 
 /** What a run keeps to be put back in the form; the photo is its only reference. */
 interface CloneMeta {
@@ -206,6 +197,8 @@ export default function CloneExpressionTool() {
   const connection = useFalConnection()
   const balance = useFalBalance()
   const generations = useGenerations(TOOL)
+  // Results live only in this page: leaving or reloading asks first.
+  useLeaveWarning(generations.length > 0)
   const [options, setOptionsState] = useState(loadOptions)
   const [details, setDetails] = useState('')
   const [advanced, setAdvanced] = useState(() => loadOptions().seed !== '')
@@ -293,26 +286,6 @@ export default function CloneExpressionTool() {
     if (seed) setAdvanced(true)
     if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' })
   }
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the slot's state is what changes.
-  const form = useMemo<CloneForm>(
-    () => ({ ...(image ? { photo: image } : {}), details, options }),
-    [photo.state, details, options],
-  )
-  function applyForm(f: CloneForm) {
-    photo.restore(f.photo)
-    setDetails(f.details ?? '')
-    const next = optionsFrom(f.options ?? {})
-    setOptions(next)
-    setAdvanced(next.seed !== '')
-  }
-  useProjectForm(
-    TOOL,
-    form,
-    applyForm,
-    (run) => reuse(run, false),
-    () => applyForm(EMPTY_FORM),
-  )
 
   function view() {
     const { thumbUrl, prepared, name } = photo.state
@@ -698,8 +671,8 @@ export default function CloneExpressionTool() {
             <p className="font-medium">Your expression clones will appear here</p>
             <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
               Any face in, the same expression on a mannequin head out. Save the ones you like to
-              your expressions and use them in Character Create. Each run is saved in the project
-              above.
+              your expressions and use them in Character Create. Add the ones to keep to the
+              Gallery; the rest go when the page reloads.
             </p>
           </div>
         ) : (
@@ -713,7 +686,7 @@ export default function CloneExpressionTool() {
                 size="sm"
                 onClick={() => confirmClearAll(generations.length) && clearAll(TOOL)}
                 disabled={locked}
-                title="Delete every clone of this project"
+                title="Clear every clone from the list"
               >
                 <Trash2 className="size-4" aria-hidden="true" />
                 Clear all

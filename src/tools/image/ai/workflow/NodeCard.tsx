@@ -1,6 +1,7 @@
 import { Check, ImageIcon, LoaderCircle, Play, Square, Trash2 } from 'lucide-react'
 import { memo, useEffect, useState } from 'react'
 import { openLightbox } from '@/components/ui/Lightbox'
+import { addResultToGallery } from '@/gallery/AddToGallery'
 import { cn } from '@/lib/cn'
 import { cameraSummary, sanitizeCamera } from '../camera/camera'
 import { describeShot } from '../camera/shot'
@@ -702,6 +703,9 @@ function openResults(runs: Generation[], run: Generation, index: number) {
       src: slot.url as string,
       name: slot.name ?? `result-${i + 1}.png`,
       blob: slot.blob,
+      onAddToGallery: slot.blob
+        ? () => addResultToGallery(slot.blob as Blob, slot.name ?? `result-${i + 1}.png`, g.tool)
+        : undefined,
       caption: [
         `Run ${runs.length - r}, image ${i + 1}`,
         `${g.size.width}×${g.size.height}`,

@@ -14,11 +14,12 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { formatMoney, useFalBalance } from '@/ai/fal/balance'
 import { useFalConnection } from '@/ai/fal/connection'
 import { providers } from '@/ai/providers'
+import { useLeaveWarning } from '@/components/tool/LeaveGuard'
 import { Button } from '@/components/ui/Button'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
@@ -52,9 +53,8 @@ import {
   savedModel,
 } from '../prompt/options'
 import { formatPrice } from '../prompt/prices'
-import { type PreparedReference, prepareReference } from '../prompt/references'
+import { prepareReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
-import { useProjectForm } from '../prompt/useProjectForm'
 import {
   type BodyGender,
   DEFAULT_AGE,
@@ -137,7 +137,7 @@ function loadOptions(): CharacterOptions {
   }
 }
 
-/** Options as saved (in this browser or in a project), checked against this version. */
+/** Options as saved in this browser, checked against this version. */
 // biome-ignore lint/suspicious/noExplicitAny: read from storage, every field is checked.
 function optionsFrom(v: any): CharacterOptions {
   try {
@@ -152,41 +152,6 @@ function optionsFrom(v: any): CharacterOptions {
   } catch {
     return defaults
   }
-}
-
-/** The whole form as a project keeps it, run or not: put back when the project opens. */
-interface CharacterForm {
-  heightText: string
-  ageText: string
-  gender: BodyGender
-  framing: Framing
-  angle: number
-  /** Height, aim and lens; without it the photographer's default, eye level and 85 mm. */
-  camera?: CameraSettings
-  turnaround: boolean
-  expression: Expression
-  pose?: PosePick
-  face?: RefPick
-  description: string
-  character?: PreparedReference
-  outfit?: PreparedReference
-  setting?: PreparedReference
-  objects: ReadyObject[]
-  options: CharacterOptions
-}
-
-/** The form of a new project: every input at its default. */
-const EMPTY_FORM: CharacterForm = {
-  heightText: String(DEFAULT_HEIGHTS.female),
-  ageText: String(DEFAULT_AGE),
-  gender: 'female',
-  framing: 'face',
-  angle: 0,
-  turnaround: false,
-  expression: 'neutral',
-  description: '',
-  objects: [],
-  options: defaults,
 }
 
 /** What a run keeps to be put back in the form. */
@@ -271,6 +236,8 @@ export default function CharacterCreateTool() {
   const connection = useFalConnection()
   const balance = useFalBalance()
   const generations = useGenerations(TOOL)
+  // Results live only in this page: leaving or reloading asks first.
+  useLeaveWarning(generations.length > 0)
   const [options, setOptionsState] = useState(loadOptions)
   const [advanced, setAdvanced] = useState(() => loadOptions().seed !== '')
 
@@ -399,7 +366,7 @@ export default function CharacterCreateTool() {
   const imageCount = formPlan.order.length
   const maxImages = models[options.model].maxImages
   const tooMany = imageCount > maxImages
-  // The user's own pose and face images, kept with the run so its project has them.
+  // The user's own pose and face images, kept with the run so Reuse has them.
   const customPose = posed?.custom && customPoses.find((i) => i.id === posed.custom?.id)
   const customFace = face?.custom && customFaces.find((i) => i.id === face.custom?.id)
   const customMissing = (!!posed?.custom && !customPose) || (!!face?.custom && !customFace)
@@ -457,7 +424,7 @@ export default function CharacterCreateTool() {
   }
 
   async function reuse(saved: Generation, scroll = true) {
-    // A run read back from its project gets its images ready for fal again.
+    // A run's images made ready for fal again.
     const generation = await hydrate(saved)
     const meta = generation.meta as CharacterMeta | undefined
     if (!meta) return
@@ -510,79 +477,6 @@ export default function CharacterCreateTool() {
     if (seed) setAdvanced(true)
     if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' })
   }
-
-  // The form is kept with the open project, and comes back when it opens.
-  const readyOf = (state: typeof character.state) =>
-    state.status === 'ready' ? state.prepared : undefined
-  // The slots' states are what changes; the slot objects are new each render.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
-  const form = useMemo<CharacterForm>(
-    () => ({
-      heightText,
-      ageText,
-      gender,
-      framing,
-      angle,
-      ...(rig ? { camera: rig } : {}),
-      turnaround,
-      expression,
-      ...(pose ? { pose } : {}),
-      ...(face ? { face } : {}),
-      description,
-      ...(readyOf(character.state) ? { character: readyOf(character.state) } : {}),
-      ...(readyOf(outfit.state) ? { outfit: readyOf(outfit.state) } : {}),
-      ...(readyOf(setting.state) ? { setting: readyOf(setting.state) } : {}),
-      objects: objects.items.flatMap((i) =>
-        i.status === 'ready' && i.prepared ? [{ ...i.prepared, tag: i.tag }] : [],
-      ),
-      options,
-    }),
-    [
-      heightText,
-      ageText,
-      gender,
-      framing,
-      angle,
-      rig,
-      turnaround,
-      expression,
-      pose,
-      face,
-      description,
-      character.state,
-      outfit.state,
-      setting.state,
-      objects.items,
-      options,
-    ],
-  )
-  function applyForm(f: CharacterForm) {
-    setHeightText(f.heightText)
-    setAgeText(f.ageText)
-    setGender(f.gender)
-    setFraming(f.framing)
-    setAngle(f.angle)
-    setRig(f.camera && sanitizeCamera(f.camera))
-    setTurnaround(f.turnaround)
-    setExpression(f.expression)
-    setPose(f.pose && freshPick('pose', f.pose))
-    setFace(f.face && freshPick('expression', f.face))
-    setDescription(f.description)
-    character.restore(f.character)
-    outfit.restore(f.outfit)
-    setting.restore(f.setting)
-    objects.restore(f.objects ?? [])
-    const next = optionsFrom(f.options ?? {})
-    setOptions(next)
-    setAdvanced(next.seed !== '')
-  }
-  useProjectForm(
-    TOOL,
-    form,
-    applyForm,
-    (run) => reuse(run, false),
-    () => applyForm(EMPTY_FORM),
-  )
 
   /** Opens the form's images in the viewer: a slot by role, or an object by its id. */
   function view2(key: 'character' | 'outfit' | 'setting' | string) {
@@ -1505,7 +1399,8 @@ export default function CharacterCreateTool() {
             <p className="font-medium">Your characters will appear here</p>
             <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
               Make the front view first, then use it as the character photo for other views and
-              expressions: the face stays the same. Each character is saved in the project above.
+              expressions: the face stays the same. Add the ones to keep to the Gallery; the rest go
+              when the page reloads.
             </p>
           </div>
         ) : (
@@ -1519,7 +1414,7 @@ export default function CharacterCreateTool() {
                 size="sm"
                 onClick={() => confirmClearAll(generations.length) && clearAll(TOOL)}
                 disabled={locked}
-                title="Delete every character of this project"
+                title="Clear every character from the list"
               >
                 <Trash2 className="size-4" aria-hidden="true" />
                 Clear all

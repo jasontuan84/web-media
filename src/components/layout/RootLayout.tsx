@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { Lightbox } from '@/components/ui/Lightbox'
+import { AddToGalleryHost } from '@/gallery/AddToGallery'
 import { PwaPrompts } from '@/pwa/PwaPrompts'
 import { Aurora } from './Aurora'
 import { Footer } from './Footer'
@@ -32,6 +33,7 @@ export function RootLayout() {
       <Footer />
       <PwaPrompts />
       <Lightbox />
+      <AddToGalleryHost />
     </div>
   )
 }

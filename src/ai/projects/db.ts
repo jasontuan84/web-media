@@ -10,15 +10,15 @@ import {
 } from '@/lib/files/store'
 
 /**
- * The IndexedDB database the AI image tools save their projects in. It holds
+ * The IndexedDB database Image Workflow saves its workflows (projects) in. It holds
  * only data: every image (results, references, covers, images of a form) is
  * a file in the site's private folder, projects/<project id>/, and the
  * record keeps a pointer to it (src/lib/files/store.ts). Callers still put
  * and get Blobs: this module swaps them for pointers and back.
  *
- * - projects: one record per project, small, listed on the Projects page.
+ * - projects: one record per project, small, listed in the workflow menu.
  * - generations: one record per run, with its result and reference images.
- * - thumbs: one small cover image per project, keyed by the project id.
+ * - thumbs: covers of the Projects page, gone since 1.6; emptied as projects change.
  * - drafts: the tool's form as it was last left in each project (its images,
  *   options and text), keyed by the project id; opening the project puts it back.
  *

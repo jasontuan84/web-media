@@ -3,6 +3,7 @@ import {
   CircleAlert,
   Download,
   Expand,
+  FolderPlus,
   ImagePlus,
   RotateCcw,
   ShieldAlert,
@@ -13,6 +14,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { type LightboxItem, openLightbox } from '@/components/ui/Lightbox'
+import { addResultToGallery } from '@/gallery/AddToGallery'
 import { cn } from '@/lib/cn'
 import { downloadBlob } from '@/lib/download'
 import { formatBytes } from '@/lib/format'
@@ -45,6 +47,8 @@ function resultsOf(generation: Generation): LightboxItem[] {
             caption: `${size.width}×${size.height} · ${formatBytes(slot.blob.size)}${
               slot.seed !== undefined ? ` · seed ${slot.seed}` : ''
             }`,
+            onAddToGallery: () =>
+              addResultToGallery(slot.blob as Blob, slot.name ?? 'image.png', generation.tool),
           },
         ]
       : [],
@@ -153,6 +157,15 @@ function SlotTile({
                 <span className="sr-only">{actionState?.title ?? action.label}</span>
               </button>
             )}
+            <button
+              type="button"
+              title="Add to gallery"
+              onClick={() => addResultToGallery(blob, name, generation.tool)}
+              className="grid size-8 place-items-center rounded-lg bg-white/15 backdrop-blur transition hover:bg-white/30"
+            >
+              <FolderPlus className="size-4" aria-hidden="true" />
+              <span className="sr-only">Add to gallery</span>
+            </button>
             {onUseAsReference && (
               <button
                 type="button"
@@ -351,13 +364,13 @@ export function GenerationCard({
                   if (
                     !done ||
                     window.confirm(
-                      `Delete this run and its ${done === 1 ? 'image' : `${done} images`} from the project? This can’t be undone.`,
+                      `Delete this run and its ${done === 1 ? 'image' : `${done} images`}? Images not added to the Gallery or downloaded are lost.`,
                     )
                   ) {
                     remove(generation.id)
                   }
                 }}
-                title="Delete from the project"
+                title="Delete this run"
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
                 <span className="sr-only">Remove</span>

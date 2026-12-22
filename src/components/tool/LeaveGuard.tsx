@@ -1,9 +1,32 @@
 import { TriangleAlert } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import { useBlocker } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { leaveAllowed } from '@/lib/leaveGuard'
 import { hasPendingFiles } from '@/lib/pendingFile'
+
+/** Lets a tool say it holds work the guard cannot see (results, a canvas). */
+const MarkDirty = createContext<(() => void) | null>(null)
+
+/**
+ * Counts as work to lose once `when` is true: for what the guard's own events
+ * miss, such as results that live only in this page, or nodes added by
+ * dragging on a canvas.
+ */
+export function useLeaveWarning(when: boolean) {
+  const mark = useContext(MarkDirty)
+  useEffect(() => {
+    if (when) mark?.()
+  }, [when, mark])
+}
 
 /**
  * Wraps a tool. Once the user has done something in it (typed, picked or
@@ -11,14 +34,13 @@ import { hasPendingFiles } from '@/lib/pendingFile'
  * - links inside the app open a dialog: Stay or Leave,
  * - reloading or closing the tab shows the browser's own warning (browsers
  *   do not let pages word it).
- * Before any of that, leaving is silent.
+ * Before any of that, leaving is silent. A tool can also count as edited
+ * through useLeaveWarning().
  */
 export function LeaveGuard({ toolName, children }: { toolName: string; children: ReactNode }) {
   // Files handed over from another page count as work already.
   const [dirty, setDirty] = useState(hasPendingFiles)
-  const markDirty = () => {
-    if (!dirty) setDirty(true)
-  }
+  const markDirty = useCallback(() => setDirty(true), [])
 
   // Files dropped anywhere on the page reach the tool too.
   useEffect(() => {
@@ -47,7 +69,7 @@ export function LeaveGuard({ toolName, children }: { toolName: string; children:
   )
 
   return (
-    <>
+    <MarkDirty.Provider value={markDirty}>
       <div
         onInputCapture={markDirty}
         onChangeCapture={markDirty}
@@ -63,7 +85,7 @@ export function LeaveGuard({ toolName, children }: { toolName: string; children:
           onLeave={() => blocker.proceed()}
         />
       )}
-    </>
+    </MarkDirty.Provider>
   )
 }
 
@@ -106,8 +128,8 @@ function LeaveDialog({
               Leave {toolName}?
             </h2>
             <p id="leave-text" className="mt-1.5 text-sm text-zinc-600 dark:text-zinc-300">
-              What you are working on here is not saved: files, settings and anything not yet
-              downloaded will be lost.
+              What you are working on here is not saved: files, settings, results not added to the
+              Gallery and anything not yet downloaded will be lost.
             </p>
           </div>
         </div>

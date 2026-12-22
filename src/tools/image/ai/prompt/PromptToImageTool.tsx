@@ -9,12 +9,13 @@ import {
   Trash2,
   Wand2,
 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { formatMoney, useFalBalance } from '@/ai/fal/balance'
 import { useFalConnection } from '@/ai/fal/connection'
 import { providers } from '@/ai/providers'
 import { useDropZone } from '@/components/tool/FileDropArea'
+import { useLeaveWarning } from '@/components/tool/LeaveGuard'
 import { Button } from '@/components/ui/Button'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
@@ -30,7 +31,6 @@ import {
   hydrate,
   isRunning,
   isSending,
-  PROMPT_TOOL,
   useGenerations,
 } from './generations'
 import { ModelSelect } from './ModelSelect'
@@ -50,23 +50,9 @@ import {
 } from './options'
 import { formatPrice, sourceLabel, usePrices } from './prices'
 import { ReferencePicker, useReferences } from './ReferencePicker'
-import type { PreparedReference } from './references'
 import { AspectFrame, SizePicker } from './SizePicker'
-import { useProjectForm } from './useProjectForm'
 
 const OPTIONS_KEY = 'prompt-to-image:options'
-
-/** The whole form as a project keeps it, run or not: put back when the project opens. */
-interface PromptForm {
-  prompt: string
-  /** Where the camera stands; without it the prompt alone decides. */
-  camera?: CameraSettings
-  options: PromptOptions
-  references: PreparedReference[]
-}
-
-/** The form of a new project: every input at its default. */
-const EMPTY_FORM: PromptForm = { prompt: '', options: defaultOptions, references: [] }
 
 /** What a run with a camera keeps, to put the form back: the prompt as typed. */
 interface PromptMeta {
@@ -97,6 +83,8 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 export default function PromptToImageTool() {
   const connection = useFalConnection()
   const generations = useGenerations()
+  // Results live only in this page: leaving or reloading asks first.
+  useLeaveWarning(generations.length > 0)
   const [prompt, setPrompt] = useState('')
   const [camera, setCamera] = useState<CameraSettings>()
   const [options, setOptionsState] = useState(loadOptions)
@@ -157,7 +145,7 @@ export default function PromptToImageTool() {
   }
 
   async function reuse(saved: Generation, scroll = true) {
-    // A run read back from its project gets its images ready for fal again.
+    // A run's images made ready for fal again.
     const generation = await hydrate(saved)
     const meta = generation.meta as PromptMeta | undefined
     setPrompt(meta?.camera ? meta.prompt : generation.prompt)
@@ -170,33 +158,6 @@ export default function PromptToImageTool() {
     promptRef.current?.focus()
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
-
-  // The form is kept with the open project, and comes back when it opens.
-  const form = useMemo<PromptForm>(
-    () => ({
-      prompt,
-      ...(camera ? { camera } : {}),
-      options,
-      references: references.items.flatMap((item) => (item.prepared ? [item.prepared] : [])),
-    }),
-    [prompt, camera, options, references.items],
-  )
-  function applyForm(f: PromptForm) {
-    setPrompt(f.prompt ?? '')
-    setCamera(f.camera && sanitizeCamera(f.camera))
-    const next = sanitizeOptions(f.options)
-    setOptionsState(next)
-    localStorage.setItem(OPTIONS_KEY, JSON.stringify(next))
-    setAdvanced(next.seed !== '')
-    references.replace(f.references ?? [])
-  }
-  useProjectForm(
-    PROMPT_TOOL,
-    form,
-    applyForm,
-    (run) => reuse(run, false),
-    () => applyForm(EMPTY_FORM),
-  )
 
   return (
     // Row 1 fits the prompt; row 2 takes the rest of the settings' height, so
@@ -540,7 +501,8 @@ export default function PromptToImageTool() {
             <div>
               <p className="font-medium">Your images will appear here</p>
               <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                {size.label}, {size.width}×{size.height}. Each run is saved in the project above.
+                {size.label}, {size.width}×{size.height}. Add the ones to keep to the Gallery; the
+                rest go when the page reloads.
               </p>
             </div>
           </div>
@@ -555,7 +517,7 @@ export default function PromptToImageTool() {
                 size="sm"
                 onClick={() => confirmClearAll(generations.length) && clearAll()}
                 disabled={locked}
-                title="Delete every run of this project"
+                title="Clear every run from the list"
               >
                 <Trash2 className="size-4" aria-hidden="true" />
                 Clear all

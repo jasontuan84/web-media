@@ -14,11 +14,12 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { formatMoney, useFalBalance } from '@/ai/fal/balance'
 import { useFalConnection } from '@/ai/fal/connection'
 import { providers } from '@/ai/providers'
+import { useLeaveWarning } from '@/components/tool/LeaveGuard'
 import { Button } from '@/components/ui/Button'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
@@ -49,7 +50,6 @@ import {
 import { formatPrice } from '../prompt/prices'
 import type { PreparedReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
-import { useProjectForm } from '../prompt/useProjectForm'
 import { bodyProportions, parseHeight } from './body'
 import { ImageSlot, type Slot, useSlot } from './ImageSlot'
 import { remixRunner } from './pipeline'
@@ -100,7 +100,7 @@ function loadOptions(): RemixOptions {
   }
 }
 
-/** Options as saved (in this browser or in a project), checked against this version. */
+/** Options as saved in this browser, checked against this version. */
 // biome-ignore lint/suspicious/noExplicitAny: read from storage, every field is checked.
 function optionsFrom(v: any): RemixOptions {
   try {
@@ -115,20 +115,6 @@ function optionsFrom(v: any): RemixOptions {
   } catch {
     return defaults
   }
-}
-
-/** The whole form as a project keeps it, run or not: put back when the project opens. */
-interface RemixForm {
-  template?: PreparedReference
-  /** The template's full-size copy. */
-  original?: PreparedReference
-  person?: PreparedReference
-  outfit?: PreparedReference
-  setting?: PreparedReference
-  details: string
-  /** The height and gender of the character picked as the person. */
-  personBody?: PickedBody
-  options: RemixOptions
 }
 
 /** A picked character's height and gender, kept while their photo is the person. */
@@ -150,9 +136,6 @@ function pickedFrom(v: any): PickedBody | undefined {
     file: v.file,
   }
 }
-
-/** The form of a new project: every input at its default. */
-const EMPTY_FORM: RemixForm = { details: '', options: defaults }
 
 /** What a run keeps to be put back in the form. */
 interface RemixMeta {
@@ -208,6 +191,8 @@ export default function PhotoRemixTool() {
   const connection = useFalConnection()
   const balance = useFalBalance()
   const generations = useGenerations(TOOL)
+  // Results live only in this page: leaving or reloading asks first.
+  useLeaveWarning(generations.length > 0)
   const [options, setOptionsState] = useState(loadOptions)
   const [details, setDetails] = useState('')
   const [advanced, setAdvanced] = useState(() => loadOptions().seed !== '')
@@ -325,7 +310,7 @@ export default function PhotoRemixTool() {
   }
 
   async function reuse(saved: Generation, scroll = true) {
-    // A run read back from its project gets its images ready for fal again.
+    // A run's images made ready for fal again.
     const generation = await hydrate(saved)
     const meta = generation.meta as RemixMeta | undefined
     if (!meta) return
@@ -339,44 +324,6 @@ export default function PhotoRemixTool() {
     if (seed) setAdvanced(true)
     if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' })
   }
-
-  // The form is kept with the open project, and comes back when it opens. The slots'
-  // states are what changes; the slot objects are new each render.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
-  const form = useMemo<RemixForm>(() => {
-    const ready = (slot: Slot) => (slot.state.status === 'ready' ? slot.state.prepared : undefined)
-    const images = {
-      template: ready(template),
-      original: template.state.status === 'ready' ? template.state.original : undefined,
-      person: ready(person),
-      outfit: ready(outfit),
-      setting: ready(setting),
-    }
-    return {
-      ...Object.fromEntries(Object.entries(images).filter(([, v]) => v)),
-      details,
-      ...(personBody ? { personBody } : {}),
-      options,
-    }
-  }, [template.state, person.state, outfit.state, setting.state, details, personBody, options])
-  function applyForm(f: RemixForm) {
-    template.restore(f.template, f.original)
-    person.restore(f.person)
-    outfit.restore(f.outfit)
-    setting.restore(f.setting)
-    setDetails(f.details ?? '')
-    setPicked(pickedFrom(f.personBody))
-    const next = optionsFrom(f.options ?? {})
-    setOptions(next)
-    setAdvanced(next.seed !== '')
-  }
-  useProjectForm(
-    TOOL,
-    form,
-    applyForm,
-    (run) => reuse(run, false),
-    () => applyForm(EMPTY_FORM),
-  )
 
   /** Opens the form's images in the viewer, starting at one of them. */
   function view(role: 'template' | SwapRole) {
@@ -790,7 +737,7 @@ export default function PhotoRemixTool() {
             <p className="font-medium">Your remixes will appear here</p>
             <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
               Same photo, new person, outfit or place. Use a result as the next template to keep
-              going. Each remix is saved in the project above.
+              going. Add the ones to keep to the Gallery; the rest go when the page reloads.
             </p>
           </div>
         ) : (
@@ -804,7 +751,7 @@ export default function PhotoRemixTool() {
                 size="sm"
                 onClick={() => confirmClearAll(generations.length) && clearAll(TOOL)}
                 disabled={locked}
-                title="Delete every remix of this project"
+                title="Clear every remix from the list"
               >
                 <Trash2 className="size-4" aria-hidden="true" />
                 Clear all

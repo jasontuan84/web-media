@@ -10,6 +10,7 @@ import {
   Save,
   Search,
   Trash2,
+  Upload,
   Workflow,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -18,6 +19,7 @@ import {
   createProject,
   deleteProject,
   exportProject,
+  importProject,
   MAX_NAME,
   openProject,
   renameProject,
@@ -58,7 +60,8 @@ export function WorkflowBar({ tool, form, nodeCount, toast }: Props) {
   const project = currentId ? list.find((p) => p.id === currentId) : undefined
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [busy, setBusy] = useState<'export' | 'delete' | 'save' | null>(null)
+  const [busy, setBusy] = useState<'export' | 'delete' | 'save' | 'import' | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const unsaved = !project && nodeCount > 0
 
@@ -167,6 +170,22 @@ export function WorkflowBar({ tool, form, nodeCount, toast }: Props) {
     setBusy('export')
     try {
       await exportProject(project.id)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** Adds a workflow from a file Export wrote, and opens it. */
+  async function importIt(file: File | undefined) {
+    if (fileInput.current) fileInput.current.value = ''
+    if (!file || !mayLeave()) return
+    setBusy('import')
+    try {
+      const project = await importProject(file, [tool])
+      openProject(tool, project.id)
+      toast(`Imported “${project.name}”.`)
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e))
     } finally {
@@ -333,6 +352,27 @@ export function WorkflowBar({ tool, form, nodeCount, toast }: Props) {
           <Copy className="size-4" aria-hidden="true" />
           <span className="max-lg:sr-only">Save as copy</span>
         </button>
+        <button
+          type="button"
+          onClick={() => fileInput.current?.click()}
+          disabled={busy !== null}
+          className={iconButton}
+          title="Open a workflow from a .webmedia.zip file made with Export"
+        >
+          {busy === 'import' ? (
+            <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Upload className="size-4" aria-hidden="true" />
+          )}
+          <span className="sr-only">Import</span>
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".zip,application/zip"
+          hidden
+          onChange={(event) => void importIt(event.target.files?.[0])}
+        />
         {project && (
           <>
             <button type="button" onClick={rename} className={iconButton} title="Rename">
@@ -344,7 +384,7 @@ export function WorkflowBar({ tool, form, nodeCount, toast }: Props) {
               onClick={() => void exportIt()}
               disabled={busy !== null || !project.runs}
               className={iconButton}
-              title="Download as one .zip file with its runs; import it on the Projects page"
+              title="Download as one .zip file with its runs; open it again with Import"
             >
               {busy === 'export' ? (
                 <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />

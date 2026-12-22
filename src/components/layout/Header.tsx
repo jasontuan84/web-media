@@ -1,6 +1,8 @@
-import { Download, FolderOpen, Settings, ShieldCheck } from 'lucide-react'
-import { NavLink } from 'react-router'
+import { ChevronDown, Download, GalleryVerticalEnd, Settings, ShieldCheck } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, useLocation } from 'react-router'
 import { useFalConnection } from '@/ai/fal/connection'
+import { galleries, galleryOrder } from '@/gallery/model'
 import { cn } from '@/lib/cn'
 import { promptInstall, useCanInstall } from '@/pwa/install'
 import { categories, visibleCategories } from '@/tools/categories'
@@ -26,6 +28,7 @@ export function Header() {
                 {categories[id].name}
               </NavLink>
             ))}
+            {aiConnected && <GalleryMenu />}
           </nav>
         </div>
         <div className="flex items-center gap-2 sm:gap-3">
@@ -45,20 +48,16 @@ export function Header() {
             </button>
           )}
           <FalBalance />
-          <NavLink
-            to="/projects"
-            title="Projects: saved runs of the AI image tools"
-            className={({ isActive }) =>
-              cn(
-                'glass grid size-9 place-items-center rounded-full text-zinc-600 transition hover:text-purple-700 dark:text-zinc-300 dark:hover:text-purple-200',
-                isActive &&
-                  'bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-md shadow-purple-500/40 dark:text-white',
-              )
-            }
-          >
-            <FolderOpen className="size-4" aria-hidden="true" />
-            <span className="sr-only">Projects</span>
-          </NavLink>
+          {aiConnected && (
+            <NavLink
+              to="/gallery/photos"
+              title="Gallery"
+              className="glass grid size-9 place-items-center rounded-full text-zinc-600 transition hover:text-purple-700 sm:hidden dark:text-zinc-300 dark:hover:text-purple-200"
+            >
+              <GalleryVerticalEnd className="size-4" aria-hidden="true" />
+              <span className="sr-only">Gallery</span>
+            </NavLink>
+          )}
           <NavLink
             to="/settings"
             title="Settings: theme and AI Connect"
@@ -76,5 +75,69 @@ export function Header() {
         </div>
       </div>
     </header>
+  )
+}
+
+/** "Gallery" in the top menu, with one entry per gallery. Shown once an AI service is connected. */
+function GalleryMenu() {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const { pathname } = useLocation()
+  const active = pathname.startsWith('/gallery')
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new page closes the menu
+  useEffect(() => setOpen(false), [pathname])
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false)
+    window.addEventListener('pointerdown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className={cn(
+          'inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-sm font-medium text-zinc-600 transition-colors hover:bg-purple-500/10 hover:text-purple-700 dark:text-zinc-300 dark:hover:text-purple-200',
+          active && 'bg-purple-500/10 text-purple-700 dark:text-purple-200',
+        )}
+      >
+        Gallery
+        <ChevronDown className="size-3.5" aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="dark:bg-night-800 absolute top-full left-0 z-50 mt-2 w-48 rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-2xl dark:border-white/10"
+        >
+          {galleryOrder.map((kind) => (
+            <NavLink
+              key={kind}
+              role="menuitem"
+              to={`/gallery/${kind}`}
+              className={({ isActive }) =>
+                cn(
+                  'block rounded-xl px-3 py-2 text-sm font-medium hover:bg-purple-500/10',
+                  isActive && 'bg-purple-500/10 text-purple-700 dark:text-purple-200',
+                )
+              }
+            >
+              {galleries[kind].name}
+            </NavLink>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

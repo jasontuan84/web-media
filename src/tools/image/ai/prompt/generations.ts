@@ -30,6 +30,21 @@ export type SlotStatus = 'sending' | 'queued' | 'running' | 'done' | 'error' | '
 
 export const PROMPT_TOOL = 'prompt-to-image'
 
+/**
+ * The tools whose runs are saved, in projects: only Image Workflow. The other
+ * AI image tools keep their runs for this visit only (they survive moving to
+ * another page, not a reload); the user keeps an image by adding it to the
+ * Gallery or downloading it.
+ */
+const SAVED_TOOLS = new Set(['image-workflow'])
+
+export function keepsProjects(tool: string): boolean {
+  return SAVED_TOOLS.has(tool)
+}
+
+/** The projectId of a run that is not saved. */
+const UNSAVED = ''
+
 const ACTIVE: SlotStatus[] = ['sending', 'queued', 'running']
 
 export interface ImageSlot {
@@ -57,7 +72,7 @@ export interface Generation {
   id: string
   /** The tool that started the run: each tool lists only its own. */
   tool: string
-  /** The saved project the run belongs to. */
+  /** The saved project the run belongs to; empty for a tool that saves none. */
   projectId: string
   prompt: string
   /** Shown instead of the prompt when the tool wrote the prompt itself. */
@@ -90,10 +105,10 @@ interface FalResult {
 
 /*
  * Kept at module level, outside React: results survive leaving the page and
- * coming back, and runs go on in the background. Each run is also saved in
- * its project (IndexedDB) when it starts and when it ends, so a reload keeps
- * it. Only the open project of each tool is held here; running runs stay
- * until they end, whichever project is open.
+ * coming back, and runs go on in the background. A run of a tool that keeps
+ * projects is also saved in its project (IndexedDB) when it starts and when
+ * it ends, so a reload keeps it; only the open project of each such tool is
+ * held here, and running runs stay until they end, whichever project is open.
  */
 let generations: Generation[] = []
 const controllers = new Map<string, AbortController>()
@@ -149,8 +164,8 @@ function fromSaved(saved: SavedGeneration): Generation {
 
 async function save(id: string) {
   const generation = generations.find((g) => g.id === id)
-  // Removed meanwhile, or its project deleted: nothing to save.
-  if (!generation || !projectById(generation.projectId)) return
+  // Not saved by its tool, removed meanwhile, or its project deleted: nothing to save.
+  if (!generation || !keepsProjects(generation.tool) || !projectById(generation.projectId)) return
   try {
     await db.put('generations', toSaved(generation))
     clearSaveError()
@@ -236,7 +251,7 @@ export async function loadDraft(tool: string, projectId: string): Promise<unknow
 
 /** Known from the tool alone: works before the project list has been read. */
 function isOpen(tool: string, projectId: string) {
-  return currentProjectId(tool) === projectId
+  return keepsProjects(tool) ? currentProjectId(tool) === projectId : projectId === UNSAVED
 }
 
 /** Holds only the open projects and the runs still going on. */
@@ -395,8 +410,8 @@ export function generate(
   const id = crypto.randomUUID()
   const tool = extras.tool ?? PROMPT_TOOL
   // The first run of a new project names it; it can be renamed later.
-  let projectId = currentProjectId(tool)
-  if (!projectId) {
+  let projectId = keepsProjects(tool) ? currentProjectId(tool) : UNSAVED
+  if (projectId === null) {
     projectId = createProject(tool, nameFrom(extras.title ?? prompt)).id
     // Nothing saved in it yet: no need to read it.
     loaded.set(projectId, tool)
@@ -444,17 +459,19 @@ function release(generation: Generation) {
   for (const reference of generation.references) URL.revokeObjectURL(reference.url)
 }
 
-async function unsave(generations: Generation[]) {
-  const projects = new Set(generations.map((g) => g.projectId))
+async function unsave(list: Generation[]) {
+  const saved = list.filter((g) => keepsProjects(g.tool))
+  if (!saved.length) return
+  const projects = new Set(saved.map((g) => g.projectId))
   try {
-    for (const g of generations) await db.remove('generations', g.id)
+    for (const g of saved) await db.remove('generations', g.id)
     for (const projectId of projects) await refreshProject(projectId)
   } catch (error) {
     reportSaveError(error)
   }
 }
 
-/** Deletes a run, from the list and from its project. */
+/** Deletes a run, from the list and from its project if it has one. */
 export function remove(id: string) {
   const generation = generations.find((g) => g.id === id)
   if (!generation) return
@@ -464,16 +481,16 @@ export function remove(id: string) {
   void unsave([generation])
 }
 
-/** Asks before Clear all deletes a project's runs for good. */
+/** Asks before Clear all deletes the runs for good. */
 export function confirmClearAll(runs: number): boolean {
   return window.confirm(
-    `Delete all ${runs} ${runs === 1 ? 'run' : 'runs'} of this project and their images? This can’t be undone.`,
+    `Clear all ${runs} ${runs === 1 ? 'run' : 'runs'} and their images? Images not added to the Gallery or downloaded are lost.`,
   )
 }
 
-/** Deletes every finished run of the tool's open project. */
+/** Deletes every finished run of the tool (of its open project, for a tool that keeps them). */
 export function clearAll(tool = PROMPT_TOOL) {
-  const projectId = currentProjectId(tool)
+  const projectId = keepsProjects(tool) ? currentProjectId(tool) : UNSAVED
   const gone = generations.filter(
     (g) => g.tool === tool && g.projectId === projectId && !isRunning(g),
   )
@@ -497,16 +514,24 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
-/** The runs of the tool's open project, newest first; reads the project when first asked. */
+/**
+ * The tool's runs, newest first: those of its open project for a tool that
+ * keeps projects (read when first asked), else those of this visit.
+ */
 export function useGenerations(tool = PROMPT_TOOL): Generation[] {
-  useEffect(startProjects, [])
-  const all = useSyncExternalStore(subscribe, () => generations)
-  const projects = useSyncExternalStore(subscribeProjects, () => currentProjectId(tool))
+  const saves = keepsProjects(tool)
   useEffect(() => {
-    if (projects) void loadProject(tool, projects)
-  }, [tool, projects])
+    if (saves) startProjects()
+  }, [saves])
+  const all = useSyncExternalStore(subscribe, () => generations)
+  const current = useSyncExternalStore(subscribeProjects, () =>
+    saves ? currentProjectId(tool) : UNSAVED,
+  )
+  useEffect(() => {
+    if (saves && current) void loadProject(tool, current)
+  }, [saves, tool, current])
   return useMemo(
-    () => all.filter((g) => g.tool === tool && g.projectId === projects),
-    [all, tool, projects],
+    () => all.filter((g) => g.tool === tool && g.projectId === current),
+    [all, tool, current],
   )
 }

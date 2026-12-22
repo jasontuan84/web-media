@@ -1,14 +1,22 @@
 import { FolderOpen, LoaderCircle, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Link } from 'react-router'
 import { cn } from '@/lib/cn'
-import { getTool } from '@/tools/registry'
-import { type Asset, type AssetKind, assetFile, assetKinds, loadAssets } from './assets'
+import {
+  type Asset,
+  type AssetKind,
+  assetFile,
+  assetKindOrder,
+  assetKinds,
+  loadAssets,
+} from './assets'
 
 const PAGE = 60
 const NONE: Asset[] = []
 
-const kindOrder = Object.keys(assetKinds) as AssetKind[]
+/** An image's top category: "Top" of "Top / Sub". */
+const topOf = (a: Asset) => a.category?.split(' / ')[0]
 
 /** Object URLs for the thumbnails shown, made and let go with them. */
 function useUrls(assets: Asset[]): Map<string, string> {
@@ -24,8 +32,8 @@ function useUrls(assets: Asset[]): Map<string, string> {
 }
 
 /**
- * Picks one saved image: a result of any AI image tool, a photo a run was
- * sent with, or one of your poses and expressions. It comes back as a file,
+ * Picks one saved image: one of the Gallery, by gallery and category, or one
+ * of your poses and expressions. It comes back as a file,
  * to be prepared like one chosen from the computer.
  */
 export function AssetPicker({
@@ -41,8 +49,8 @@ export function AssetPicker({
 }) {
   const [assets, setAssets] = useState<Asset[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const [kind, setKind] = useState<AssetKind>('result')
-  const [tool, setTool] = useState('all')
+  const [kind, setKind] = useState<AssetKind>('photos')
+  const [category, setCategory] = useState('all')
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(PAGE)
   const dialog = useRef<HTMLDivElement>(null)
@@ -69,18 +77,21 @@ export function AssetPicker({
 
   const q = query.trim().toLowerCase()
   const ofKind = useMemo(() => (assets ?? []).filter((a) => a.kind === kind), [assets, kind])
-  const toolsHere = useMemo(
-    () => [...new Set(ofKind.flatMap((a) => (a.project ? [a.project.tool] : [])))],
+  const categoriesHere = useMemo(
+    () =>
+      [...new Set(ofKind.flatMap((a) => (a.category ? [topOf(a) as string] : [])))].sort((x, y) =>
+        x.localeCompare(y),
+      ),
     [ofKind],
   )
   const matching = useMemo(
     () =>
       ofKind.filter(
         (a) =>
-          (tool === 'all' || a.project?.tool === tool) &&
-          (!q || `${a.label} ${a.project?.name ?? ''}`.toLowerCase().includes(q)),
+          (category === 'all' || topOf(a) === category) &&
+          (!q || `${a.label} ${a.category ?? ''}`.toLowerCase().includes(q)),
       ),
-    [ofKind, tool, q],
+    [ofKind, category, q],
   )
   const shown = useMemo(() => matching.slice(0, limit), [matching, limit])
   const urls = useUrls(open ? shown : NONE)
@@ -148,13 +159,13 @@ export function AssetPicker({
             aria-label="Kinds"
             className="flex w-48 shrink-0 flex-col gap-0.5 border-r border-zinc-200 p-2.5 dark:border-white/10"
           >
-            {kindOrder.map((k) => (
+            {assetKindOrder.map((k) => (
               <button
                 key={k}
                 type="button"
                 onClick={() => {
                   setKind(k)
-                  setTool('all')
+                  setCategory('all')
                   setLimit(PAGE)
                 }}
                 aria-pressed={kind === k}
@@ -171,25 +182,25 @@ export function AssetPicker({
             ))}
           </nav>
           <div className="min-w-0 flex-1 overflow-y-auto p-3.5">
-            {toolsHere.length > 1 && (
+            {categoriesHere.length > 0 && (
               <div className="mb-3 flex flex-wrap gap-1.5">
-                {['all', ...toolsHere].map((t) => (
+                {['all', ...categoriesHere].map((c) => (
                   <button
-                    key={t}
+                    key={c}
                     type="button"
                     onClick={() => {
-                      setTool(t)
+                      setCategory(c)
                       setLimit(PAGE)
                     }}
-                    aria-pressed={tool === t}
+                    aria-pressed={category === c}
                     className={cn(
                       'h-7 rounded-full border px-3 text-xs',
-                      tool === t
+                      category === c
                         ? 'border-purple-400 bg-purple-500/15 font-semibold'
                         : 'border-zinc-200 hover:bg-purple-500/5 dark:border-white/10',
                     )}
                   >
-                    {t === 'all' ? 'All tools' : (getTool(t)?.name ?? t)}
+                    {c === 'all' ? 'All categories' : c}
                   </button>
                 ))}
               </div>
@@ -203,13 +214,23 @@ export function AssetPicker({
               </p>
             ) : !matching.length ? (
               <p className="text-sm text-zinc-500">
-                {q || tool !== 'all'
-                  ? 'No saved image matches.'
-                  : kind === 'result'
-                    ? 'No results yet: images made by the AI image tools show here.'
-                    : kind === 'photo'
-                      ? 'No photos yet: images you send with a run show here.'
-                      : `No ${kind === 'pose' ? 'poses' : 'expressions'} saved yet.`}
+                {q || category !== 'all' ? (
+                  'No saved image matches.'
+                ) : kind === 'my-pose' || kind === 'my-expression' ? (
+                  `No ${kind === 'my-pose' ? 'poses' : 'expressions'} saved yet.`
+                ) : (
+                  <>
+                    Nothing in {assetKinds[kind].label} yet. Add results with the gallery button of
+                    an AI tool, or upload images in the{' '}
+                    <Link
+                      to={`/gallery/${kind}`}
+                      className="underline decoration-dotted hover:text-purple-600"
+                    >
+                      Gallery
+                    </Link>
+                    .
+                  </>
+                )}
               </p>
             ) : (
               <>
@@ -222,7 +243,7 @@ export function AssetPicker({
                         onPick(assetFile(a), a)
                         onClose()
                       }}
-                      title={a.project ? `${a.label}\n${a.project.name}` : a.label}
+                      title={a.category ? `${a.label}\n${a.category}` : a.label}
                       className="group flex flex-col overflow-hidden rounded-xl border border-zinc-200 text-left hover:border-purple-400 focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-none dark:border-white/10"
                     >
                       <span className="dark:bg-night-950 block aspect-square bg-zinc-100">
@@ -237,9 +258,9 @@ export function AssetPicker({
                       </span>
                       <span className="block px-2 py-1.5">
                         <span className="block truncate text-[11.5px] font-medium">{a.label}</span>
-                        {a.project && (
+                        {a.category && (
                           <span className="block truncate text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                            {a.project.name}
+                            {a.category}
                           </span>
                         )}
                       </span>

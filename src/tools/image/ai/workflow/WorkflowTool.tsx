@@ -1,7 +1,16 @@
 import { ClipboardPaste, Expand, LayoutTemplate, Plus, Redo2, Shrink, Undo2 } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useFalConnection } from '@/ai/fal/connection'
-import { createProject, currentProjectId } from '@/ai/projects/store'
+import { createProject, currentProjectId, subscribeProjects } from '@/ai/projects/store'
+import { useLeaveWarning } from '@/components/tool/LeaveGuard'
 import { FULLSCREEN_CLASS, useFullscreen } from '@/hooks/useFullscreen'
 import { cn } from '@/lib/cn'
 import { cancel, type Generation, useGenerations } from '../prompt/generations'
@@ -80,7 +89,10 @@ const newId = () => Math.random().toString(36).slice(2, 10)
 export default function WorkflowTool() {
   const connection = useFalConnection()
   const generations = useGenerations(TOOL)
+  // A saved workflow saves itself; nodes on an unsaved canvas are lost on leaving.
+  const savedId = useSyncExternalStore(subscribeProjects, () => currentProjectId(TOOL))
   const [workflow, setWorkflowState] = useState<Workflow>(EMPTY_WORKFLOW)
+  useLeaveWarning(!savedId && workflow.nodes.length > 0)
   const [view, setViewState] = useState<View>(START_VIEW)
   const [selection, setSelection] = useState<Set<string>>(new Set())
   const [problems, setProblems] = useState<Record<string, string>>({})

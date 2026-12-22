@@ -1,14 +1,15 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { downloadBlob } from '@/lib/download'
 import { pointerPaths } from '@/lib/files/store'
 import { readArchive, writeArchive } from './archive'
 import * as db from './db'
 
 /**
- * Saved projects of the AI image tools: a project is a named set of runs of
- * one tool, kept in this browser (its data in IndexedDB, its images as files
- * in the site's private folder; see db.ts) until deleted. Each tool has one
- * open project; with none open, the first run starts one.
+ * Saved projects: a project is a named set of runs of one tool, kept in this
+ * browser (its data in IndexedDB, its images as files in the site's private
+ * folder; see db.ts) until deleted. Only Image Workflow keeps projects (its
+ * saved workflows); the other AI image tools stopped in 1.6 and keep what the
+ * user wants in the Gallery instead. Their old projects are deleted once.
  */
 
 export interface Project {
@@ -33,6 +34,8 @@ export interface SavedRunShape {
 }
 
 export const MAX_NAME = 80
+/** The tools that still keep projects. */
+const PROJECT_TOOLS = new Set(['image-workflow'])
 const CURRENT_KEY = 'projects:current'
 
 type Status = 'loading' | 'ready' | 'error'
@@ -91,7 +94,18 @@ export function startProjects() {
   if (started) return
   started = true
   db.getAll<Project>('projects')
-    .then((list) => {
+    .then(async (all) => {
+      // Projects of the tools that no longer keep any: deleted, once.
+      const list = all.filter((p) => PROJECT_TOOLS.has(p.tool))
+      for (const p of all) {
+        if (PROJECT_TOOLS.has(p.tool)) continue
+        await db.removeProject(p.id).catch(() => {})
+        if (current[p.tool] !== undefined) {
+          const { [p.tool]: _gone, ...rest } = current
+          current = rest
+          writeCurrent()
+        }
+      }
       // Keep a project made before the list came back (its save may still be on its way).
       const saved = new Set(list.map((p) => p.id))
       projects = [...projects.filter((p) => !saved.has(p.id)), ...list].sort(byRecent)
@@ -218,35 +232,14 @@ export async function deleteAllProjects() {
   emit()
 }
 
-/* Covers: a small WebP of the project's newest image, for the Projects page. */
-
-const COVER_SIDE = 480
-let coverVersion = 0
-
-async function makeCover(blob: Blob): Promise<Blob> {
-  const bitmap = await createImageBitmap(blob)
-  try {
-    const scale = Math.min(1, COVER_SIDE / Math.max(bitmap.width, bitmap.height))
-    const width = Math.max(1, Math.round(bitmap.width * scale))
-    const height = Math.max(1, Math.round(bitmap.height * scale))
-    const canvas = new OffscreenCanvas(width, height)
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('No canvas')
-    context.imageSmoothingQuality = 'high'
-    context.drawImage(bitmap, 0, 0, width, height)
-    return await canvas.convertToBlob({ type: 'image/webp', quality: 0.8 })
-  } finally {
-    bitmap.close()
-  }
-}
+/* Counts. */
 
 const refreshing = new Map<string, Promise<void>>()
 const again = new Set<string>()
 
 /**
- * Counts a project's runs, images and bytes from what is saved, and remakes
- * its cover when the newest image changed. Calls made while one runs are
- * folded into one more pass.
+ * Counts a project's runs, images and bytes from what is saved. Calls made
+ * while one runs are folded into one more pass.
  */
 export function refreshProject(id: string): Promise<void> {
   const running = refreshing.get(id)
@@ -274,13 +267,11 @@ async function refreshOnce(id: string) {
   const runs = await db.getByIndex<SavedRunShape>('generations', 'projectId', id)
   let images = 0
   let bytes = 0
-  let newest: { at: number; blob: Blob } | undefined
   for (const run of runs) {
     for (const slot of run.slots) {
       if (slot.status !== 'done' || !slot.blob) continue
       images++
       bytes += slot.blob.size
-      if (!newest || run.startedAt > newest.at) newest = { at: run.startedAt, blob: slot.blob }
     }
   }
   const latest = projectById(id)
@@ -288,45 +279,11 @@ async function refreshOnce(id: string) {
   const next: Project = { ...latest, runs: runs.length, images, bytes, updatedAt: Date.now() }
   replaceProject(next)
   await db.put('projects', next)
-  if (newest) {
-    try {
-      await db.putKeyed('thumbs', id, await makeCover(newest.blob))
-    } catch {
-      // No cover is fine: the card shows the tool's icon.
-    }
-  } else {
-    await db.remove('thumbs', id)
-  }
-  coverVersion++
+  // Covers were made for the Projects page, gone since 1.6: an old one is dropped.
+  await db.remove('thumbs', id)
   emit()
   // Files of removed runs and old covers: delete them once nothing points to them.
   void db.sweepProject(id).catch(() => {})
-}
-
-/** The project's cover as an object URL, or null while there is none. */
-export function useCover(id: string): string | null {
-  // Changes when any cover is remade: read this one again.
-  const version = useSyncExternalStore(subscribeProjects, () => coverVersion)
-  const [url, setUrl] = useState<string | null>(null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: version says when to read again
-  useEffect(() => {
-    let alive = true
-    let made: string | null = null
-    db.get<Blob>('thumbs', id)
-      .then((blob) => {
-        if (!alive) return
-        made = blob ? URL.createObjectURL(blob) : null
-        setUrl(made)
-      })
-      .catch(() => {
-        if (alive) setUrl(null)
-      })
-    return () => {
-      alive = false
-      if (made) URL.revokeObjectURL(made)
-    }
-  }, [id, version])
-  return url
 }
 
 /* Export and import: one zip per project. */

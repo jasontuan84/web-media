@@ -1,16 +1,21 @@
 /**
  * Saved images: everything this browser keeps that can be used again as an
- * input. The results of every AI image tool's projects, the photos those runs
- * were sent with, and your own poses and expressions. Read on request, never
- * copied: picking one prepares it like a file chosen from the computer.
+ * input. The images of the Gallery, one list per gallery, and your own poses
+ * and expressions from Character Create. Read on request, never copied:
+ * picking one prepares it like a file chosen from the computer.
  */
 
-import { getAll } from '@/ai/projects/db'
-import type { Project } from '@/ai/projects/store'
-import { allCustomRefs } from '../character/customRefs'
-import type { SavedGeneration } from '../prompt/generations'
+import {
+  categoryPath,
+  type GalleryCategory,
+  type GalleryKind,
+  galleries,
+  galleryOrder,
+} from '@/gallery/model'
+import { allGalleryItems, type GalleryItem, galleryCategories } from '@/gallery/store'
+import { allCustomRefs, type LoadedRef } from '../character/customRefs'
 
-export type AssetKind = 'result' | 'photo' | 'pose' | 'expression'
+export type AssetKind = GalleryKind | 'my-pose' | 'my-expression'
 
 export interface Asset {
   /** Unique in the list. */
@@ -19,22 +24,25 @@ export interface Asset {
   blob: Blob
   /** A file name for it, with an extension. */
   name: string
-  /** What it is: the run's title or prompt, the reference's role, the pose's name. */
+  /** What it is: the image's name, the pose's name. */
   label: string
-  /** The project it is kept in, and its tool; none for poses and expressions. */
-  project?: { id: string; name: string; tool: string }
+  /** Its category in the gallery ("Top / Sub"); none outside the Gallery or in no category. */
+  category?: string
   at: number
 }
 
 export const assetKinds: Record<AssetKind, { label: string; hint: string }> = {
-  result: { label: 'Results', hint: 'Images made by the AI image tools, newest first' },
-  photo: { label: 'Photos used', hint: 'Images the runs were sent with: your uploads' },
-  pose: { label: 'My poses', hint: 'Poses saved in Character Create or from Clone Pose' },
-  expression: {
+  ...(Object.fromEntries(
+    galleryOrder.map((kind) => [kind, { label: galleries[kind].name, hint: galleries[kind].hint }]),
+  ) as Record<GalleryKind, { label: string; hint: string }>),
+  'my-pose': { label: 'My poses', hint: 'Poses saved in Character Create or from Clone Pose' },
+  'my-expression': {
     label: 'My expressions',
     hint: 'Expressions saved in Character Create or from Clone Expression',
   },
 }
+
+export const assetKindOrder: AssetKind[] = [...galleryOrder, 'my-pose', 'my-expression']
 
 const extensionOf = (blob: Blob) =>
   blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png'
@@ -46,60 +54,41 @@ const safe = (text: string) =>
     .trim()
     .slice(0, 40) || 'image'
 
-/** Every saved image, newest first. */
-export async function loadAssets(): Promise<Asset[]> {
-  const [projects, runs, refs] = await Promise.all([
-    getAll<Project>('projects'),
-    getAll<SavedGeneration>('generations'),
-    allCustomRefs().catch(() => []),
-  ])
-  const byId = new Map(projects.map((p) => [p.id, p]))
-  const out: Asset[] = []
-  // The same photo sent with many runs shows once.
-  const seenPhotos = new Set<string>()
-  for (const run of runs) {
-    const p = byId.get(run.projectId)
-    if (!p) continue
-    const project = { id: p.id, name: p.name, tool: p.tool }
-    const label = (run.title ?? run.prompt ?? '').trim() || p.name
-    run.slots.forEach((slot, i) => {
-      if (slot.status !== 'done' || !slot.blob) return
-      out.push({
-        id: `r:${run.id}:${i}`,
-        kind: 'result',
-        blob: slot.blob,
-        name: `${safe(label)}-${i + 1}.${extensionOf(slot.blob)}`,
-        label: slot.note ? `${label} · ${slot.note}` : label,
-        project,
-        at: run.startedAt,
-      })
-    })
-    run.references.forEach((ref, i) => {
-      if (!ref.blob) return
-      const key = `${ref.name}:${ref.blob.size}`
-      if (seenPhotos.has(key)) return
-      seenPhotos.add(key)
-      out.push({
-        id: `p:${run.id}:${i}`,
-        kind: 'photo',
-        blob: ref.blob,
-        name: ref.name || `photo.${extensionOf(ref.blob)}`,
-        label: ref.role ? `${ref.role} · ${ref.name}` : ref.name,
-        project,
-        at: run.startedAt,
-      })
-    })
-  }
+/** The Gallery's items and the custom poses and expressions as one list, newest first. */
+export function toAssets(
+  items: GalleryItem[],
+  categories: GalleryCategory[],
+  refs: LoadedRef[],
+): Asset[] {
+  const out: Asset[] = items.map((item) => ({
+    id: `g:${item.id}`,
+    kind: item.gallery,
+    blob: item.blob,
+    name: `${safe(item.name)}.${extensionOf(item.blob)}`,
+    label: item.name,
+    ...(item.categoryId ? { category: categoryPath(categories, item.categoryId) } : {}),
+    at: item.createdAt,
+  }))
   for (const ref of refs)
     out.push({
       id: `c:${ref.id}`,
-      kind: ref.kind === 'pose' ? 'pose' : 'expression',
+      kind: ref.kind === 'pose' ? 'my-pose' : 'my-expression',
       blob: ref.blob,
       name: `${safe(ref.label)}.${extensionOf(ref.blob)}`,
       label: `${ref.label} · ${ref.gender}`,
       at: ref.createdAt,
     })
   return out.sort((a, b) => b.at - a.at)
+}
+
+/** Every saved image, newest first. */
+export async function loadAssets(): Promise<Asset[]> {
+  const [items, categories, refs] = await Promise.all([
+    allGalleryItems(),
+    galleryCategories(),
+    allCustomRefs().catch(() => []),
+  ])
+  return toAssets(items, categories, refs)
 }
 
 /** A saved image as a file, to prepare like one chosen from the computer. */

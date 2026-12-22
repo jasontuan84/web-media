@@ -9,6 +9,7 @@ import {
   useProjectsState,
 } from '@/ai/projects/store'
 import { Button } from '@/components/ui/Button'
+import { useGallery } from '@/gallery/store'
 import { formatBytes } from '@/lib/format'
 
 /**
@@ -17,6 +18,8 @@ import { formatBytes } from '@/lib/format'
  */
 export function StorageSettings() {
   const state = useProjectsState()
+  const gallery = useGallery()
+  const galleryBytes = gallery.items.reduce((sum, i) => sum + i.blob.size, 0)
   const [info, setInfo] = useState<StorageInfo | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -25,11 +28,12 @@ export function StorageSettings() {
   const refresh = useCallback(() => {
     storageInfo().then(setInfo, () => setInfo({}))
   }, [])
-  // Read again whenever the projects change.
+  // Read again whenever the workflows or the Gallery change.
   useEffect(() => {
     void projectBytes
+    void galleryBytes
     refresh()
-  }, [projectBytes, refresh])
+  }, [projectBytes, galleryBytes, refresh])
 
   const share = info?.usage !== undefined && info.quota ? info.usage / info.quota : undefined
 
@@ -57,12 +61,14 @@ export function StorageSettings() {
           />
         </div>
         <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-          {state.projects.length} {state.projects.length === 1 ? 'project' : 'projects'} with{' '}
-          {formatBytes(projectBytes)} of images (
-          <Link to="/projects" className="underline decoration-dotted hover:text-purple-600">
-            Projects
-          </Link>
-          ). The rest is the app itself and its AI models, kept for offline use.
+          {gallery.items.length} {gallery.items.length === 1 ? 'image' : 'images'} in the{' '}
+          <Link to="/gallery" className="underline decoration-dotted hover:text-purple-600">
+            Gallery
+          </Link>{' '}
+          ({formatBytes(galleryBytes)}), {state.projects.length}{' '}
+          {state.projects.length === 1 ? 'saved workflow' : 'saved workflows'} (
+          {formatBytes(projectBytes)} of images). The rest is the app itself and its AI models, kept
+          for offline use.
         </p>
       </div>
 
@@ -75,8 +81,8 @@ export function StorageSettings() {
         />
         <p className="flex-1 text-sm">
           {info?.persisted
-            ? 'Kept: the browser will not clear saved projects when the disk runs low.'
-            : 'Not protected: the browser may clear saved projects when the disk runs low. Safari also clears them after 7 days without a visit, unless WebMedia is installed as an app.'}
+            ? 'Kept: the browser will not clear the Gallery and saved workflows when the disk runs low.'
+            : 'Not protected: the browser may clear the Gallery and saved workflows when the disk runs low. Safari also clears them after 7 days without a visit, unless WebMedia is installed as an app.'}
         </p>
         {info && !info.persisted && (
           <Button
@@ -100,8 +106,8 @@ export function StorageSettings() {
 
       <div className="flex flex-col gap-3 border-t border-zinc-200/70 pt-5 sm:flex-row sm:items-center sm:justify-between dark:border-white/10">
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          Clearing this site’s data in the browser deletes saved projects too. Export the ones to
-          keep from the Projects page.
+          Clearing this site’s data in the browser deletes the Gallery and saved workflows too.
+          Export the workflows to keep from Image Workflow.
         </p>
         <Button
           size="sm"
@@ -109,7 +115,7 @@ export function StorageSettings() {
           onClick={() => {
             if (
               !window.confirm(
-                `Delete all ${state.projects.length} projects and their images? This can’t be undone.`,
+                `Delete all ${state.projects.length} saved workflows and their images? This can’t be undone. The Gallery is kept.`,
               )
             ) {
               return
@@ -130,7 +136,7 @@ export function StorageSettings() {
           ) : (
             <Trash2 className="size-4" aria-hidden="true" />
           )}
-          Delete all projects
+          Delete all workflows
         </Button>
       </div>
 

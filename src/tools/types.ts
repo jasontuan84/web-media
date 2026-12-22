@@ -46,11 +46,6 @@ export interface ToolDefinition {
    */
   workspace?: boolean
   /**
-   * Saves its runs in projects (in this browser): the tool page shows the
-   * project bar, and the tool is listed on the Projects page.
-   */
-  projects?: boolean
-  /**
    * Shown on the home page as an icon at the right of its category's title
    * instead of a card: a workspace that brings the category's tools together.
    */
