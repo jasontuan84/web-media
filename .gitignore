@@ -29,5 +29,8 @@ public/models/*.onnx
 public/models/*.part
 public/models/whisper-*/
 
+# Scratch files (sheets waiting to be cut and the like)
+tmp/
+
 # Local settings (sync client id, allowed emails)
 .env

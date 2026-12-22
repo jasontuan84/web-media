@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Added
+
+- Character Create and the Pose node of Image Workflow: eight new pose sheets for women, 15 poses each, each sent with its words: Kungfu (stances, blocks, punches, strikes and kicks), Dance (ballet, contemporary, jazz, Latin, tango, flamenco, hip hop, leaps), Dresses (short and long dress poses: twirls, curtsy, skirt toss, train), Singer (handheld microphone, mic stand, stool, floor, guitar), Ball sports (football, basketball, volleyball, tennis, badminton, table tennis, golf, baseball, bowling, archery, fencing), Athletics (sprint, hurdles, jumps, throws, gymnastics, skating, surfing, skateboard, diving, weightlifting, yoga, victory), Viral standing and Viral floor (popular photo poses). They come first in the women's pose grid, which opens on Kungfu
+- A sheet can mix standing, seated and floor poses: each cell has its own seat, so a stool or floor pose gets the framing and camera of a seated pose
+- `scripts/slice-character-sheets.mjs --set <gender>/<kind>/<id>` cuts one sheet into the existing list; a set can give its own boxes for the cell numbers
+
+### Fixed
+
+- Cutting a sheet no longer smears a streak across the corner when a figure or a prop reaches the cell number
+
 ## 1.6.0 - 2026-12-22
 
 ### Added

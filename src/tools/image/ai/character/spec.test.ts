@@ -526,6 +526,19 @@ describe('pose and expression references', () => {
   it('reads the women’s and men’s sheets as separate lists', () => {
     for (const gender of ['female', 'male'] as const) {
       expect(refSets(gender, 'pose').map((s) => s.id)).toEqual([
+        // The women's new sheets come first: the picker opens on Kungfu.
+        ...(gender === 'female'
+          ? [
+              'kungfu',
+              'dance',
+              'dresses',
+              'singer',
+              'sports-ball',
+              'sports-athletics',
+              'viral-standing',
+              'viral-floor',
+            ]
+          : []),
         'standing',
         'playful',
         'chair',
@@ -537,7 +550,28 @@ describe('pose and expression references', () => {
         expect(set.items).toHaveLength(15)
     }
     expect(refSets('male', 'pose')[1].items).toContain('Dab')
-    expect(refSets('female', 'pose')[1].items).not.toContain('Dab')
+    expect(refSets('female', 'pose').find((s) => s.id === 'playful')?.items).not.toContain('Dab')
+    expect(pickPose('female', 'kungfu', 14)).toMatchObject({
+      label: 'Flying side kick',
+      seat: 'none',
+    })
+    expect(pickPose('female', 'kungfu', 2)?.detail).toMatch(
+      /^Left and right are the figure's own\. Front view/,
+    )
+    expect(pickPose('male', 'kungfu', 1)).toBeUndefined()
+    // A sheet that mixes them gives each cell its own seat.
+    expect(pickPose('female', 'singer', 8)).toMatchObject({ label: 'Stool vocal', seat: 'chair' })
+    expect(pickPose('female', 'singer', 9)?.seat).toBe('floor')
+    expect(pickPose('female', 'singer', 1)?.seat).toBe('none')
+    expect(pickPose('female', 'viral-floor', 1)).toMatchObject({
+      label: 'Street squat',
+      seat: 'floor',
+    })
+    expect(pickPose('female', 'viral-floor', 13)).toMatchObject({
+      label: 'Freeze-frame jump',
+      seat: 'none',
+    })
+    expect(pickPose('female', 'sports-athletics', 15)?.label).toBe('Victory pose')
     expect(chair).toMatchObject({ label: 'Arm on backrest', seat: 'chair' })
     expect(floor?.seat).toBe('floor')
     expect(pickPose('female', 'chair', 16)).toBeUndefined()

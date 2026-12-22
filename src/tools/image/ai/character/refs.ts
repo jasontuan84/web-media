@@ -18,6 +18,8 @@ export interface RefSet {
   id: string
   label: string
   seat?: Seat
+  /** Each cell's seat, cell 1 first, where a sheet mixes them; over seat. */
+  seats?: Seat[]
   /** The size of each cell image, in pixels. */
   size: [number, number]
   /** Each cell's label, cell 1 first. */
@@ -72,7 +74,8 @@ export function pickPose(gender: BodyGender, set: string, n: number): PosePick |
   const s = findSet('pose', { gender, set })
   const label = s?.items[n - 1]
   if (!s || !label) return undefined
-  return { gender, set, n, label, seat: s.seat ?? 'none', detail: s.details[n - 1] }
+  const seat = s.seats?.[n - 1] ?? s.seat ?? 'none'
+  return { gender, set, n, label, seat, detail: s.details[n - 1] }
 }
 
 export function pickExpression(gender: BodyGender, set: string, n: number): RefPick | undefined {
