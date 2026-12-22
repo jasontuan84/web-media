@@ -6,6 +6,7 @@
 
 import { DEFAULT_CAMERA } from '../camera/camera'
 import { RECOMMENDED_MODEL } from '../prompt/options'
+import { DEFAULT_AGE, DEFAULT_HEIGHTS } from '../remix/body'
 import type { PortSpec, PortType, WorkflowNode } from './graph'
 
 export type NodeGroup = 'input' | 'tool' | 'render' | 'setting' | 'output' | 'utility'
@@ -99,14 +100,16 @@ const types: NodeType[] = [
     type: 'fashion-extract',
     name: 'Fashion Item Extraction',
     group: 'tool',
-    description: 'A flat lay of everything the person wears, on a plain grey backdrop.',
+    description:
+      'Everything the person wears, worn by a white mannequin or laid out flat, on a plain grey backdrop.',
     inputs: [
       { key: 'photo', type: 'Image', required: true },
       { key: 'details', type: 'Text' },
     ],
     outputs: [{ key: 'recipe', type: 'Recipe' }],
     width: 232,
-    defaults: () => ({}),
+    // Nodes saved before the mannequin have no mode: they stay flat lays (run.ts).
+    defaults: () => ({ mode: 'mannequin', gender: 'female', heights: { ...DEFAULT_HEIGHTS } }),
   },
   {
     type: 'clone-pose',
@@ -153,8 +156,8 @@ const types: NodeType[] = [
     width: 230,
     defaults: () => ({
       gender: 'female',
-      cm: 170,
-      age: 25,
+      cm: DEFAULT_HEIGHTS.female,
+      age: DEFAULT_AGE,
       framing: 'full',
       turnaround: false,
       description: '',
@@ -269,7 +272,8 @@ export const cameraIgnored: Record<string, string> = {
   'photo-remix': 'Photo Remix keeps the camera of its template photo.',
   'clone-pose': 'Clone Pose keeps the camera and crop of its photo.',
   'clone-expression': 'Clone Expression always shoots the head straight on.',
-  'fashion-extract': 'Fashion Extract always shoots the flat lay from above.',
+  'fashion-extract':
+    'Fashion Extract shoots the mannequin from the front, or the flat lay from above.',
 }
 
 export const knownTypes = new Set(Object.keys(nodeTypes))

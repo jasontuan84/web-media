@@ -17,6 +17,7 @@ import { AssetPicker } from '../assets/AssetPicker'
 import { CameraConflicts, CameraPanel } from '../camera/CameraPanel'
 import { sanitizeCamera } from '../camera/camera'
 import { cameraPrompt } from '../camera/shot'
+import { MannequinHeight } from '../fashion/MannequinHeight'
 import type { Generation } from '../prompt/generations'
 import { ModelSelect } from '../prompt/ModelSelect'
 import { models, type SizeId, sizes } from '../prompt/options'
@@ -30,7 +31,7 @@ import { generateState, useRecipePreview, wiredSize } from './NodeCard'
 import { cameraIgnored, groups, nodeTypes, titleOf } from './nodes'
 import { ExpressionSettings, PoseSettings } from './RefNodeSettings'
 import { characterGenderFor } from './refNodes'
-import { generateSettings, runsOf, wiredCamera } from './run'
+import { fashionParams, generateSettings, runsOf, wiredCamera } from './run'
 import { groupColor, useObjectUrl } from './ui'
 
 interface Props {
@@ -301,6 +302,44 @@ function Body({
           columns={2}
         />
       )
+    case 'fashion-extract': {
+      const { mode, gender, heights, cm } = fashionParams(node)
+      return (
+        <div className="space-y-4">
+          <Segmented
+            label="Show the outfit"
+            value={mode}
+            options={[
+              { value: 'mannequin', label: 'Mannequin' },
+              { value: 'flatlay', label: 'Flat lay' },
+            ]}
+            onChange={(next) => set({ mode: next })}
+            size="pill"
+            columns={2}
+          />
+          {mode === 'mannequin' && (
+            <Segmented
+              label="Mannequin"
+              value={gender}
+              options={[
+                { value: 'female', label: 'Female' },
+                { value: 'male', label: 'Male' },
+              ]}
+              onChange={(next) => set({ gender: next })}
+              size="pill"
+              columns={2}
+            />
+          )}
+          {mode === 'mannequin' && (
+            <MannequinHeight
+              gender={gender}
+              value={cm}
+              onChange={(next) => set({ heights: { ...heights, [gender]: next } })}
+            />
+          )}
+        </div>
+      )
+    }
     case 'clone-expression':
       return (
         <div className="space-y-4">

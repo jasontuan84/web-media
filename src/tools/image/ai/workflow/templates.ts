@@ -27,7 +27,10 @@ export const templateKinds: Record<TemplateKind, { label: string; hint: string }
     label: 'Photo Remix',
     hint: 'A template photo with another person, outfit or place',
   },
-  'fashion-extract': { label: 'Fashion Extract', hint: 'The outfit of a photo as a flat lay' },
+  'fashion-extract': {
+    label: 'Fashion Extract',
+    hint: 'The outfit of a photo on a mannequin or as a flat lay',
+  },
   'clone-pose': { label: 'Clone Pose', hint: 'The pose of a photo on a white mannequin' },
   'clone-expression': {
     label: 'Clone Expression',
@@ -206,13 +209,30 @@ export const builtInTemplates: Template[] = [
   ),
   // Fashion Extract
   build(
+    'fashion-mannequin',
+    'fashion-extract',
+    'Dress a mannequin in an outfit',
+    'A photo of a person in, the same outfit worn by a white mannequin out, front on and full body.',
+    [
+      ['photo', 'image', C1, 0, { title: 'Look' }],
+      ['fx', 'fashion-extract', C2, 10, { params: { mode: 'mannequin', gender: 'female' } }],
+      ['g', 'generate', C3, 0],
+      ['o', 'output', C4, 0],
+    ],
+    [
+      ['photo', 'image', 'fx', 'photo'],
+      ['fx', 'recipe', 'g', 'recipe'],
+      ['g', 'images', 'o', 'images'],
+    ],
+  ),
+  build(
     'fashion-flatlay',
     'fashion-extract',
-    'Extract an outfit',
+    'Extract an outfit as a flat lay',
     'A photo of a person in, a flat lay of every item they wear out.',
     [
       ['photo', 'image', C1, 0, { title: 'Look' }],
-      ['fx', 'fashion-extract', C2, 10],
+      ['fx', 'fashion-extract', C2, 10, { params: { mode: 'flatlay' } }],
       ['s', 'size', C2, 170],
       ['g', 'generate', C3, 0],
       ['o', 'output', C4, 0],
@@ -334,7 +354,7 @@ export const builtInTemplates: Template[] = [
     'Fashion Extract lays out a look; the picked flat lay dresses the person of a Photo Remix.',
     [
       ['look', 'image', C1, 0, { title: 'Street look' }],
-      ['fx', 'fashion-extract', C2, 10],
+      ['fx', 'fashion-extract', C2, 10, { params: { mode: 'flatlay' } }],
       ['g1', 'generate', C3, 0],
       ['o1', 'output', C4, 0],
       ['size', 'size', C2, 170, { title: 'Shared size' }],
@@ -387,7 +407,7 @@ export const builtInTemplates: Template[] = [
     'Fashion Extract lays out a look; the picked flat lay dresses a person made by Character Create.',
     [
       ['look', 'image', C1, 0, { title: 'Look' }],
-      ['fx', 'fashion-extract', C2, 10],
+      ['fx', 'fashion-extract', C2, 10, { params: { mode: 'flatlay' } }],
       ['g1', 'generate', C3, 0],
       ['o1', 'output', C4, 0],
       ['ch', 'character-create', C4 + 320, 0],

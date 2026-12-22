@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/Button'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
+import { MannequinPicker } from '../pose/MannequinPicker'
 import { GenerationCard } from '../prompt/GenerationCard'
 import {
   clearAll,
@@ -45,22 +46,34 @@ import type { PreparedReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
 import { useProjectForm } from '../prompt/useProjectForm'
 import { ImageSlot, useSlot } from '../remix/ImageSlot'
-import { flatLayRunner } from './pipeline'
+import { MannequinHeight } from './MannequinHeight'
+import { extractRunner } from './pipeline'
 import {
-  flatLayCost,
-  flatLaySize,
+  cleanHeight,
+  cleanHeights,
+  DEFAULT_HEIGHTS,
+  DEFAULT_MODE,
+  extractCost,
+  extractSize,
+  type Gender,
+  genders,
   MAX_DETAILS,
+  type Mode,
+  modes,
   type Resolution,
   resolutions,
   type Shape,
   shapes,
+  titleFor,
 } from './recipe'
 
 export const TOOL = 'fashion-extract'
 const OPTIONS_KEY = 'fashion-extract:options'
-const TITLE = 'Fashion flat lay'
-
 interface ExtractOptions {
+  mode: Mode
+  gender: Gender
+  /** Each mannequin's height, in cm: switching back finds it as it was. */
+  heights: Record<Gender, number>
   model: ModelId
   count: PromptOptions['count']
   format: OutputFormat
@@ -71,6 +84,9 @@ interface ExtractOptions {
 }
 
 const defaults: ExtractOptions = {
+  mode: DEFAULT_MODE,
+  gender: 'female',
+  heights: DEFAULT_HEIGHTS,
   model: RECOMMENDED_MODEL,
   count: 1,
   format: 'png',
@@ -93,6 +109,9 @@ function loadOptions(): ExtractOptions {
 function optionsFrom(v: any): ExtractOptions {
   try {
     return {
+      mode: v.mode in modes ? v.mode : defaults.mode,
+      gender: v.gender in genders ? v.gender : defaults.gender,
+      heights: cleanHeights(v.heights),
       model: savedModel(v),
       count: [1, 2, 3, 4].includes(v.count) ? v.count : 1,
       format: v.format === 'jpeg' ? 'jpeg' : 'png',
@@ -117,6 +136,11 @@ const EMPTY_FORM: ExtractForm = { details: '', options: defaults }
 
 /** What a run keeps to be put back in the form; the photo is its only reference. */
 interface ExtractMeta {
+  /** Runs made before the mannequin have none: they are flat lays. */
+  mode?: Mode
+  gender?: Gender
+  /** The mannequin's height; older runs have none (their mannequin was not drawn to one). */
+  cm?: number
   details: string
   shape: Shape
   resolution: Resolution
@@ -171,11 +195,13 @@ export default function FashionExtractTool() {
   const sending = !!active && isSending(active)
 
   const image = photo.state.status === 'ready' ? photo.state.prepared : undefined
-  const size = flatLaySize(options.shape, options.resolution)
+  const mannequin = options.mode === 'mannequin'
+  const cm = options.heights[options.gender]
+  const size = extractSize(options.mode, options.shape, options.resolution)
   const trimmed = details.trim()
   // Before a photo is in, the list compares one image at this size.
   const priceOf = (model: ModelId) =>
-    image ? flatLayCost(model, size, image) : models[model].price(size)
+    image ? extractCost(options.mode, model, size, image) : models[model].price(size)
   const each = priceOf(options.model)
   const total = each * options.count
   const short = balance.status === 'ok' && !!image && balance.balance.amount < total
@@ -187,11 +213,18 @@ export default function FashionExtractTool() {
   function start() {
     if (!connection || !canGenerate || !image) return
     const meta: ExtractMeta = {
+      mode: options.mode,
+      gender: options.gender,
+      ...(mannequin ? { cm } : {}),
       details: trimmed,
       shape: options.shape,
       resolution: options.resolution,
     }
-    const runner = flatLayRunner({
+    const title = titleFor(options.mode, options.gender)
+    const runner = extractRunner({
+      mode: options.mode,
+      gender: options.gender,
+      cm,
       photo: image,
       details: trimmed,
       model: options.model,
@@ -202,11 +235,11 @@ export default function FashionExtractTool() {
     })
     setActiveId(
       generate(
-        trimmed ? `${TITLE}: ${trimmed}` : TITLE,
+        trimmed ? `${title}: ${trimmed}` : title,
         { ...promptDefaults, ...options, size: promptDefaults.size },
         connection.key,
         [{ ...image, role: 'Photo' }],
-        { tool: TOOL, title: trimmed || TITLE, size, meta, runner },
+        { tool: TOOL, title: trimmed || title, size, meta, runner },
       ),
     )
   }
@@ -218,7 +251,20 @@ export default function FashionExtractTool() {
     photo.restore(generation.references[0])
     setDetails(meta.details)
     const { model, count, format, seed } = generation.options
-    setOptions({ model, count, format, seed, shape: meta.shape, resolution: meta.resolution })
+    const gender = meta.gender ?? options.gender
+    setOptions({
+      model,
+      count,
+      format,
+      seed,
+      mode: meta.mode ?? 'flatlay',
+      gender,
+      ...(meta.cm
+        ? { heights: { ...options.heights, [gender]: cleanHeight(meta.cm, gender) } }
+        : {}),
+      shape: meta.shape,
+      resolution: meta.resolution,
+    })
     if (seed) setAdvanced(true)
     if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -259,6 +305,11 @@ export default function FashionExtractTool() {
     )
   }
 
+  const modeOptions: SegmentOption<Mode>[] = (Object.keys(modes) as Mode[]).map((id) => ({
+    value: id,
+    label: modes[id].label,
+    hint: modes[id].hint,
+  }))
   const shapeOptions: SegmentOption<Shape>[] = (Object.keys(shapes) as Shape[]).map((id) => ({
     value: id,
     label: shapes[id].label,
@@ -267,7 +318,7 @@ export default function FashionExtractTool() {
   const resolutionOptions: SegmentOption<Resolution>[] = (
     Object.keys(resolutions) as Resolution[]
   ).map((id) => {
-    const s = flatLaySize(options.shape, id)
+    const s = extractSize(options.mode, options.shape, id)
     return { value: id, label: resolutions[id].label, hint: `${s.width}×${s.height}` }
   })
 
@@ -297,21 +348,63 @@ export default function FashionExtractTool() {
             </div>
 
             <div className="min-w-0">
-              <div className="rounded-2xl bg-zinc-900/[0.03] p-3 dark:bg-white/[0.03]">
-                <p className="mb-2 text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400">
-                  The result
-                </p>
-                <ul className="space-y-1.5 text-sm text-zinc-600 dark:text-zinc-300">
-                  <li>Every item the person wears, laid out flat from above, each once</li>
-                  <li>Clothes, shoes as a pair, bag, hat, glasses, jewellery and more</li>
-                  <li>Plain light grey backdrop, soft studio light</li>
-                  <li>No person and no text: no titles, labels or arrows</li>
-                </ul>
-              </div>
+              <StepTitle n={2}>Show the outfit</StepTitle>
+              <Segmented
+                label="Show the outfit"
+                hideLabel
+                value={options.mode}
+                options={modeOptions}
+                onChange={(mode) => setOptions({ mode })}
+                disabled={locked}
+                size="card"
+                columns={2}
+              />
+              {mannequin && (
+                <div className="mt-3">
+                  <MannequinPicker
+                    value={options.gender}
+                    onChange={(gender) => setOptions({ gender })}
+                    captions={{
+                      female: `${options.heights.female} cm`,
+                      male: `${options.heights.male} cm`,
+                    }}
+                  />
+                  <div className="mt-3">
+                    <MannequinHeight
+                      gender={options.gender}
+                      value={cm}
+                      onChange={(next) =>
+                        setOptions({ heights: { ...options.heights, [options.gender]: next } })
+                      }
+                      disabled={locked}
+                    />
+                  </div>
+                </div>
+              )}
+              <ul className="mt-3 space-y-1.5 rounded-2xl bg-zinc-900/[0.03] p-3 text-sm text-zinc-600 dark:bg-white/[0.03] dark:text-zinc-300">
+                {mannequin ? (
+                  <>
+                    <li>
+                      The whole outfit worn by this mannequin at its height, full body, front on
+                    </li>
+                    <li>
+                      Worn the same way: open or closed, on which shoulder, where the bag hangs
+                    </li>
+                    <li>Grey studio backdrop, soft light; no hair, face, skin or background</li>
+                  </>
+                ) : (
+                  <>
+                    <li>Every item the person wears, laid out flat from above, each once</li>
+                    <li>Clothes, shoes as a pair, bag, hat, glasses, jewellery and more</li>
+                    <li>Plain light grey backdrop, soft studio light</li>
+                    <li>No person and no text: no titles, labels or arrows</li>
+                  </>
+                )}
+              </ul>
 
               <div className="mt-5">
                 <label htmlFor="extract-details" className="block">
-                  <StepTitle n={2} aside="Optional">
+                  <StepTitle n={3} aside="Optional">
                     Extra details
                   </StepTitle>
                 </label>
@@ -347,6 +440,7 @@ export default function FashionExtractTool() {
                 <br />
                 <span className="inline-flex items-center gap-1" title="Runs on fal.ai">
                   <providers.fal.Logo className="size-3.5 rounded-[4px]" />
+                  {mannequin ? 'Vision + ' : ''}
                   {models[options.model].name} Edit
                 </span>
               </p>
@@ -434,9 +528,13 @@ export default function FashionExtractTool() {
           <p className="mt-3 flex items-start gap-2 text-xs text-zinc-500 dark:text-zinc-400">
             <Cloud className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <span>
-              Runs on fal.ai: the photo (scaled to 1536 px at most, without location or camera data)
-              and your details are sent with your key and billed to your fal account. Only use
-              photos of people who agreed to it.{' '}
+              Runs on fal.ai:{' '}
+              {mannequin
+                ? 'a vision model reads the outfit from the photo, then the image model dresses the mannequin. The photo'
+                : 'the photo'}{' '}
+              (scaled to 1536 px at most, without location or camera data)
+              {mannequin ? ', the mannequin image' : ''} and your details are sent with your key and
+              billed to your fal account. Only use photos of people who agreed to it.{' '}
               <Link to="/settings#ai" className="underline decoration-dotted hover:text-purple-600">
                 AI settings
               </Link>
@@ -460,15 +558,17 @@ export default function FashionExtractTool() {
             onChange={(count) => setOptions({ count })}
             disabled={locked}
           />
-          <Segmented
-            label="Shape"
-            value={options.shape}
-            options={shapeOptions}
-            onChange={(shape) => setOptions({ shape })}
-            disabled={locked}
-            size="card"
-            columns={3}
-          />
+          {!mannequin && (
+            <Segmented
+              label="Shape"
+              value={options.shape}
+              options={shapeOptions}
+              onChange={(shape) => setOptions({ shape })}
+              disabled={locked}
+              size="card"
+              columns={3}
+            />
+          )}
           <Segmented
             label="Resolution"
             value={options.resolution}
@@ -538,24 +638,24 @@ export default function FashionExtractTool() {
       <section aria-label="Results" className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-2">
         {generations.length === 0 ? (
           <div className="rounded-3xl border-2 border-dashed border-zinc-300/70 px-6 py-10 text-center dark:border-white/10">
-            <p className="font-medium">Your flat lays will appear here</p>
+            <p className="font-medium">Your outfits will appear here</p>
             <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
-              One photo in, the whole outfit laid out on grey, item by item. Each run is saved in
-              the project above.
+              One photo in, the whole outfit out: worn by a white mannequin, or laid out on grey
+              item by item. Each run is saved in the project above.
             </p>
           </div>
         ) : (
           <>
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">
-                {generations.length} {generations.length === 1 ? 'flat lay' : 'flat lays'}
+                {generations.length} {generations.length === 1 ? 'outfit' : 'outfits'}
               </h2>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => confirmClearAll(generations.length) && clearAll(TOOL)}
                 disabled={locked}
-                title="Delete every flat lay of this project"
+                title="Delete every outfit of this project"
               >
                 <Trash2 className="size-4" aria-hidden="true" />
                 Clear all

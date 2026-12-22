@@ -20,6 +20,24 @@ export interface HeightSpec {
   source: string
 }
 
+/**
+ * The height a new figure starts at: tall fashion-model builds, so clothes
+ * and characters read as on a runway. Used by Character Create and the
+ * mannequin of Fashion Item Extraction, in the tools and in Image Workflow.
+ */
+export const DEFAULT_HEIGHTS: Record<BodyGender, number> = { female: 175, male: 192 }
+
+/** The age a new character starts at. */
+export const DEFAULT_AGE = 24
+
+/**
+ * The height to show after switching gender: the new gender's default when
+ * the height was still the old one's, else the height as it was set.
+ */
+export function heightForGender(cm: number, from: BodyGender, to: BodyGender): number {
+  return from !== to && cm === DEFAULT_HEIGHTS[from] ? DEFAULT_HEIGHTS[to] : cm
+}
+
 const MIN_CM = 120
 const MAX_CM = 220
 

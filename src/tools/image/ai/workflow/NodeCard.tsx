@@ -24,6 +24,7 @@ import {
 } from './refNodes'
 import {
   characterSpecOf,
+  fashionParams,
   generateSettings,
   metaOf,
   pickedSlot,
@@ -370,10 +371,18 @@ function NodeBody({
         </p>
       )
     }
+    case 'fashion-extract': {
+      const { mode, gender, cm } = fashionParams(node)
+      return (
+        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+          {mode === 'mannequin' ? `${gender} mannequin · ${cm} cm` : 'flat lay'} · Writes the
+          prompt, free
+        </p>
+      )
+    }
     case 'clone-pose':
     case 'clone-expression':
     case 'photo-remix':
-    case 'fashion-extract':
     case 'prompt-to-image': {
       const bits = [node.params.gender, node.params.intensity].filter(Boolean).map(String)
       return (

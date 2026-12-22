@@ -18,6 +18,8 @@ interface Props<T extends string | number> {
   /** Big cards with hints, or a compact pill row. */
   size?: 'card' | 'pill'
   columns?: 2 | 3 | 4
+  /** Keeps the label for screen readers only, when a heading above says it. */
+  hideLabel?: boolean
 }
 
 const columnClass = { 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' }
@@ -31,12 +33,18 @@ export function Segmented<T extends string | number>({
   disabled,
   size = 'pill',
   columns = 4,
+  hideLabel,
 }: Props<T>) {
   const name = useId()
 
   return (
     <fieldset disabled={disabled} className="min-w-0">
-      <legend className="mb-2 text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400">
+      <legend
+        className={cn(
+          'mb-2 text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400',
+          hideLabel && 'sr-only',
+        )}
+      >
         {label}
       </legend>
       <div className={cn('grid gap-2', columnClass[columns])}>

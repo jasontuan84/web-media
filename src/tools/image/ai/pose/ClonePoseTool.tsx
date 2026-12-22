@@ -51,7 +51,8 @@ import { AspectFrame } from '../prompt/SizePicker'
 import { useProjectForm } from '../prompt/useProjectForm'
 import { ImageSlot, useSlot } from '../remix/ImageSlot'
 import { REMIX_REFERENCE_SIDE, type Resolution, remixSize, resolutions } from '../remix/recipe'
-import { clonePoseRunner, mannequinUrl } from './pipeline'
+import { MannequinPicker } from './MannequinPicker'
+import { clonePoseRunner } from './pipeline'
 import {
   clonePoseCost,
   type Gender,
@@ -153,48 +154,6 @@ function StepTitle({ n, children, aside }: { n: number; children: string; aside?
         <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">{aside}</span>
       )}
     </h2>
-  )
-}
-
-/** Female or male: the two mannequins, side by side. */
-function MannequinPicker({
-  value,
-  onChange,
-}: {
-  value: Gender
-  onChange: (gender: Gender) => void
-}) {
-  return (
-    <div role="radiogroup" aria-label="Mannequin" className="grid grid-cols-2 gap-2.5">
-      {(Object.keys(genders) as Gender[]).map((gender) => {
-        const on = gender === value
-        return (
-          // biome-ignore lint/a11y/useSemanticElements: a picture card, not a radio input.
-          <button
-            key={gender}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            onClick={() => onChange(gender)}
-            className={cn(
-              'overflow-hidden rounded-2xl border-2 text-left transition',
-              on
-                ? 'border-purple-500 ring-4 ring-purple-500/15'
-                : 'border-transparent opacity-70 hover:opacity-100',
-            )}
-          >
-            <img
-              src={mannequinUrl[gender]}
-              alt=""
-              className="aspect-[4/5] w-full bg-zinc-400 object-cover object-top"
-            />
-            <span className="block bg-zinc-900/[0.03] px-3 py-1.5 text-sm font-medium dark:bg-white/[0.04]">
-              {genders[gender].label}
-            </span>
-          </button>
-        )
-      })}
-    </div>
   )
 }
 

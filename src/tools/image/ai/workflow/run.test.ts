@@ -149,7 +149,8 @@ describe('Character Create', () => {
   it('writes the Character Create prompt from the node settings', async () => {
     const w = characterFlow()
     const recipe = await recipeInto(w, w.nodes[1], [])
-    expect(recipe.title).toContain('170 cm')
+    // New nodes start at the default female height and age.
+    expect(recipe.title).toContain('175 cm · 24 y')
     expect(recipe.preview).toContain('short black hair')
     expect(recipe.defaultSize.height).toBeGreaterThan(recipe.defaultSize.width)
   })

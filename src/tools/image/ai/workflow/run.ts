@@ -35,8 +35,17 @@ import {
   type Intensity,
   intensities,
 } from '../expression/recipe'
-import { flatLayRunner } from '../fashion/pipeline'
-import { buildFlatLayPrompt, flatLaySize } from '../fashion/recipe'
+import { extractRunner } from '../fashion/pipeline'
+import {
+  buildFlatLayPrompt,
+  buildMannequinPrompt,
+  cleanHeights,
+  extractSize,
+  type Gender as FashionGender,
+  type Mode as FashionMode,
+  genders as fashionGenders,
+  titleFor as fashionTitle,
+} from '../fashion/recipe'
 import { clonePoseRunner } from '../pose/pipeline'
 import {
   buildClonePosePrompt,
@@ -60,6 +69,7 @@ import {
   sizes,
 } from '../prompt/options'
 import { type PreparedReference, prepareReference } from '../prompt/references'
+import { DEFAULT_AGE, DEFAULT_HEIGHTS } from '../remix/body'
 import { remixRunner } from '../remix/pipeline'
 import { buildRemixPrompt, REMIX_REFERENCE_SIDE, remixSize, type SwapRole } from '../remix/recipe'
 import { upstream, type Workflow, type WorkflowNode, wiresInto } from './graph'
@@ -438,15 +448,27 @@ export async function recipeOf(ctx: Context, node: WorkflowNode): Promise<Recipe
     }
     case 'fashion-extract': {
       const photo = await required<PreparedReference>(ctx, node, 'photo')
+      const { mode, gender, cm } = fashionParams(node)
+      const title = fashionTitle(mode, gender)
       return {
         tool: node.type,
-        title: details.trim() || 'Fashion flat lay',
-        preview: buildFlatLayPrompt(details),
+        title: details.trim() || title,
+        preview:
+          mode === 'mannequin'
+            ? buildMannequinPrompt(gender, details, undefined, cm)
+            : buildFlatLayPrompt(details),
+        previewNote:
+          mode === 'mannequin'
+            ? 'A vision model reads the outfit item by item first and fills in the list.'
+            : undefined,
         references: [{ ...photo, role: 'Photo' }],
-        defaultSize: flatLaySize('2:3', '2k'),
+        defaultSize: extractSize(mode, '2:3', '2k'),
         build: (render) => ({
-          prompt: `Fashion flat lay${details.trim() ? `: ${details.trim()}` : ''}`,
-          runner: flatLayRunner({
+          prompt: `${title}${details.trim() ? `: ${details.trim()}` : ''}`,
+          runner: extractRunner({
+            mode,
+            gender,
+            cm,
             photo,
             details,
             model: render.model,
@@ -525,6 +547,22 @@ export async function recipeOf(ctx: Context, node: WorkflowNode): Promise<Recipe
   }
   if (node.type === 'character-create') return characterRecipe(ctx, node, details)
   throw new WorkflowError(node.id, `${titleOf(node)} does not make a recipe.`)
+}
+
+/** A Fashion Extract node's mode and mannequin; a node without a mode is an older flat lay. */
+export function fashionParams(node: WorkflowNode): {
+  mode: FashionMode
+  gender: FashionGender
+  heights: Record<FashionGender, number>
+  cm: number
+} {
+  const mode: FashionMode = node.params.mode === 'mannequin' ? 'mannequin' : 'flatlay'
+  const gender: FashionGender =
+    (node.params.gender as FashionGender) in fashionGenders
+      ? (node.params.gender as FashionGender)
+      : 'female'
+  const heights = cleanHeights(node.params.heights)
+  return { mode, gender, heights, cm: heights[gender] }
 }
 
 /** The recipe wired into a node's recipe input (Generate, Prompt preview). */
@@ -631,10 +669,11 @@ export function characterSpecOf(node: WorkflowNode, details = ''): CharacterSpec
     .filter(Boolean)
     .join('\n')
     .slice(0, MAX_DESCRIPTION)
+  const gender = p.gender === 'male' ? 'male' : 'female'
   return {
-    gender: p.gender === 'male' ? 'male' : 'female',
-    cm: num(p.cm, 170),
-    age: num(p.age, 25),
+    gender,
+    cm: num(p.cm, DEFAULT_HEIGHTS[gender]),
+    age: num(p.age, DEFAULT_AGE),
     framing: (p.framing as Framing) in framings ? (p.framing as Framing) : 'full',
     // The view is the Camera node's: facing the camera without one.
     angle: 0,

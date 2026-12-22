@@ -8,6 +8,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Fashion Item Extraction on a mannequin, now the default: the outfit of the photo worn by the Female (default) or Male white mannequin of Clone Pose, standing front on, full body, on a grey studio backdrop. A vision model first lists every item with its colour, fabric, cut, how it is worn and where (sides named as sides of the frame, where the bag hangs), then the image model dresses the mannequin in exactly that list, keeping the mannequin, its pose, framing, backdrop and light, and leaving out hair, face, skin, things held and the photo's background. Flat lay stays as the other choice. The Fashion Extract node of Image Workflow has the same choice and a new template, Dress a mannequin in an outfit; nodes and runs made before stay flat lays
+- Mannequin height in Fashion Item Extraction: 175 cm for the Female mannequin and 192 cm for the Male to start, each kept on its own, set with a number field, − and + buttons or a slider, with a live figure drawn at that height's proportions. The mannequin sent to the model is drawn at those proportions and the prompt sizes every garment for that height, so hems fall where they do in the photo. In the tool and in the Image Workflow node
+
+### Changed
+
+- Character Create starts at 175 cm for a woman and 192 cm for a man, age 24, in the tool and in a new Image Workflow node (the node started at 170 cm and 25). Switching the gender moves a height still at the other gender's default to the new one's; a height you typed stays
+- Saved images are files, not database records: the results of the AI image tools, the images sent with each run, project covers, the images of a saved form and custom poses and expressions are kept as files in the site's private folder (the browser's Origin Private File System), one folder per project and one for custom poses and expressions. IndexedDB keeps only the data and a pointer to each file, so it stays small. The same image is written once per folder, deleting a project deletes its folder, and files no longer used are cleaned up. Images saved by earlier versions are moved to files the first time the app opens; browsers without the private folder keep them in the database as before
+
+## 1.5.1 - 2026-12-22
+
+### Added
+
 - Full screen in Image Workflow and the Video Editor: a button on the toolbar shows the workspace alone, without the site's menu and footer, and puts the browser in full screen when it can. The button or Esc leaves it
 - Image Workflow groups: double click a group's title (or F2 or Enter on it) to rename it on the frame; Enter or a click elsewhere keeps the new title, Escape leaves it as it was
 - Image Workflow settings panel: the bar on its left edge (three dots) resizes it by dragging, with the arrow keys or Home and End when focused, and a double click goes back to the default width; the arrow button on the bar (or ⌘/Ctrl+\) collapses it to give the canvas the whole width and expands it again. Its width and whether it is open are kept in this browser

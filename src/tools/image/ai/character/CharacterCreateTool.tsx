@@ -54,7 +54,15 @@ import { formatPrice } from '../prompt/prices'
 import { type PreparedReference, prepareReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
 import { useProjectForm } from '../prompt/useProjectForm'
-import { type BodyGender, heightScore, MIN_AGE, typicalHeight } from '../remix/body'
+import {
+  type BodyGender,
+  DEFAULT_AGE,
+  DEFAULT_HEIGHTS,
+  heightForGender,
+  heightScore,
+  MIN_AGE,
+  typicalHeight,
+} from '../remix/body'
 import { ImageSlot, useSlot } from '../remix/ImageSlot'
 import { type Resolution, resolutions } from '../remix/recipe'
 import { preparedOf, restoreCustomRef, useCustomRefs } from './customRefs'
@@ -168,8 +176,8 @@ interface CharacterForm {
 
 /** The form of a new project: every input at its default. */
 const EMPTY_FORM: CharacterForm = {
-  heightText: '175',
-  ageText: '24',
+  heightText: String(DEFAULT_HEIGHTS.female),
+  ageText: String(DEFAULT_AGE),
   gender: 'female',
   framing: 'face',
   angle: 0,
@@ -265,8 +273,8 @@ export default function CharacterCreateTool() {
   const [options, setOptionsState] = useState(loadOptions)
   const [advanced, setAdvanced] = useState(() => loadOptions().seed !== '')
 
-  const [heightText, setHeightText] = useState('175')
-  const [ageText, setAgeText] = useState('24')
+  const [heightText, setHeightText] = useState(String(DEFAULT_HEIGHTS.female))
+  const [ageText, setAgeText] = useState(String(DEFAULT_AGE))
   const [gender, setGender] = useState<BodyGender>('female')
   const [framing, setFraming] = useState<Framing>('face')
   const [angle, setAngle] = useState(0)
@@ -885,6 +893,8 @@ export default function CharacterCreateTool() {
                     if (next !== gender) {
                       setPose(undefined)
                       setFace(undefined)
+                      // A height still at the old gender's default moves to the new one's.
+                      if (cm !== undefined) setHeightText(String(heightForGender(cm, gender, next)))
                     }
                     setGender(next)
                   }}

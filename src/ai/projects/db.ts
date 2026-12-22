@@ -1,13 +1,28 @@
+import {
+  filesAvailable,
+  fromStored,
+  hasBlob,
+  pointerPaths,
+  removeFolder,
+  sweep,
+  toStored,
+} from '@/lib/files/store'
+
 /**
- * The IndexedDB database the AI image tools save their projects in. Blobs are
- * stored as they are (no base64): browsers keep large ones as files on disk
- * and read them only when an image is shown.
+ * The IndexedDB database the AI image tools save their projects in. It holds
+ * only data: every image (results, references, covers, images of a form) is
+ * a file in the site's private folder, projects/<project id>/, and the
+ * record keeps a pointer to it (src/lib/files/store.ts). Callers still put
+ * and get Blobs: this module swaps them for pointers and back.
  *
  * - projects: one record per project, small, listed on the Projects page.
  * - generations: one record per run, with its result and reference images.
  * - thumbs: one small cover image per project, keyed by the project id.
  * - drafts: the tool's form as it was last left in each project (its images,
  *   options and text), keyed by the project id; opening the project puts it back.
+ *
+ * Records saved before files were kept apart hold their Blobs; they are moved
+ * out to files once, when the database is first opened.
  */
 
 const NAME = 'webmedia-projects'
@@ -16,11 +31,26 @@ const VERSION = 2
 export type StoreName = 'projects' | 'generations' | 'thumbs' | 'drafts'
 
 const ALL: StoreName[] = ['projects', 'generations', 'thumbs', 'drafts']
+/** The stores whose records can point to files. */
+const WITH_FILES: StoreName[] = ['generations', 'thumbs', 'drafts']
+
+/** Set once the records of this browser hold no Blobs of their own. */
+const MOVED_KEY = 'projects:files-moved'
+const PROJECTS_FOLDER = 'projects'
+
+export const projectFolder = (id: string) => `${PROJECTS_FOLDER}/${id}`
+
+/** The folder a record's files go in: its project's. */
+function folderOf(store: StoreName, value: unknown, key?: IDBValidKey): string {
+  if (store === 'generations')
+    return projectFolder(String((value as { projectId: string }).projectId))
+  return projectFolder(String(key))
+}
 
 let opening: Promise<IDBDatabase> | null = null
 
-export function openDb(): Promise<IDBDatabase> {
-  opening ??= new Promise<IDBDatabase>((resolve, reject) => {
+function openRaw(): Promise<IDBDatabase> {
+  return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(NAME, VERSION)
     request.onupgradeneeded = () => {
       const db = request.result
@@ -42,21 +72,34 @@ export function openDb(): Promise<IDBDatabase> {
       }
       resolve(db)
     }
-    request.onerror = () => {
-      opening = null
-      reject(request.error)
-    }
-    request.onblocked = () => {
-      opening = null
+    request.onerror = () => reject(request.error)
+    request.onblocked = () =>
       reject(new Error('Close the other WebMedia tabs to finish updating saved projects.'))
-    }
   })
+}
+
+/** Opens the database; the first time, moves the Blobs of older records out to files. */
+export function openDb(): Promise<IDBDatabase> {
+  opening ??= openRaw()
+    .then(async (db) => {
+      try {
+        await moveBlobsOut(db)
+      } catch (error) {
+        // The records still read as they are; the move is tried again next visit.
+        console.warn('WebMedia: saved images could not be moved to files yet.', error)
+      }
+      return db
+    })
+    .catch((error) => {
+      opening = null
+      throw error
+    })
   return opening
 }
 
-function done(request: IDBRequest): Promise<unknown> {
+function done<T = unknown>(request: IDBRequest): Promise<T> {
   return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
+    request.onsuccess = () => resolve(request.result as T)
     request.onerror = () => reject(request.error)
   })
 }
@@ -69,33 +112,91 @@ function committed(tx: IDBTransaction): Promise<void> {
   })
 }
 
+function readMoved(): boolean {
+  try {
+    return localStorage.getItem(MOVED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeMoved(moved: boolean) {
+  try {
+    if (moved) localStorage.setItem(MOVED_KEY, '1')
+    else localStorage.removeItem(MOVED_KEY)
+  } catch {
+    // Private mode: the records are looked over again next visit.
+  }
+}
+
+/**
+ * Rewrites every record that still holds a Blob with the Blob kept as a file.
+ * One record at a time, so a large database is never all in memory; one tab
+ * at a time where the browser has Web Locks. Safe to run again.
+ */
+async function moveBlobsOut(db: IDBDatabase): Promise<void> {
+  if (readMoved() || !(await filesAvailable())) return
+  const work = async () => {
+    for (const store of WITH_FILES) {
+      const keys = await done<IDBValidKey[]>(db.transaction(store).objectStore(store).getAllKeys())
+      for (const key of keys) {
+        const record = await done<unknown>(db.transaction(store).objectStore(store).get(key))
+        if (record === undefined || !hasBlob(record)) continue
+        const stored = await toStored(record, folderOf(store, record, key))
+        const tx = db.transaction(store, 'readwrite')
+        const target = tx.objectStore(store)
+        if (target.keyPath === null) target.put(stored, key)
+        else target.put(stored)
+        await committed(tx)
+      }
+    }
+  }
+  if (navigator.locks?.request) await navigator.locks.request('webmedia-projects-files', work)
+  else await work()
+  writeMoved(true)
+}
+
+/** Keeps the Blobs of values as files; notes when they had to stay in the record. */
+async function storeValues(storeName: StoreName, values: unknown[], key?: IDBValidKey) {
+  const stored = await Promise.all(values.map((v) => toStored(v, folderOf(storeName, v, key))))
+  if (stored.some(hasBlob)) writeMoved(false)
+  return stored
+}
+
 export async function getAll<T>(store: StoreName): Promise<T[]> {
   const db = await openDb()
-  return (await done(db.transaction(store).objectStore(store).getAll())) as T[]
+  return fromStored(await done<T[]>(db.transaction(store).objectStore(store).getAll()))
 }
 
 export async function get<T>(store: StoreName, key: string): Promise<T | undefined> {
   const db = await openDb()
-  return (await done(db.transaction(store).objectStore(store).get(key))) as T | undefined
+  return fromStored(await done<T | undefined>(db.transaction(store).objectStore(store).get(key)))
 }
 
 export async function getByIndex<T>(store: StoreName, index: string, key: string): Promise<T[]> {
   const db = await openDb()
-  return (await done(db.transaction(store).objectStore(store).index(index).getAll(key))) as T[]
+  return fromStored(
+    await done<T[]>(db.transaction(store).objectStore(store).index(index).getAll(key)),
+  )
 }
 
-/** Writes values in one transaction: all of them are saved, or none. */
-export async function put(store: StoreName, ...values: unknown[]): Promise<void> {
+/**
+ * Writes values in one transaction: all of them are saved, or none. Their
+ * files are written first; those of a write that failed are swept later.
+ */
+export async function put(storeName: StoreName, ...values: unknown[]): Promise<void> {
+  const stored = await storeValues(storeName, values)
   const db = await openDb()
-  const tx = db.transaction(store, 'readwrite')
-  for (const value of values) tx.objectStore(store).put(value)
+  const tx = db.transaction(storeName, 'readwrite')
+  for (const value of stored) tx.objectStore(storeName).put(value)
   await committed(tx)
 }
 
-export async function putKeyed(store: StoreName, key: string, value: unknown): Promise<void> {
+export async function putKeyed(storeName: StoreName, key: string, value: unknown): Promise<void> {
+  const [stored] = await storeValues(storeName, [value], key)
   const db = await openDb()
-  const tx = db.transaction(store, 'readwrite')
-  tx.objectStore(store).put(value, key)
+  const tx = db.transaction(storeName, 'readwrite')
+  tx.objectStore(storeName).put(stored, key)
   await committed(tx)
 }
 
@@ -106,7 +207,7 @@ export async function remove(store: StoreName, key: string): Promise<void> {
   await committed(tx)
 }
 
-/** Deletes a project with its runs, cover and form, in one transaction. */
+/** Deletes a project with its runs, cover and form, in one transaction, then its folder of files. */
 export async function removeProject(id: string): Promise<void> {
   const db = await openDb()
   const tx = db.transaction(ALL, 'readwrite')
@@ -114,15 +215,32 @@ export async function removeProject(id: string): Promise<void> {
   tx.objectStore('thumbs').delete(id)
   tx.objectStore('drafts').delete(id)
   const runs = tx.objectStore('generations').index('projectId')
-  const keys = (await done(runs.getAllKeys(id))) as IDBValidKey[]
+  const keys = await done<IDBValidKey[]>(runs.getAllKeys(id))
   for (const key of keys) tx.objectStore('generations').delete(key)
   await committed(tx)
+  await removeFolder(projectFolder(id))
 }
 
-/** Empties every store: all projects are gone. */
+/** Empties every store and deletes every project's files: all projects are gone. */
 export async function clearAll(): Promise<void> {
   const db = await openDb()
   const tx = db.transaction(ALL, 'readwrite')
   for (const store of ALL) tx.objectStore(store).clear()
   await committed(tx)
+  await removeFolder(PROJECTS_FOLDER)
+}
+
+/**
+ * Deletes the files of a project that none of its records points to any
+ * more: images of removed runs, old covers, images a form no longer has.
+ */
+export async function sweepProject(id: string): Promise<void> {
+  const db = await openDb()
+  const tx = db.transaction(WITH_FILES)
+  const [runs, thumb, draft] = await Promise.all([
+    done<unknown[]>(tx.objectStore('generations').index('projectId').getAll(id)),
+    done<unknown>(tx.objectStore('thumbs').get(id)),
+    done<unknown>(tx.objectStore('drafts').get(id)),
+  ])
+  await sweep(projectFolder(id), pointerPaths([runs, thumb, draft]))
 }

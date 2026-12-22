@@ -8,7 +8,7 @@ import {
   MAX_HEIGHT,
   MIN_HEIGHT,
 } from '../character/spec'
-import { MIN_AGE } from '../remix/body'
+import { heightForGender, MIN_AGE } from '../remix/body'
 import type { WorkflowNode } from './graph'
 import { characterSpecOf } from './run'
 
@@ -51,7 +51,13 @@ export function CharacterSettings({
           { value: 'female', label: 'Female' },
           { value: 'male', label: 'Male' },
         ]}
-        onChange={(next) => set({ gender: next })}
+        onChange={(next) =>
+          // A height still at the old gender's default moves to the new one's.
+          set({
+            gender: next,
+            ...(Number.isFinite(spec.cm) ? { cm: heightForGender(spec.cm, gender, next) } : {}),
+          })
+        }
         size="pill"
         columns={2}
       />

@@ -5,7 +5,8 @@ import * as db from './db'
 
 /**
  * Saved projects of the AI image tools: a project is a named set of runs of
- * one tool, kept in this browser (IndexedDB) until deleted. Each tool has one
+ * one tool, kept in this browser (its data in IndexedDB, its images as files
+ * in the site's private folder; see db.ts) until deleted. Each tool has one
  * open project; with none open, the first run starts one.
  */
 
@@ -297,6 +298,8 @@ async function refreshOnce(id: string) {
   }
   coverVersion++
   emit()
+  // Files of removed runs and old covers: delete them once nothing points to them.
+  void db.sweepProject(id).catch(() => {})
 }
 
 /** The project's cover as an object URL, or null while there is none. */

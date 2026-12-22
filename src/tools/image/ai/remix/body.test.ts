@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { bodyProportions, parseHeight, proportionsPrompt } from './body'
+import {
+  bodyProportions,
+  DEFAULT_AGE,
+  DEFAULT_HEIGHTS,
+  heightForGender,
+  parseHeight,
+  proportionsPrompt,
+} from './body'
 
 describe('parse height', () => {
   it('reads centimetres, metres, Vietnamese 1m75 and feet', () => {
@@ -63,5 +70,16 @@ describe('body proportions', () => {
     expect(text).toContain('Head-to-body ratio')
     expect(text).toContain('ANATOMICAL CONSTRAINTS')
     expect(text).not.toMatch(/studio|background|front-facing/i)
+  })
+})
+
+describe('default heights', () => {
+  it('follow the gender only while untouched', () => {
+    expect(DEFAULT_HEIGHTS).toEqual({ female: 175, male: 192 })
+    expect(DEFAULT_AGE).toBe(24)
+    expect(heightForGender(175, 'female', 'male')).toBe(192)
+    expect(heightForGender(192, 'male', 'female')).toBe(175)
+    expect(heightForGender(168, 'female', 'male')).toBe(168)
+    expect(heightForGender(175, 'female', 'female')).toBe(175)
   })
 })

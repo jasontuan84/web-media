@@ -1,13 +1,16 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { fromStored, hasBlob, pointerPaths, sweep, toStored } from '@/lib/files/store'
 import { type PreparedReference, toDataUrl } from '../prompt/references'
 import type { BodyGender } from '../remix/body'
 import { MAX_LABEL, type RefKind, type Seat } from './refs'
 
 /*
  * The user's own pose and expression images, kept in this browser beside the
- * reference sheets: one list per kind and gender, as the sheets are. They are
- * stored in their own IndexedDB database, prepared as references (scaled,
- * without metadata), and outlive projects: deleting a project keeps them.
+ * reference sheets: one list per kind and gender, as the sheets are. Their
+ * records are in their own IndexedDB database and the images are files in
+ * the site's private folder, character-refs/ (src/lib/files/store.ts),
+ * prepared as references (scaled, without metadata). They outlive projects:
+ * deleting a project keeps them.
  */
 
 export interface CustomRef {
@@ -33,6 +36,7 @@ export interface LoadedRef extends CustomRef {
 
 const NAME = 'webmedia-character-refs'
 const STORE = 'refs'
+const FOLDER = 'character-refs'
 
 let opening: Promise<IDBDatabase> | null = null
 
@@ -88,10 +92,29 @@ async function load(record: CustomRef): Promise<LoadedRef> {
   return { ...record, url: URL.createObjectURL(record.blob), dataUrl: await toDataUrl(record.blob) }
 }
 
+/** Keeps the image of a record saved before images were files as a file; the record as it reads. */
+async function moveBlobOut(record: CustomRef): Promise<CustomRef> {
+  if (!hasBlob(record)) return fromStored(record)
+  try {
+    const stored = await toStored(record, FOLDER)
+    if (stored !== record) await run('readwrite', (store) => store.put(stored))
+  } catch {
+    // Kept in the record as it was; tried again next visit.
+  }
+  return record
+}
+
 /** Reads the stored images once; later calls wait for the same read. */
 export function startCustomRefs(): Promise<void> {
   started ??= run<CustomRef[]>('readonly', (store) => store.getAll())
-    .then((records) => Promise.all(records.map(load)))
+    .then((records) => Promise.all(records.map(moveBlobOut)))
+    .then((records) => {
+      // Files of images deleted on an earlier visit, or of a save that failed.
+      void run<unknown[]>('readonly', (store) => store.getAll())
+        .then((left) => sweep(FOLDER, pointerPaths(left)))
+        .catch(() => {})
+      return Promise.all(records.map(load))
+    })
     .then((loaded) => {
       // Images added while reading stay.
       const known = new Set(loaded.map((i) => i.id))
@@ -129,7 +152,8 @@ export function customRefById(id: string): LoadedRef | undefined {
 
 async function save(record: CustomRef) {
   try {
-    await run('readwrite', (store) => store.put(record))
+    const stored = await toStored(record, FOLDER)
+    await run('readwrite', (store) => store.put(stored))
     error = null
   } catch (e) {
     error =
@@ -219,6 +243,7 @@ export async function deleteCustomRef(id: string) {
   items = items.filter((i) => i.id !== id)
   emit()
   if (item) URL.revokeObjectURL(item.url)
+  // Its file stays until the next visit: a form may still show the image.
   await run('readwrite', (store) => store.delete(id))
 }
 
