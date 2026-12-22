@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { projectsChannel } from '@/ai/projects/db'
 import {
   currentProjectId,
   projectById,
@@ -93,6 +94,20 @@ export function useProjectForm<T>(
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(flush, SAVE_DELAY)
   }, [form, flush])
+
+  // Sync brought this project's form from another device: shown, unless a change here waits.
+  useEffect(
+    () =>
+      projectsChannel.listen((message) => {
+        const id = owner.current
+        if (message.kind !== 'sync' || !id || !message.changes.drafts?.includes(id)) return
+        if (pending.current) return
+        void loadDraft(tool, id).then((saved) => {
+          if (saved && owner.current === id && !pending.current) latest.current.apply(saved as T)
+        })
+      }),
+    [tool],
+  )
 
   // Leaving the tool or the page: nothing typed is lost.
   useEffect(() => {

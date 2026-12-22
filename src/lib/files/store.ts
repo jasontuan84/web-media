@@ -28,7 +28,7 @@ import {
  */
 
 export type { FilePointer } from './pointers'
-export { hasBlob, pointerPaths } from './pointers'
+export { hasBlob, pointerPaths, pointersIn } from './pointers'
 
 /** A file this young is never swept: a record pointing to it may still be on its way. */
 const GRACE_MS = 10 * 60_000
@@ -201,6 +201,35 @@ export async function storeBlob(folderPath: string, blob: Blob): Promise<FilePoi
 export async function toStored<T>(value: T, folderPath: string): Promise<T> {
   if (!hasBlob(value) || !(await filesAvailable())) return value
   return replaceBlobs(value, (blob) => storeBlob(folderPath, blob))
+}
+
+/**
+ * Keeps a Blob at the path a pointer names, for a record made in another
+ * browser (sync). The bytes must hash to the name in the path: anything else
+ * is refused, so a file never holds what its name does not say.
+ */
+export async function storeAt(pointer: FilePointer, blob: Blob): Promise<void> {
+  const parts = splitPath(pointer.$file)
+  parts.pop()
+  const written = await storeBlob(parts.join('/'), blob)
+  if (written.$file !== splitPath(pointer.$file).join('/'))
+    throw new Error(`The file for ${pointer.$file} does not match its name.`)
+}
+
+/** Whether the file a pointer names is in the private folder, whole. */
+export async function hasPointerFile(pointer: FilePointer): Promise<boolean> {
+  try {
+    const parts = splitPath(pointer.$file)
+    const name = parts.pop() as string
+    return await hasWhole(await folder(parts.join('/'), false), name, pointer.size)
+  } catch {
+    return false
+  }
+}
+
+/** The SHA-256 of a Blob, hex. */
+export function blobHash(blob: Blob): Promise<string> {
+  return hashOf(blob)
 }
 
 /* Reading. */

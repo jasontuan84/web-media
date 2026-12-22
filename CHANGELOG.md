@@ -6,7 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+## 1.6.0 - 2026-12-22
+
 ### Added
+
+- Sync with Google Drive (Settings › Sync), optional: sign in with an allowed Google account to keep the Gallery, saved workflows and their runs, Characters, custom poses and expressions, workflow templates and Video Editor looks the same on every device. Kept in the app's hidden Drive folder; works offline and catches up later; deletes and changes travel both ways, and a record changed on two devices keeps both versions. The fal.ai key is never synced. Needs a Google OAuth client id at build time (`VITE_GOOGLE_CLIENT_ID`)
+- Sync marks on Gallery images and categories, workflows and Characters (synced, waiting, only on this device); Settings › Sync shows each kind of data with its counts and the step a running sync is at; Auto sync can be turned off per device to sync only on demand
 
 - Gallery: a new **Gallery** menu, shown once fal.ai is connected, with five galleries (Location, Pose, Expression, Outfit, Photos). Each has its own categories, two levels deep, made, renamed, moved and deleted there; images are uploaded, moved, downloaded and deleted there. Kept in this browser, images as files in the site's private folder
 - **Add to gallery** on every result of the AI image tools and in the viewer (also for Image Workflow outputs): pick the gallery (the tool's own first: Pose, Expression, Outfit or Photos) and the category, or make one on the spot
@@ -17,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Characters moved into the Gallery menu; the Personalization section left the home page and the top menu
 - Only Image Workflow saves projects (its workflows). The other AI image tools no longer save runs or forms: results stay for the visit, and the images to keep go to the Gallery. Their projects from earlier versions are deleted the first time the app opens. The project bar and the Projects page are gone (`/projects` opens Image Workflow)
 - Saved images (the picker of inputs) lists the Gallery's images by gallery and category, beside My poses and My expressions
 - Leaving or reloading a tool also asks first when it has results only kept in the page, or nodes on an unsaved workflow canvas

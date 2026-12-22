@@ -1,10 +1,13 @@
-import { Globe, Mail } from 'lucide-react'
+import { Globe, Mail, ShieldCheck } from 'lucide-react'
+import { useSync } from '@/sync/engine'
 import { Logo } from './Logo'
 
 const author = __APP_AUTHOR__
 const website = author.url.replace(/^https?:\/\//, '')
 
 export function Footer() {
+  const syncStatus = useSync().status
+  const syncing = syncStatus !== 'off' && syncStatus !== 'unconfigured'
   return (
     <footer className="border-t border-purple-900/10 dark:border-white/[0.06]">
       <div className="mx-auto grid max-w-6xl gap-6 px-4 py-10 sm:grid-cols-[1fr_auto] sm:items-end sm:px-6">
@@ -14,6 +17,10 @@ export function Footer() {
             Media tools run locally in your browser with WebAssembly: nothing is uploaded. AI tools,
             once you connect them, run on fal.ai with your own key.
           </p>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+            <ShieldCheck className="size-3.5" aria-hidden="true" />
+            {syncing ? 'Files stay on your device and your Drive' : 'Files stay on your device'}
+          </span>
         </div>
         <div className="space-y-2 text-sm sm:text-right">
           <p className="text-zinc-600 dark:text-zinc-300">

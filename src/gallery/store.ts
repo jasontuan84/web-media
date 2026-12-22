@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { changeChannel, mustReload, wrote } from '@/lib/changes'
 import { fromStored, pointerPaths, sweep, toStored } from '@/lib/files/store'
 import {
   canMoveCategory,
@@ -24,14 +25,15 @@ export interface GalleryItem extends GalleryItemRecord {
   url: string
 }
 
-const NAME = 'webmedia-gallery'
+export const GALLERY_DB = 'webmedia-gallery'
+const NAME = GALLERY_DB
 const VERSION = 1
 const FOLDER = 'gallery'
 type StoreName = 'categories' | 'items'
 
 let opening: Promise<IDBDatabase> | null = null
 
-function openDb(): Promise<IDBDatabase> {
+export function openGalleryDb(): Promise<IDBDatabase> {
   opening ??= new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(NAME, VERSION)
     request.onupgradeneeded = () => {
@@ -69,7 +71,7 @@ async function write(
   store: StoreName,
   { put = [], remove = [] }: { put?: unknown[]; remove?: string[] },
 ): Promise<void> {
-  const db = await openDb()
+  const db = await openGalleryDb()
   const tx = db.transaction(store, 'readwrite')
   for (const value of put) tx.objectStore(store).put(value)
   for (const key of remove) tx.objectStore(store).delete(key)
@@ -78,10 +80,13 @@ async function write(
     tx.onerror = () => reject(tx.error)
     tx.onabort = () => reject(tx.error ?? new Error('Saving was cancelled.'))
   })
+  wrote(channel)
 }
 
+const channel = changeChannel(NAME)
+
 async function readAll<T>(store: StoreName): Promise<T[]> {
-  const db = await openDb()
+  const db = await openGalleryDb()
   return done<T[]>(db.transaction(store).objectStore(store).getAll() as IDBRequest<T[]>)
 }
 
@@ -150,6 +155,36 @@ export function startGallery(): Promise<void> {
     })
   return started
 }
+
+/** Reads everything again, as it is saved now: another tab or sync changed it. */
+async function reload() {
+  try {
+    const [categories, records] = await Promise.all([
+      readAll<GalleryCategory>('categories'),
+      readAll<GalleryItemRecord>('items').then((list) => fromStored(list)),
+    ])
+    const old = new Map(snapshot.items.map((i) => [i.id, i]))
+    const items = records
+      .map((record) => {
+        const before = old.get(record.id)
+        // An unchanged image keeps its URL; the others get one.
+        if (before && before.blob.size === record.blob.size && before.name === record.name)
+          return { ...record, url: before.url }
+        return withUrl(record)
+      })
+      .sort(newestFirst)
+    const kept = new Set(items.map((i) => i.url))
+    for (const item of snapshot.items) if (!kept.has(item.url)) URL.revokeObjectURL(item.url)
+    set({ status: 'ready', error: undefined, categories, items })
+  } catch (error) {
+    set({ status: 'error', error: problem(error) })
+  }
+}
+
+channel.listen((message) => {
+  if (!mustReload(message) || !started) return
+  void started.then(reload)
+})
 
 /** Deletes image files no item points to any more. */
 async function sweepFiles() {

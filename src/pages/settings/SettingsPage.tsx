@@ -1,7 +1,8 @@
-import { HardDrive, Palette, Sparkles } from 'lucide-react'
+import { Cloud, HardDrive, Palette, Sparkles } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { AiConnectSettings } from './AiConnectSettings'
 import { StorageSettings } from './StorageSettings'
+import { SyncSettings } from './SyncSettings'
 import { ThemeSettings } from './ThemeSettings'
 
 function Section({
@@ -53,6 +54,7 @@ export function SettingsPage() {
         {[
           { href: '#appearance', label: 'Appearance' },
           { href: '#ai', label: 'AI Connect' },
+          { href: '#sync', label: 'Sync' },
           { href: '#storage', label: 'Storage' },
         ].map((link) => (
           <a
@@ -83,10 +85,18 @@ export function SettingsPage() {
           <AiConnectSettings />
         </Section>
         <Section
+          id="sync"
+          icon={Cloud}
+          title="Sync"
+          description="The same saved work on every device, through your Google Drive."
+        >
+          <SyncSettings />
+        </Section>
+        <Section
           id="storage"
           icon={HardDrive}
           title="Storage"
-          description="Projects of the AI image tools are saved in this browser, on this device."
+          description="The Gallery and saved workflows are kept in this browser, on this device."
         >
           <StorageSettings />
         </Section>

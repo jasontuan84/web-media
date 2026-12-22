@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { mustReload } from '@/lib/changes'
 import { downloadBlob } from '@/lib/download'
 import { pointerPaths } from '@/lib/files/store'
 import { readArchive, writeArchive } from './archive'
@@ -124,6 +125,22 @@ export function startProjects() {
       emit()
     })
 }
+
+/** Reads the list again, as it is saved now: another tab or sync changed it. */
+db.projectsChannel.listen((message) => {
+  if (!mustReload(message) || status !== 'ready') return
+  db.getAll<Project>('projects')
+    .then((all) => {
+      projects = all.filter((p) => PROJECT_TOOLS.has(p.tool)).sort(byRecent)
+      for (const tool of Object.keys(current)) {
+        const id = current[tool]
+        if (id && !projects.some((p) => p.id === id)) current = { ...current, [tool]: null }
+      }
+      writeCurrent()
+      emit()
+    })
+    .catch(() => {})
+})
 
 export function reportSaveError(error: unknown) {
   const quota = error instanceof DOMException && error.name === 'QuotaExceededError'

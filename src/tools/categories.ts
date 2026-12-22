@@ -25,15 +25,18 @@ export const categories: Record<CategoryId, ToolCategory> = {
   },
   personal: {
     id: 'personal',
-    name: 'Personalization',
+    name: 'Gallery',
     tagline: 'Your own characters, kept once and reused by every AI image tool.',
     icon: Fingerprint,
     accepts: [],
     requires: 'fal',
+    // Characters sits in the Gallery menu, not on the home page.
+    elsewhere: '/gallery/photos',
   },
 }
 
-export const categoryOrder: CategoryId[] = ['image', 'personal', 'audio', 'video']
+/** The home page's sections and the top menu, in order. */
+export const categoryOrder: CategoryId[] = ['image', 'audio', 'video']
 
 /** The categories to show: those that need an AI service only once it is connected. */
 export function visibleCategories(aiConnected: boolean): CategoryId[] {

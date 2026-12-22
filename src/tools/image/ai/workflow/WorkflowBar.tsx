@@ -26,6 +26,8 @@ import {
   useProjectsState,
 } from '@/ai/projects/store'
 import { cn } from '@/lib/cn'
+import { useSyncMark, worstMark } from '@/sync/engine'
+import { SyncMark } from '@/sync/SyncMark'
 import { saveDraft } from '../prompt/generations'
 
 const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`
@@ -222,6 +224,7 @@ export function WorkflowBar({ tool, form, nodeCount, toast }: Props) {
         >
           <Workflow className="size-4 shrink-0 text-purple-500" aria-hidden="true" />
           <span className="truncate">{project ? project.name : 'Unsaved workflow'}</span>
+          {project && <WorkflowMark id={project.id} />}
           <ChevronDown className="size-4 shrink-0 text-zinc-400" aria-hidden="true" />
         </button>
         {open && (
@@ -284,6 +287,7 @@ export function WorkflowBar({ tool, form, nodeCount, toast }: Props) {
                         {ago(p.updatedAt)} · {plural(p.runs, 'run')} · {plural(p.images, 'image')}
                       </span>
                     </span>
+                    <WorkflowMark id={p.id} />
                   </button>
                 </li>
               ))}
@@ -408,4 +412,11 @@ export function WorkflowBar({ tool, form, nodeCount, toast }: Props) {
       </div>
     </section>
   )
+}
+
+/** A workflow is synced when its record and its canvas both are. */
+function WorkflowMark({ id }: { id: string }) {
+  const record = useSyncMark('projects.projects', id)
+  const canvas = useSyncMark('projects.drafts', id)
+  return <SyncMark mark={worstMark(record, canvas)} />
 }

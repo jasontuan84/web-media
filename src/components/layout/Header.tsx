@@ -1,4 +1,4 @@
-import { ChevronDown, Download, GalleryVerticalEnd, Settings, ShieldCheck } from 'lucide-react'
+import { ChevronDown, Download, GalleryVerticalEnd, Settings } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import { useFalConnection } from '@/ai/fal/connection'
@@ -8,6 +8,7 @@ import { promptInstall, useCanInstall } from '@/pwa/install'
 import { categories, visibleCategories } from '@/tools/categories'
 import { FalBalance } from './FalBalance'
 import { Logo } from './Logo'
+import { SyncBadge } from './SyncBadge'
 
 export function Header() {
   const canInstall = useCanInstall()
@@ -32,10 +33,6 @@ export function Header() {
           </nav>
         </div>
         <div className="flex items-center gap-2 sm:gap-3">
-          <span className="hidden items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 md:flex dark:text-emerald-300">
-            <ShieldCheck className="size-3.5" aria-hidden="true" />
-            Files stay on your device
-          </span>
           {canInstall && (
             <button
               type="button"
@@ -48,6 +45,7 @@ export function Header() {
             </button>
           )}
           <FalBalance />
+          <SyncBadge />
           {aiConnected && (
             <NavLink
               to="/gallery/photos"
@@ -79,11 +77,13 @@ export function Header() {
 }
 
 /** "Gallery" in the top menu, with one entry per gallery. Shown once an AI service is connected. */
+const CHARACTERS = '/tools/characters'
+
 function GalleryMenu() {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const { pathname } = useLocation()
-  const active = pathname.startsWith('/gallery')
+  const active = pathname.startsWith('/gallery') || pathname === CHARACTERS
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new page closes the menu
   useEffect(() => setOpen(false), [pathname])
@@ -136,6 +136,19 @@ function GalleryMenu() {
               {galleries[kind].name}
             </NavLink>
           ))}
+          <div role="separator" className="my-1.5 h-px bg-zinc-200 dark:bg-white/10" />
+          <NavLink
+            role="menuitem"
+            to={CHARACTERS}
+            className={({ isActive }) =>
+              cn(
+                'block rounded-xl px-3 py-2 text-sm font-medium hover:bg-purple-500/10',
+                isActive && 'bg-purple-500/10 text-purple-700 dark:text-purple-200',
+              )
+            }
+          >
+            Characters
+          </NavLink>
         </div>
       )}
     </div>

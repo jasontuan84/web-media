@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { changeChannel, mustReload, wrote } from '@/lib/changes'
 import { fromStored, hasBlob, pointerPaths, sweep, toStored } from '@/lib/files/store'
 import { type PreparedReference, toDataUrl } from '../prompt/references'
 import type { BodyGender } from '../remix/body'
@@ -34,13 +35,14 @@ export interface LoadedRef extends CustomRef {
   dataUrl: string
 }
 
-const NAME = 'webmedia-character-refs'
+export const CUSTOM_REFS_DB = 'webmedia-character-refs'
+const NAME = CUSTOM_REFS_DB
 const STORE = 'refs'
 const FOLDER = 'character-refs'
 
 let opening: Promise<IDBDatabase> | null = null
 
-function openDb(): Promise<IDBDatabase> {
+export function openCustomRefsDb(): Promise<IDBDatabase> {
   opening ??= new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(NAME, 1)
     request.onupgradeneeded = () => {
@@ -64,15 +66,20 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>) {
-  const db = await openDb()
+  const db = await openCustomRefsDb()
   return new Promise<T>((resolve, reject) => {
     const tx = db.transaction(STORE, mode)
     const request = work(tx.objectStore(STORE))
-    tx.oncomplete = () => resolve(request.result)
+    tx.oncomplete = () => {
+      if (mode === 'readwrite') wrote(channel)
+      resolve(request.result)
+    }
     tx.onerror = () => reject(tx.error ?? request.error)
     tx.onabort = () => reject(tx.error ?? new Error('Saving the image was cancelled.'))
   })
 }
+
+const channel = changeChannel(NAME)
 
 let items: LoadedRef[] = []
 let started: Promise<void> | null = null
@@ -129,6 +136,20 @@ export function startCustomRefs(): Promise<void> {
     })
   return started
 }
+
+// Another tab or sync changed the images: read them again, as they are saved now.
+channel.listen((message) => {
+  if (!mustReload(message) || !started) return
+  run<CustomRef[]>('readonly', (store) => store.getAll())
+    .then((records) => fromStored(records))
+    .then((records) => Promise.all(records.map(load)))
+    .then((loaded) => {
+      for (const item of items) URL.revokeObjectURL(item.url)
+      items = loaded.sort((a, b) => a.createdAt - b.createdAt)
+      emit()
+    })
+    .catch(() => {})
+})
 
 /** The images of one kind and gender, oldest first, and a read or save error. */
 export function useCustomRefs(kind: RefKind, gender: BodyGender) {

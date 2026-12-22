@@ -28,3 +28,6 @@ dist-ssr
 public/models/*.onnx
 public/models/*.part
 public/models/whisper-*/
+
+# Local settings (sync client id, allowed emails)
+.env

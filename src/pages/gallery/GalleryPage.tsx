@@ -52,6 +52,8 @@ import {
 import { cn } from '@/lib/cn'
 import { downloadBlob } from '@/lib/download'
 import { formatBytes } from '@/lib/format'
+import { useSyncMark } from '@/sync/engine'
+import { SyncMark } from '@/sync/SyncMark'
 import { getTool } from '@/tools/registry'
 
 /** What the grid shows: the whole gallery, the images in no category, or one category. */
@@ -586,6 +588,7 @@ function CategoryRow({
   const ids = withDescendants(categories, node.id)
   const count = items.filter((i) => i.categoryId !== null && ids.has(i.categoryId)).length
   const sub = node.parentId !== null
+  const mark = useSyncMark('gallery.categories', node.id)
   // Where it could go: a move is offered only when there is somewhere to go.
   const canMove = sub
     ? true
@@ -638,6 +641,8 @@ function CategoryRow({
             <Folder className="size-4 shrink-0 text-purple-500" aria-hidden="true" />
           )}
           <span className="min-w-0 flex-1 truncate">{node.name}</span>
+          {/* Categories are many and small: only one that is not in Drive yet is marked. */}
+          {mark !== 'synced' && <SyncMark mark={mark} />}
           <span className="text-xs text-zinc-500 tabular-nums">{count}</span>
         </button>
         <button
@@ -751,6 +756,7 @@ function ItemCard({
   onDelete: () => void
 }) {
   const tool = item.source ? getTool(item.source) : undefined
+  const mark = useSyncMark('gallery.items', item.id)
   const Icon = tool?.icon
   return (
     <li>
@@ -798,9 +804,12 @@ function ItemCard({
           </button>
         </div>
         <div className="flex flex-1 flex-col gap-1 p-4">
-          <h3 className="truncate font-semibold" title={item.name}>
-            {item.name}
-          </h3>
+          <div className="flex items-center gap-1.5">
+            <h3 className="min-w-0 flex-1 truncate font-semibold" title={item.name}>
+              {item.name}
+            </h3>
+            <SyncMark mark={mark} />
+          </div>
           <p className="truncate text-xs text-zinc-500 dark:text-zinc-400" title={category}>
             {category}
           </p>

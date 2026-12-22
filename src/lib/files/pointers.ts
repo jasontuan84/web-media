@@ -93,6 +93,16 @@ export function pointerPaths(value: unknown, into = new Set<string>()): Set<stri
   return into
 }
 
+/** Every pointer in a value, once per path. */
+export function pointersIn(value: unknown): FilePointer[] {
+  const found = new Map<string, FilePointer>()
+  some(value, (v) => {
+    if (isFilePointer(v)) found.set(v.$file, v)
+    return false
+  })
+  return [...found.values()]
+}
+
 const extensions: Record<string, string> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',

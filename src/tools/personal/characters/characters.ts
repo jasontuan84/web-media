@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { changeChannel, mustReload, wrote } from '@/lib/changes'
 import { fromStored, pointerPaths, sweep, toStored } from '@/lib/files/store'
 import { MAX_AGE, MAX_HEIGHT, MIN_HEIGHT } from '@/tools/image/ai/character/spec'
 import type { BodyGender } from '@/tools/image/ai/remix/body'
@@ -106,13 +107,14 @@ export function characterFile(character: Character): File | undefined {
 
 /* Storage. */
 
-const NAME = 'webmedia-characters'
+export const CHARACTERS_DB = 'webmedia-characters'
+const NAME = CHARACTERS_DB
 const STORE = 'characters'
 const FOLDER = 'characters'
 
 let opening: Promise<IDBDatabase> | null = null
 
-function openDb(): Promise<IDBDatabase> {
+export function openCharactersDb(): Promise<IDBDatabase> {
   opening ??= new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(NAME, 1)
     request.onupgradeneeded = () => {
@@ -136,7 +138,7 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>) {
-  const db = await openDb()
+  const db = await openCharactersDb()
   return new Promise<T>((resolve, reject) => {
     const tx = db.transaction(STORE, mode)
     const request = work(tx.objectStore(STORE))
@@ -188,14 +190,19 @@ export function startCharacters(): Promise<void> {
   return started
 }
 
-// Another tab saved or deleted one: read them again.
-const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(NAME) : null
-if (channel)
-  channel.onmessage = () => {
-    started = null
-    void startCharacters()
-  }
-const notifyOthers = () => channel?.postMessage('changed')
+// Another tab or sync saved or deleted one: read them again, as they are saved now.
+const channel = changeChannel(NAME)
+channel.listen((message) => {
+  if (!mustReload(message)) return
+  run<unknown[]>('readonly', (store) => store.getAll())
+    .then((records) => fromStored(records))
+    .then((records) => {
+      items = records.flatMap((r) => characterFrom(r) ?? []).sort(byNewest)
+      emit()
+    })
+    .catch(() => {})
+})
+const notifyOthers = () => wrote(channel)
 
 /** Every character, newest first, and a read or save error. Re-renders when they change. */
 export function useCharacters() {

@@ -15,6 +15,11 @@ export interface ToolCategory {
    * tools that need it.
    */
   requires?: 'fal'
+  /**
+   * Not a section of the home page or the top menu: its tools are reached
+   * from elsewhere, and the breadcrumb leads here instead of to the section.
+   */
+  elsewhere?: string
 }
 
 export interface ToolDefinition {

@@ -59,7 +59,7 @@ export function ToolPage() {
         </Link>
         <ChevronRight className="size-3.5" aria-hidden="true" />
         <Link
-          to={{ pathname: '/', hash: `#${category.id}` }}
+          to={category.elsewhere ?? { pathname: '/', hash: `#${category.id}` }}
           className="hover:text-purple-600 dark:hover:text-purple-300"
         >
           {category.name}

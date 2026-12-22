@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>WebMedia · Google sign-in</title>
+    <style>
+      body { font: 15px system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; background: #0b0717; color: #e4e4e7; }
+    </style>
+  </head>
+  <body>
+    <p id="message">Signing in…</p>
+    <script>
+      // Google sends the sign-in back here, in the address's fragment. It goes to
+      // the WebMedia page that asked (src/sync/google.ts), on a channel of this
+      // origin only, and is wiped from the address at once.
+      ;(() => {
+        const params = new URLSearchParams(location.hash.slice(1) || location.search.slice(1))
+        history.replaceState(null, '', location.pathname)
+        const answer = {
+          state: params.get('state') || undefined,
+          access_token: params.get('access_token') || undefined,
+          expires_in: params.get('expires_in') || undefined,
+          scope: params.get('scope') || undefined,
+          error: params.get('error') || undefined,
+        }
+        try {
+          const channel = new BroadcastChannel('webmedia-oauth')
+          channel.postMessage(answer)
+          channel.close()
+        } catch {}
+        document.getElementById('message').textContent = answer.error
+          ? 'Sign-in did not finish. You can close this window.'
+          : 'Signed in. You can close this window.'
+        setTimeout(() => window.close(), 300)
+      })()
+    </script>
+  </body>
+</html>

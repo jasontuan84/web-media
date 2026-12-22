@@ -13,6 +13,7 @@ import {
   startProjects,
   subscribeProjects,
 } from '@/ai/projects/store'
+import { mustReload } from '@/lib/changes'
 import {
   buildInput,
   coverCrop,
@@ -267,6 +268,33 @@ function syncWithProjects() {
 }
 
 subscribeProjects(syncWithProjects)
+
+/**
+ * Another tab or sync changed saved runs: the open projects' runs are read
+ * again. Runs still going on here stay as they are.
+ */
+db.projectsChannel.listen((message) => {
+  if (!mustReload(message)) return
+  if (message.kind === 'sync' && !message.changes.generations?.length) return
+  for (const [projectId, tool] of [...loaded]) {
+    db.getByIndex<SavedGeneration>('generations', 'projectId', projectId)
+      .then((saved) => {
+        if (!isOpen(tool, projectId)) return
+        const running = generations.filter((g) => g.projectId === projectId && isRunning(g))
+        const runningIds = new Set(running.map((g) => g.id))
+        const old = generations.filter((g) => g.projectId === projectId && !isRunning(g))
+        for (const g of old) release(g)
+        const fresh = saved.filter((s) => !runningIds.has(s.id)).map(fromSaved)
+        generations = [
+          ...generations.filter((g) => g.projectId !== projectId),
+          ...running,
+          ...fresh,
+        ].sort((a, b) => b.startedAt - a.startedAt)
+        emit()
+      })
+      .catch(() => {})
+  }
+})
 
 /**
  * Makes a saved run ready to reuse: images read back from the project have

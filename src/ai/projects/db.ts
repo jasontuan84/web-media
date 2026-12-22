@@ -1,3 +1,4 @@
+import { changeChannel, wrote } from '@/lib/changes'
 import {
   filesAvailable,
   fromStored,
@@ -26,7 +27,10 @@ import {
  * out to files once, when the database is first opened.
  */
 
-const NAME = 'webmedia-projects'
+export const PROJECTS_DB = 'webmedia-projects'
+const NAME = PROJECTS_DB
+/** Says when this tab wrote; other tabs and sync listen (src/lib/changes.ts). */
+export const projectsChannel = changeChannel(NAME)
 const VERSION = 2
 
 export type StoreName = 'projects' | 'generations' | 'thumbs' | 'drafts'
@@ -108,7 +112,10 @@ function done<T = unknown>(request: IDBRequest): Promise<T> {
 
 function committed(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve()
+    tx.oncomplete = () => {
+      if (tx.mode === 'readwrite') wrote(projectsChannel)
+      resolve()
+    }
     tx.onerror = () => reject(tx.error)
     tx.onabort = () => reject(tx.error ?? new Error('Saving was cancelled.'))
   })

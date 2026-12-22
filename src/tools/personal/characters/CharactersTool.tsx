@@ -11,6 +11,8 @@ import {
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/Button'
+import { useSyncMark } from '@/sync/engine'
+import { SyncMark } from '@/sync/SyncMark'
 import { CharacterEditor } from './CharacterEditor'
 import { CharacterPortrait } from './CharacterPortrait'
 import {
@@ -159,6 +161,7 @@ export default function CharactersTool() {
                       {characterLine(c)}
                     </span>
                   </span>
+                  <CharacterMark id={c.id} />
                   <span className="absolute top-2 right-2 grid size-8 place-items-center rounded-lg bg-black/55 text-white opacity-0 backdrop-blur transition group-hover:opacity-100 group-focus-visible:opacity-100">
                     <Pencil className="size-4" aria-hidden="true" />
                     <span className="sr-only">Edit {c.name}</span>
@@ -197,4 +200,9 @@ export default function CharactersTool() {
       )}
     </div>
   )
+}
+
+function CharacterMark({ id }: { id: string }) {
+  const mark = useSyncMark('characters.characters', id)
+  return <SyncMark mark={mark} onImage className="absolute top-2 left-2" />
 }

@@ -7,7 +7,7 @@
 **Audio, video and image tools for creators, running 100% in the browser with WebAssembly.**
 Your files never leave your device.
 
-[![Version](https://img.shields.io/badge/version-1.5.1-8b5cf6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.6.0-8b5cf6)](CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%E2%89%A524-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-required-F69220?logo=pnpm&logoColor=white)](https://pnpm.io)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
@@ -32,9 +32,10 @@ Your files never leave your device.
 - [Installable app (PWA)](#installable-app-pwa)
 - [Settings and AI Connect](#settings-and-ai-connect)
 - [Gallery](#gallery)
+- [Sync with Google Drive](#sync-with-google-drive)
 - [Workflows (projects)](#workflows-projects)
 - [Saved images](#saved-images)
-- [Personalization: Characters](#personalization-characters)
+- [Characters](#characters)
 - [Project structure](#project-structure)
 - [Adding a tool](#adding-a-tool)
 - [Limitations](#limitations)
@@ -45,7 +46,7 @@ Your files never leave your device.
 
 |              |                                                                                             |
 | ------------ | ------------------------------------------------------------------------------------------- |
-| Version      | **1.5.1** ([CHANGELOG](CHANGELOG.md))                                                       |
+| Version      | **1.6.0** ([CHANGELOG](CHANGELOG.md))                                                       |
 | Demo         | [web-media.tuanquynh.com](https://web-media.tuanquynh.com/)                                 |
 | Author       | Jason Tuan · [tuanquynh.com](https://tuanquynh.com) · jasontuan.dev@gmail.com               |
 | Requirements | Node 24+, pnpm, a browser with WebAssembly support (recent Chrome, Edge, Firefox or Safari) |
@@ -53,7 +54,7 @@ Your files never leave your device.
 ## Features
 
 - **Private by design**: media tools process everything locally in the browser. Nothing is uploaded to a server.
-- **Optional cloud AI**: connect your own fal.ai key in Settings to unlock AI image tools (Prompt to Image, Photo Remix, Character Create, Fashion Item Extraction, Clone Pose, Clone Expression) and Image Workflow, which chains them as nodes on a canvas, plus the Personalization block, where you keep your own characters to reuse in those tools. They are the only tools that send anything out: the prompt and the images you attach, straight to fal.ai, billed to your fal account.
+- **Optional cloud AI**: connect your own fal.ai key in Settings to unlock AI image tools (Prompt to Image, Photo Remix, Character Create, Fashion Item Extraction, Clone Pose, Clone Expression) and Image Workflow, which chains them as nodes on a canvas, plus Characters (in the Gallery menu), where you keep your own characters to reuse in those tools. They are the only tools that send anything out: the prompt and the images you attach, straight to fal.ai, billed to your fal account.
 - **Nothing to install**: open the page and start. Drop a file on the home page to see the tools that fit.
 - **Installable and offline**: install it as an app (PWA) from Chrome, Edge or Safari. It opens in its own window, works without a connection, and on desktop Chrome and Edge offers "Open with WebMedia" for media files.
 - **WebAssembly power**: ffmpeg.wasm for encoding and decoding, libheif and libavif for images, onnxruntime-web (WebGPU or WASM) for AI.
@@ -453,6 +454,24 @@ The images you keep (`src/gallery/`, page `src/pages/gallery/GalleryPage.tsx`). 
 
 **Results of the AI tools are not saved.** Since 1.6 only Image Workflow keeps projects. The other AI image tools keep their runs for the visit (they survive moving to another page, not a reload): add the images to keep to the Gallery, or download them. Leaving or reloading a tool with work in it (a typed form, a picked file, results, an unsaved workflow canvas) asks first (`LeaveGuard`, `useLeaveWarning`). Projects of the other tools saved by earlier versions are deleted the first time the app opens.
 
+## Sync with Google Drive
+
+Optional, for one person on several devices (`src/sync/`, Settings › Sync). Without signing in, everything stays on the device as before.
+
+- **What syncs**: the Gallery (categories and images), saved workflows with their runs, Characters, custom poses and expressions, workflow templates and the Video Editor's saved looks, text styles and colours (`scopes.ts`, an explicit list). **Never synced**: the fal.ai key (typed on each device; a test guards it), sync's own sign-in, caches and each device's options and layout.
+- **Where**: the app's hidden folder in your Google Drive (scope `drive.appdata`; nothing else of the Drive is read). Each scope is one manifest file, `m-<scope>.json`; each image is one file, `f-<sha256>.<ext>`, sent once.
+- **How**: the data in the browser stays the working copy (offline too); Drive is where devices meet. A pass compares, for every record, the version of the last pass on this device, the one here and the one in Drive (`merge.ts`, unit tested), with revision numbers, not clocks. Deletes travel as tombstones. A record changed on two devices since they last synced keeps Drive's version and a copy of this device's, marked "(conflict)"; saved lists (templates, looks) are merged by id. Files go before the manifest that names them, both ways, so a pass cut off anywhere is safe. Passes run on sign-in, when the tab comes back, every minute while shown and a few seconds after something is saved; one at a time across tabs. **Auto sync** can be turned off per device (Settings › Sync): then only Sync now (or the header's cloud, which counts what waits) runs a pass. Stores read their data again when sync or another tab changes it (`src/lib/changes.ts`).
+- **Where things stand**: Gallery images and categories, workflows and Characters carry a small mark: synced (in Drive as here), waiting (changed since the last pass) or only on this device. The mark compares each record's fingerprint with the one of the last pass, so it is exact. Settings › Sync shows, for each kind of data, how many records are in each state and what the last pass moved, and while a pass runs, which kind of data and which step (images counted).
+- **Sign-in** is OAuth in the browser (implicit grant, no server, no secret): a popup to Google that comes back to `/oauth-callback.html`, which hands the token over on a BroadcastChannel (the app's cross-origin isolation cuts a popup at another origin off from its page). The token lasts an hour and survives reloads in that time; then the header's cloud asks to Reconnect (one click).
+
+**Setting it up** (once):
+
+1. In Google Cloud, create a project, enable the **Google Drive API**, and configure the OAuth consent screen as **External**, left in **Testing**. Add your Google accounts as **Test users**: Google lets only them sign in. Add the scope `.../auth/drive.appdata`.
+2. Create an **OAuth client ID** of type **Web application**. Authorized JavaScript origins: `http://localhost:5173` and the site's origin. Authorized redirect URIs: `http://localhost:5173/oauth-callback.html` and `https://<site>/oauth-callback.html`.
+3. Put the client id in `.env.local` (see `.env.example`), and the same accounts in `VITE_SYNC_ALLOWED_EMAILS` for a clear message to others. Rebuild.
+
+Google shows "Google hasn't verified this app" at sign-in while the app is in Testing; continue past it.
+
 ## Workflows (projects)
 
 Image Workflow saves each workflow as a **project**, in this browser (`src/ai/projects/`):
@@ -467,9 +486,9 @@ Image Workflow saves each workflow as a **project**, in this browser (`src/ai/pr
 
 A picker of every image this browser keeps, to use one again as an input without downloading it first (`src/tools/image/ai/assets/`): the images of each **gallery**, filtered by top category and searched by name, and **My poses** and **My expressions** of Character Create. Picking one prepares it like a file chosen from the computer.
 
-## Personalization: Characters
+## Characters
 
-The **Personalization** block of the home page (and its link in the header) is shown only once fal.ai is connected in Settings, like the AI tools. It holds **Characters** (`/tools/characters`): people you describe once and pick again in the AI image tools, so every picture keeps the same person without filling the same inputs each time.
+**Characters** (`/tools/characters`) sits in the header's **Gallery** menu, shown only once fal.ai is connected in Settings, like the AI tools. Characters are people you describe once and pick again in the AI image tools, so every picture keeps the same person without filling the same inputs each time.
 
 - **A character** is one photo (prepared like any reference: upright, scaled to 1536 px at most, without metadata), a name, gender, age, height in cm and free notes (what the photo does not show: marks, style, what they always wear). The photo can be chosen, dropped, pasted or picked from [Saved images](#saved-images). One photo keeps the tools' logic as it is: it is sent exactly as a photo chosen in the tool would be.
 - **The library** is a gallery of portrait cards, newest first (searchable past six), with an editor for each: the photo on the left, the details on the right, the usual height range for the age as a hint, and a warning before leaving unsaved changes.
@@ -515,7 +534,7 @@ src/
     image/                Image worker (decode, resize, encode) and its main-thread client
   tools/
     types.ts              ToolDefinition, ToolCategory
-    categories.ts         Audio, Video, Images, Personalization (shown once fal.ai is connected)
+    categories.ts         Audio, Video, Images on the home page; Characters' category is reached from the Gallery menu
     registry.ts           Tool list, search, MIME filtering
     audio/convert/        Audio Converter: formats (pure logic), queue, UI
     audio/split/          Audio Splitter: split (pure logic), source, export, editor, UI
