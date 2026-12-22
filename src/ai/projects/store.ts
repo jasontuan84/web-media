@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { downloadBlob } from '@/lib/download'
+import { pointerPaths } from '@/lib/files/store'
 import { readArchive, writeArchive } from './archive'
 import * as db from './db'
 
@@ -362,6 +363,8 @@ export async function exportProject(id: string) {
  */
 export async function importProject(file: Blob, knownTools: string[]): Promise<Project> {
   const data = (await readArchive(file)) as Partial<ProjectArchive>
+  // Files come in the zip, never as pointers into this browser's own folder.
+  if (pointerPaths(data).size) throw new Error('The project file is damaged.')
   const source = data.project
   if (!source || typeof source.tool !== 'string' || !Array.isArray(data.generations)) {
     throw new Error('The project file is damaged.')

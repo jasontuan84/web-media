@@ -4,6 +4,7 @@ import {
   hasBlob,
   pointerPaths,
   removeFolder,
+  removeOrphanFolders,
   sweep,
   toStored,
 } from '@/lib/files/store'
@@ -88,6 +89,7 @@ export function openDb(): Promise<IDBDatabase> {
         // The records still read as they are; the move is tried again next visit.
         console.warn('WebMedia: saved images could not be moved to files yet.', error)
       }
+      void removeDeletedFolders(db)
       return db
     })
     .catch((error) => {
@@ -156,6 +158,27 @@ async function moveBlobsOut(db: IDBDatabase): Promise<void> {
   writeMoved(true)
 }
 
+/** Deletes the folders of projects that are gone, left when a delete could not remove them. */
+async function removeDeletedFolders(db: IDBDatabase): Promise<void> {
+  try {
+    const ids = await done<IDBValidKey[]>(
+      db.transaction('projects').objectStore('projects').getAllKeys(),
+    )
+    await removeOrphanFolders(PROJECTS_FOLDER, new Set(ids.map(String)))
+  } catch (error) {
+    console.warn('WebMedia: the files of deleted projects could not be cleaned up yet.', error)
+  }
+}
+
+/** Deletes a project's folder; one that cannot go now is removed on a later visit. */
+async function removeProjectFiles(path: string): Promise<void> {
+  try {
+    await removeFolder(path)
+  } catch (error) {
+    console.warn(`WebMedia: ${path} could not be deleted yet; it is tried again next visit.`, error)
+  }
+}
+
 /** Keeps the Blobs of values as files; notes when they had to stay in the record. */
 async function storeValues(storeName: StoreName, values: unknown[], key?: IDBValidKey) {
   const stored = await Promise.all(values.map((v) => toStored(v, folderOf(storeName, v, key))))
@@ -218,7 +241,7 @@ export async function removeProject(id: string): Promise<void> {
   const keys = await done<IDBValidKey[]>(runs.getAllKeys(id))
   for (const key of keys) tx.objectStore('generations').delete(key)
   await committed(tx)
-  await removeFolder(projectFolder(id))
+  await removeProjectFiles(projectFolder(id))
 }
 
 /** Empties every store and deletes every project's files: all projects are gone. */
@@ -227,7 +250,7 @@ export async function clearAll(): Promise<void> {
   const tx = db.transaction(ALL, 'readwrite')
   for (const store of ALL) tx.objectStore(store).clear()
   await committed(tx)
-  await removeFolder(PROJECTS_FOLDER)
+  await removeProjectFiles(PROJECTS_FOLDER)
 }
 
 /**

@@ -206,10 +206,15 @@ export async function toStored<T>(value: T, folderPath: string): Promise<T> {
 /* Reading. */
 
 /** The file a pointer names, as a Blob of its type; an empty one when the file is gone. */
+/** The names this module gives files: the SHA-256 of the bytes and an extension. */
+const FILE_NAME = /^[0-9a-f]{64}\.[a-z0-9]{1,5}$/
+
 export async function readPointer(pointer: FilePointer): Promise<Blob> {
   try {
     const parts = splitPath(pointer.$file)
     const name = parts.pop() as string
+    // Only files this module wrote: a pointer naming anything else is not followed.
+    if (!FILE_NAME.test(name)) throw new Error('Not a saved file.')
     const dir = await folder(parts.join('/'), false)
     const file = await (await dir.getFileHandle(name)).getFile()
     // The file's own type may be empty; a slice is read only when used.
@@ -241,9 +246,51 @@ export async function removeFolder(folderPath: string): Promise<void> {
   try {
     const parent = parts.length ? await folder(parts.join('/'), false) : base
     await parent.removeEntry(name, { recursive: true })
-  } catch {
-    // Not there: nothing to delete.
+  } catch (error) {
+    // Not there: nothing to delete. Anything else (a file busy in another tab) is the caller's.
+    if (!(error instanceof DOMException && error.name === 'NotFoundError')) throw error
   }
+}
+
+/**
+ * Deletes the subfolders of a folder whose name is not in `keep`: the folders
+ * of projects deleted when their files could not be. A folder with a file
+ * written lately is kept: its project's record may not be saved yet.
+ */
+export async function removeOrphanFolders(folderPath: string, keep: Set<string>): Promise<number> {
+  if (!(await filesAvailable())) return 0
+  let dir: FileSystemDirectoryHandle
+  try {
+    dir = await folder(folderPath, false)
+  } catch {
+    return 0
+  }
+  const orphans: [string, FileSystemDirectoryHandle][] = []
+  for await (const [name, handle] of dir as unknown as AsyncIterable<[string, FileSystemHandle]>) {
+    if (handle.kind === 'directory' && !keep.has(name))
+      orphans.push([name, handle as FileSystemDirectoryHandle])
+  }
+  const now = Date.now()
+  let removed = 0
+  for (const [name, handle] of orphans) {
+    try {
+      let fresh = false
+      for await (const [, entry] of handle as unknown as AsyncIterable<
+        [string, FileSystemHandle]
+      >) {
+        if (entry.kind !== 'file') continue
+        const file = await (entry as FileSystemFileHandle).getFile()
+        if (now - file.lastModified < GRACE_MS) fresh = true
+      }
+      if (fresh) continue
+      forgetFolders(`${folderPath}/${name}`)
+      await dir.removeEntry(name, { recursive: true })
+      removed++
+    } catch {
+      // Busy or gone: the next visit tries again.
+    }
+  }
+  return removed
 }
 
 /**
