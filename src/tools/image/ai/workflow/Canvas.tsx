@@ -1,16 +1,33 @@
 import { Maximize, Minus, Plus } from 'lucide-react'
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { cn } from '@/lib/cn'
 import type { Generation } from '../prompt/generations'
 import { GroupFrame } from './GroupFrame'
-import { connect, type PortSpec, type Workflow, type WorkflowNode, wiresInto } from './graph'
 import {
-  drawOrder,
+  connect,
+  liveWorkflow,
+  type PortSpec,
+  removeEdge,
+  toggleEdge,
+  type Workflow,
+  type WorkflowNode,
+  wiresInto,
+} from './graph'
+import {
   groupSize,
   isGroup,
   MIN_GROUP,
   measureOnPage,
-  membersOf,
+  parentsOf,
+  stackOrder,
   withMembers,
 } from './group'
 import { NodeCard, type Pending } from './NodeCard'
@@ -51,6 +68,8 @@ interface Props {
   onDropTemplate: (id: string, at: { x: number; y: number }) => void
   onDropFiles: (files: File[], at: { x: number; y: number }) => void
   onDelete: (ids: Set<string>) => void
+  /** A node's new title (empty: the type's name). */
+  onRename: (id: string, title: string) => void
   toast: (message: string) => void
   newId: () => string
   empty?: ReactNode
@@ -89,6 +108,7 @@ export function Canvas({
   onDropTemplate,
   onDropFiles,
   onDelete,
+  onRename,
   toast,
   newId,
   empty,
@@ -103,8 +123,28 @@ export function Canvas({
     b: { x: number; y: number }
   } | null>(null)
   const [panning, setPanning] = useState(false)
-  const latest = useRef({ workflow, view, selection, pending })
-  latest.current = { workflow, view, selection, pending }
+  /** The wire clicked last: Delete removes it, a double click switches it off or on. */
+  const [selectedEdge, setSelectedEdge] = useState<string | null>(null)
+  const latest = useRef({ workflow, view, selection, pending, selectedEdge })
+  latest.current = { workflow, view, selection, pending, selectedEdge }
+
+  // Selecting nodes lets go of the wire.
+  useEffect(() => {
+    if (selection.size) setSelectedEdge(null)
+  }, [selection])
+
+  /** Clicks a wire: it alone is selected, ready for Delete. */
+  function onEdgeDown(event: React.PointerEvent, id: string) {
+    if (event.button !== 0) return
+    event.stopPropagation()
+    if (latest.current.pending) {
+      setPending(null)
+      setCursor(null)
+    }
+    box.current?.focus({ preventScroll: true })
+    setSelection(new Set())
+    setSelectedEdge(id)
+  }
 
   const toCanvas = useCallback((clientX: number, clientY: number) => {
     const rect = box.current?.getBoundingClientRect()
@@ -382,9 +422,16 @@ export function Canvas({
     [setSelection, setWorkflow],
   )
 
+  /** A press anywhere on a card selects it; with Shift, ⌘ or Ctrl it joins or leaves the selection. */
   const onSelect = useCallback(
     (node: WorkflowNode, additive: boolean) => {
-      if (!additive) setSelection(new Set([node.id]))
+      const { selection } = latest.current
+      if (additive) {
+        const next = new Set(selection)
+        if (next.has(node.id)) next.delete(node.id)
+        else next.add(node.id)
+        setSelection(next)
+      } else if (selection.size !== 1 || !selection.has(node.id)) setSelection(new Set([node.id]))
     },
     [setSelection],
   )
@@ -441,6 +488,7 @@ export function Canvas({
     box.current?.focus({ preventScroll: true })
     const additive = event.shiftKey || event.metaKey || event.ctrlKey
     const before = additive ? new Set(latest.current.selection) : new Set<string>()
+    setSelectedEdge(null)
     if (!additive) setSelection(new Set())
     const startClient = { x: event.clientX, y: event.clientY }
     const start = toCanvas(event.clientX, event.clientY)
@@ -458,6 +506,34 @@ export function Canvas({
   }
 
   const byId = new Map(workflow.nodes.map((n) => [n.id, n]))
+  // Cards read the workflow as it runs: a wire switched off feeds nothing.
+  const live = useMemo(() => liveWorkflow(workflow), [workflow])
+
+  // Stacking: back to front as stackOrder has it, two steps apart so a wire fits
+  // just above the group frames it crosses and below the cards it joins.
+  const parents = parentsOf(workflow, measureOnPage)
+  const zOf = new Map(stackOrder(workflow.nodes, parents).map((n, i) => [n.id, 2 * i + 2]))
+  const zTop = 2 * workflow.nodes.length + 4
+  const groupZ = (id: string) => {
+    const p = parents.get(id)
+    return p ? (zOf.get(p) ?? 0) : 0
+  }
+  const edgeZ = (from: string, to: string) => Math.max(groupZ(from), groupZ(to)) + 1
+  /** Nodes inside each group, nested ones too, for its title bar. */
+  const counts = new Map<string, number>()
+  for (const n of workflow.nodes) {
+    const seen = new Set<string>()
+    let p = parents.get(n.id)
+    while (p && !seen.has(p)) {
+      seen.add(p)
+      counts.set(p, (counts.get(p) ?? 0) + 1)
+      p = parents.get(p)
+    }
+  }
+  const domOrder = useMemo(
+    () => [...workflow.nodes].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    [workflow.nodes],
+  )
   const pendingNode = pending ? byId.get(pending.node) : undefined
   const grid = 24 * view.zoom
 
@@ -466,7 +542,7 @@ export function Canvas({
       ref={box}
       tabIndex={-1}
       role="application"
-      aria-label="Workflow canvas. Drag with the middle mouse button or scroll to pan, Ctrl or ⌘ with the wheel to zoom, drag the background to select nodes, Delete removes the selected nodes."
+      aria-label="Workflow canvas. Drag with the middle mouse button or scroll to pan, Ctrl or ⌘ with the wheel to zoom, drag the background to select nodes, Delete removes the selected nodes. Click a wire to select it and Delete to remove it; double click a wire to disconnect it or connect it again."
       onPointerDownCapture={(event) => {
         if (event.button === 1) startPan(event)
       }}
@@ -487,15 +563,18 @@ export function Canvas({
       onKeyDown={(event) => {
         const target = event.target as HTMLElement
         if (target.closest('input, textarea, select, [contenteditable]')) return
-        if (
-          (event.key === 'Delete' || event.key === 'Backspace') &&
-          latest.current.selection.size
-        ) {
+        const { selectedEdge, selection } = latest.current
+        if ((event.key === 'Delete' || event.key === 'Backspace') && selectedEdge) {
           event.preventDefault()
-          onDelete(latest.current.selection)
+          setWorkflow((w) => removeEdge(w, selectedEdge))
+          setSelectedEdge(null)
+        } else if ((event.key === 'Delete' || event.key === 'Backspace') && selection.size) {
+          event.preventDefault()
+          onDelete(selection)
         } else if (event.key === 'Escape') {
           setPending(null)
           setCursor(null)
+          setSelectedEdge(null)
           setSelection(new Set())
         }
       }}
@@ -535,59 +614,25 @@ export function Canvas({
         className="absolute top-0 left-0 origin-top-left"
         style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}
       >
-        {drawOrder(workflow.nodes)
-          .filter(isGroup)
-          .map((node) => (
+        {/* Kept in one order on the page, so a node raised on click keeps its focus; z-index stacks them. */}
+        {domOrder.map((node) =>
+          isGroup(node) ? (
             <GroupFrame
               key={node.id}
               node={node}
+              z={zOf.get(node.id) ?? 0}
               selected={selection.has(node.id)}
-              count={membersOf(workflow, node, measureOnPage).size}
+              count={counts.get(node.id) ?? 0}
               onHeaderPointerDown={onHeaderPointerDown}
               onResizePointerDown={onResizePointerDown}
+              onRename={onRename}
             />
-          ))}
-        <svg
-          className="pointer-events-none absolute top-0 left-0 overflow-visible"
-          width={1}
-          height={1}
-          aria-hidden="true"
-        >
-          {workflow.edges.map((e) => {
-            const from = byId.get(e.from.node)
-            const to = byId.get(e.to.node)
-            if (!from || !to) return null
-            const port = nodeTypes[from.type].outputs.find((p) => p.key === e.from.port)
-            const hot = selection.has(from.id) || selection.has(to.id)
-            return (
-              <path
-                key={e.id}
-                d={wirePath(outputPoint(from, e.from.port), inputPoint(to, e.to.port))}
-                fill="none"
-                stroke={port ? portColor[port.type] : '#a1a1aa'}
-                strokeWidth={hot ? 3 : 2}
-                strokeOpacity={selection.size && !hot ? 0.45 : 0.9}
-                strokeLinecap="round"
-              />
-            )
-          })}
-          {pending && pendingNode && cursor && (
-            <path
-              d={wirePath(outputPoint(pendingNode, pending.port), cursor)}
-              fill="none"
-              stroke={portColor[pending.type]}
-              strokeWidth={2}
-              strokeDasharray="6 4"
-            />
-          )}
-        </svg>
-        {workflow.nodes
-          .filter((n) => !isGroup(n))
-          .map((node) => (
+          ) : (
             <NodeCard
               key={node.id}
               node={node}
-              workflow={workflow}
+              z={zOf.get(node.id) ?? 0}
+              workflow={live}
               generations={generations}
               selected={selection.has(node.id)}
               problem={problems[node.id]}
@@ -599,7 +644,88 @@ export function Canvas({
               onStop={onStop}
               onPick={onPick}
             />
-          ))}
+          ),
+        )}
+        {workflow.edges.map((e) => {
+          const from = byId.get(e.from.node)
+          const to = byId.get(e.to.node)
+          if (!from || !to) return null
+          const port = nodeTypes[from.type].outputs.find((p) => p.key === e.from.port)
+          const chosen = selectedEdge === e.id
+          const hot = chosen || selection.has(from.id) || selection.has(to.id)
+          const d = wirePath(outputPoint(from, e.from.port), inputPoint(to, e.to.port))
+          const color = port ? portColor[port.type] : '#a1a1aa'
+          return (
+            <svg
+              key={e.id}
+              className="pointer-events-none absolute top-0 left-0 overflow-visible"
+              width={1}
+              height={1}
+              aria-hidden="true"
+              style={{ zIndex: edgeZ(from.id, to.id) }}
+            >
+              {chosen && (
+                <path d={d} fill="none" stroke={color} strokeWidth={9} strokeOpacity={0.25} />
+              )}
+              <path
+                d={d}
+                fill="none"
+                stroke={color}
+                strokeWidth={hot ? 3 : 2}
+                strokeOpacity={
+                  e.disabled
+                    ? hot
+                      ? 0.8
+                      : 0.5
+                    : (selection.size || selectedEdge) && !hot
+                      ? 0.45
+                      : 0.9
+                }
+                strokeDasharray={e.disabled ? '7 6' : undefined}
+                strokeLinecap="round"
+              />
+              {/* A wide, unseen line over the wire takes the clicks. */}
+              {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer aid; wires are also changed from their input dots. */}
+              <path
+                d={d}
+                fill="none"
+                stroke="transparent"
+                strokeWidth={14}
+                className="cursor-pointer"
+                style={{ pointerEvents: 'stroke' }}
+                onPointerDown={(event) => onEdgeDown(event, e.id)}
+                onDoubleClick={(event) => {
+                  event.stopPropagation()
+                  setSelectedEdge(e.id)
+                  setWorkflow((w) => toggleEdge(w, e.id))
+                }}
+              >
+                <title>
+                  {e.disabled
+                    ? 'Disconnected: double click to connect again'
+                    : 'Click to select, Delete removes it, double click disconnects it'}
+                </title>
+              </path>
+            </svg>
+          )
+        })}
+        <svg
+          className="pointer-events-none absolute top-0 left-0 overflow-visible"
+          width={1}
+          height={1}
+          aria-hidden="true"
+          style={{ zIndex: zTop }}
+        >
+          {pending && pendingNode && cursor && (
+            <path
+              d={wirePath(outputPoint(pendingNode, pending.port), cursor)}
+              fill="none"
+              stroke={portColor[pending.type]}
+              strokeWidth={2}
+              strokeDasharray="6 4"
+            />
+          )}
+        </svg>
       </div>
 
       {marquee && (

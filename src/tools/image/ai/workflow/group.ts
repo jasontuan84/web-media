@@ -1,7 +1,8 @@
 /**
  * Group frames: a node of type "group" drawn behind the others. A node
  * belongs to a group while its middle is inside the frame, so dragging a
- * node in or out adds or takes it away; nothing else is stored.
+ * node in or out adds or takes it away. The group a node is in is stored on
+ * it, so where two frames overlap a node keeps its own group (see parentsOf).
  */
 
 import type { Workflow, WorkflowNode } from './graph'
@@ -53,23 +54,118 @@ export function rectOf(node: WorkflowNode, measure: Measure = guessSize): Rect {
   return { x: node.x, y: node.y, w, h }
 }
 
-/** The nodes (and smaller groups) inside a group: their middle is within its frame. */
+const area = (r: Rect) => r.w * r.h
+
+const holds = (frame: Rect, r: Rect) =>
+  r.x >= frame.x &&
+  r.y >= frame.y &&
+  r.x + r.w <= frame.x + frame.w &&
+  r.y + r.h <= frame.y + frame.h
+
+const holdsMiddle = (frame: Rect, r: Rect) => {
+  const cx = r.x + r.w / 2
+  const cy = r.y + r.h / 2
+  return cx > frame.x && cx < frame.x + frame.w && cy > frame.y && cy < frame.y + frame.h
+}
+
+/** A group can hold a node: its middle is inside; a group only when all of it is, and it is smaller. */
+function canHold(frame: Rect, r: Rect, node: WorkflowNode) {
+  return isGroup(node) ? holds(frame, r) && area(frame) > area(r) : holdsMiddle(frame, r)
+}
+
+/**
+ * The group each node and group belongs to, directly: none when it is in no
+ * group. A node stays in the group it was in (its stored parent) while that
+ * group can still hold it, so a group dragged over another never takes its
+ * nodes. Otherwise it goes to a group its middle is in (a group only to a
+ * bigger group that holds all of it): the inner of nested frames, and where
+ * frames only overlap, the one on top.
+ */
+export function parentsOf(
+  workflow: Workflow,
+  measure: Measure = guessSize,
+): Map<string, string | undefined> {
+  const rects = new Map(workflow.nodes.map((n) => [n.id, rectOf(n, measure)]))
+  const groups = workflow.nodes.filter(isGroup)
+  const byId = new Map(groups.map((g) => [g.id, g]))
+  const top = new Map(workflow.nodes.map((n, i) => [n.id, i]))
+  const parents = new Map<string, string | undefined>()
+  for (const n of workflow.nodes) {
+    const r = rects.get(n.id) as Rect
+    const stored = n.parent ? byId.get(n.parent) : undefined
+    if (stored && stored.id !== n.id && canHold(rects.get(stored.id) as Rect, r, n)) {
+      parents.set(n.id, stored.id)
+      continue
+    }
+    let best: WorkflowNode | undefined
+    for (const g of groups) {
+      if (g.id === n.id) continue
+      const frame = rects.get(g.id) as Rect
+      if (!canHold(frame, r, n)) continue
+      if (!best) {
+        best = g
+        continue
+      }
+      const bestFrame = rects.get(best.id) as Rect
+      const inner = holds(bestFrame, frame) && !holds(frame, bestFrame)
+      const outer = holds(frame, bestFrame) && !holds(bestFrame, frame)
+      if (inner || (!outer && (top.get(g.id) ?? 0) > (top.get(best.id) ?? 0))) best = g
+    }
+    parents.set(n.id, best?.id)
+  }
+  // A loop of stored parents (groups that hold each other) is broken where it closes.
+  for (const n of workflow.nodes) {
+    const seen = new Set<string>([n.id])
+    let p = parents.get(n.id)
+    while (p) {
+      if (seen.has(p)) {
+        parents.set(n.id, undefined)
+        break
+      }
+      seen.add(p)
+      p = parents.get(p)
+    }
+  }
+  return parents
+}
+
+/**
+ * Writes each node's group into it (see parentsOf), so it keeps it from now
+ * on. The same workflow when nothing changed.
+ */
+export function settleParents(workflow: Workflow, measure: Measure = guessSize): Workflow {
+  const parents = parentsOf(workflow, measure)
+  let changed = false
+  const nodes = workflow.nodes.map((n) => {
+    const p = parents.get(n.id)
+    if (p === n.parent) return n
+    changed = true
+    const { parent: _old, ...rest } = n
+    return p ? { ...rest, parent: p } : rest
+  })
+  return changed ? { ...workflow, nodes } : workflow
+}
+
+/** Everything inside a group: the nodes and groups in it, and what those groups hold. */
 export function membersOf(
   workflow: Workflow,
   group: WorkflowNode,
   measure: Measure = guessSize,
 ): Set<string> {
-  const frame = rectOf(group, measure)
+  const parents = parentsOf(workflow, measure)
   const ids = new Set<string>()
   for (const n of workflow.nodes) {
-    if (n.id === group.id) continue
-    const r = rectOf(n, measure)
-    // A group inside a group only when it fits inside it.
-    if (isGroup(n) && (r.w >= frame.w || r.h >= frame.h)) continue
-    const cx = r.x + r.w / 2
-    const cy = r.y + r.h / 2
-    if (cx > frame.x && cx < frame.x + frame.w && cy > frame.y && cy < frame.y + frame.h)
-      ids.add(n.id)
+    // Up the chain of groups: a member when the group is on it.
+    const seen = new Set<string>()
+    let p = parents.get(n.id)
+    while (p && !seen.has(p)) {
+      if (p === group.id) {
+        ids.add(n.id)
+        break
+      }
+      seen.add(p)
+      p = parents.get(p)
+    }
   }
   return ids
 }
@@ -115,9 +211,57 @@ export function frameAround(
   }
 }
 
-/** Groups first: they are drawn behind, bigger ones further back. */
-export function drawOrder(nodes: WorkflowNode[]): WorkflowNode[] {
-  const groups = nodes.filter(isGroup)
-  const area = (n: WorkflowNode) => groupSize(n).w * groupSize(n).h
-  return [...groups.sort((a, b) => area(b) - area(a)), ...nodes.filter((n) => !isGroup(n))]
+/**
+ * The order things are drawn in, back to front. The nodes' order in the
+ * workflow is their stacking order (later is on top, see raise), and a group
+ * is drawn just below what it holds: a group and its nodes move up and down
+ * the stack together, so one group never splits another's nodes.
+ */
+export function stackOrder(
+  nodes: WorkflowNode[],
+  parents: Map<string, string | undefined>,
+): WorkflowNode[] {
+  const children = new Map<string | undefined, WorkflowNode[]>()
+  for (const n of nodes) {
+    const p = parents.get(n.id)
+    const list = children.get(p) ?? []
+    list.push(n)
+    children.set(p, list)
+  }
+  const out: WorkflowNode[] = []
+  const seen = new Set<string>()
+  const visit = (n: WorkflowNode) => {
+    if (seen.has(n.id)) return
+    seen.add(n.id)
+    out.push(n)
+    for (const c of children.get(n.id) ?? []) visit(c)
+  }
+  for (const n of children.get(undefined) ?? []) visit(n)
+  // Anything a broken chain of groups left out still shows.
+  for (const n of nodes) visit(n)
+  return out
+}
+
+/**
+ * Brings nodes to the top of the stack, with the groups they are in, keeping
+ * their order among themselves. The same array when they are already on top.
+ */
+export function raise(
+  nodes: WorkflowNode[],
+  ids: Set<string>,
+  parents: Map<string, string | undefined>,
+): WorkflowNode[] {
+  const up = new Set<string>()
+  for (const id of ids) {
+    let p: string | undefined = id
+    while (p && !up.has(p)) {
+      up.add(p)
+      p = parents.get(p)
+    }
+  }
+  const moved = nodes.filter((n) => up.has(n.id))
+  if (!moved.length) return nodes
+  const tail = nodes.slice(nodes.length - moved.length)
+  if (tail.every((n, i) => n === moved[i])) return nodes
+  return [...nodes.filter((n) => !up.has(n.id)), ...moved]
 }

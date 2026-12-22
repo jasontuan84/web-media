@@ -75,6 +75,8 @@ export function wiredSize(workflow: Workflow, node: WorkflowNode) {
 
 interface Props {
   node: WorkflowNode
+  /** Place in the stack: higher is drawn on top. */
+  z: number
   workflow: Workflow
   generations: Generation[]
   selected: boolean
@@ -96,6 +98,7 @@ interface Props {
 
 function NodeCardImpl({
   node,
+  z,
   workflow,
   generations,
   selected,
@@ -142,7 +145,11 @@ function NodeCardImpl({
             ? 'border-purple-400 ring-4 ring-purple-500/25'
             : 'border-zinc-200 dark:border-white/10',
       )}
-      style={{ left: node.x, top: node.y, width: type.width }}
+      style={{ zIndex: z, left: node.x, top: node.y, width: type.width }}
+      // A press anywhere on the card selects it; the title bar and the dots handle their own.
+      onPointerDown={(event) => {
+        if (event.button === 0) onSelect(node, event.shiftKey || event.metaKey || event.ctrlKey)
+      }}
     >
       <div
         onPointerDown={(event) => onHeaderPointerDown(event, node)}
@@ -156,7 +163,10 @@ function NodeCardImpl({
         />
         <button
           type="button"
-          onClick={(event) => onSelect(node, event.shiftKey || event.metaKey || event.ctrlKey)}
+          // The title bar already selected it on press; a key press selects it here.
+          onClick={(event) => {
+            if (event.detail === 0) onSelect(node, false)
+          }}
           className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold"
           title={`${titleOf(node)} · ${groups[type.group].label}`}
         >

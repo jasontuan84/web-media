@@ -27,12 +27,19 @@ export interface WorkflowNode {
   title?: string
   /** The node type's own settings, as saved. */
   params: Record<string, unknown>
+  /**
+   * The group it was last found in. It stays in that group while its middle
+   * is inside the frame, even where another group overlaps (see parentsOf).
+   */
+  parent?: string
 }
 
 export interface Edge {
   id: string
   from: { node: string; port: string }
   to: { node: string; port: string }
+  /** Switched off: kept and drawn dashed, but nothing travels on it. */
+  disabled?: boolean
 }
 
 export interface Workflow {
@@ -107,7 +114,34 @@ export function topoOrder(workflow: Workflow): string[] {
   return order
 }
 
-/** The wires into one input. */
+/** The workflow as it runs: wires switched off are left out. */
+export function liveWorkflow(workflow: Workflow): Workflow {
+  return workflow.edges.some((e) => e.disabled)
+    ? { ...workflow, edges: workflow.edges.filter((e) => !e.disabled) }
+    : workflow
+}
+
+/** Switches one wire off, or back on. */
+export function toggleEdge(workflow: Workflow, id: string): Workflow {
+  return {
+    ...workflow,
+    edges: workflow.edges.map((e) =>
+      e.id === id ? (e.disabled ? withoutDisabled(e) : { ...e, disabled: true }) : e,
+    ),
+  }
+}
+
+function withoutDisabled(edge: Edge): Edge {
+  const { disabled: _, ...rest } = edge
+  return rest
+}
+
+/** Removes one wire. */
+export function removeEdge(workflow: Workflow, id: string): Workflow {
+  return { ...workflow, edges: workflow.edges.filter((e) => e.id !== id) }
+}
+
+/** The wires into one input, switched off ones too. */
 export function wiresInto(workflow: Workflow, node: string, port: string): Edge[] {
   return workflow.edges.filter((e) => e.to.node === node && e.to.port === port)
 }
@@ -198,12 +232,19 @@ export function cloneNodes(
       map.set(n.id, id)
       return { ...n, id, x: Math.round(n.x + offset.x), y: Math.round(n.y + offset.y) }
     })
+    // A group copied along keeps its nodes; one left behind lets them go.
+    .map((n) => {
+      const { parent, ...rest } = n
+      const to = parent ? map.get(parent) : undefined
+      return to ? { ...rest, parent: to } : rest
+    })
   const edges = source.edges
     .filter((e) => map.has(e.from.node) && map.has(e.to.node))
     .map((e) => ({
       id: newId(),
       from: { node: map.get(e.from.node) as string, port: e.from.port },
       to: { node: map.get(e.to.node) as string, port: e.to.port },
+      ...(e.disabled ? { disabled: true } : {}),
     }))
   return { nodes, edges }
 }
@@ -231,10 +272,14 @@ export function sanitizeWorkflow(value: unknown, knownTypes: Set<string>): Workf
       typeof e.to.port === 'string',
   )
   return {
-    nodes: nodes.map((n) => ({
-      ...n,
-      params: n.params && typeof n.params === 'object' ? n.params : {},
-    })),
+    nodes: nodes.map((n) => {
+      const { parent, ...rest } = n
+      return {
+        ...rest,
+        params: n.params && typeof n.params === 'object' ? n.params : {},
+        ...(typeof parent === 'string' && ids.has(parent) ? { parent } : {}),
+      }
+    }),
     edges,
   }
 }

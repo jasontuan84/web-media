@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Added
+
+- Full screen in Image Workflow and the Video Editor: a button on the toolbar shows the workspace alone, without the site's menu and footer, and puts the browser in full screen when it can. The button or Esc leaves it
+- Image Workflow groups: double click a group's title (or F2 or Enter on it) to rename it on the frame; Enter or a click elsewhere keeps the new title, Escape leaves it as it was
+- Image Workflow settings panel: the bar on its left edge (three dots) resizes it by dragging, with the arrow keys or Home and End when focused, and a double click goes back to the default width; the arrow button on the bar (or ⌘/Ctrl+\) collapses it to give the canvas the whole width and expands it again. Its width and whether it is open are kept in this browser
+- Image Workflow wires: click a wire to select it and press Delete or Backspace to remove it; double click a wire to disconnect it (it stays, drawn dashed, and nothing travels on it until a double click connects it again)
+
+### Changed
+
+- Image Workflow templates: a template added to the canvas comes framed in a group titled with the template's name (such as Swap the person in a photo), measured around its cards, with the group selected; a saved template that already sits in one group keeps that group
+- Image Workflow stacking order: one order for nodes and groups, kept with the workflow. The newest is on top, and what you select comes to the top with the groups it is in (a node dropped into another group brings that group up). A group is always drawn just below its own nodes, so a group and its nodes go up or down together and never split another group's nodes; wires sit above the group frames they cross and below the cards they join. Bringing to the top is not a step to undo
+- Image Workflow: a press anywhere on a node selects it, not only on its title (Shift, ⌘ or Ctrl adds it to the selection or takes it out)
+
+### Fixed
+
+- Image Workflow groups: with two frames overlapping, moving one carried the nodes of the other that sat in the overlap, and the other frame too. Each node now keeps the group it was put in (stored with the workflow) while its middle stays inside that frame, so a group dragged over another, or raised above it, never takes its nodes; a node joins another group only when it is dragged out of its own into it. Where a new node lands in overlapping frames it goes to the one on top. A group sits inside another only when it fits entirely within it. Group (⌘/Ctrl+G) and an added template frame their nodes whatever group they were in
+
 ## 1.5.0 - 2026-12-21
 
 ### Added

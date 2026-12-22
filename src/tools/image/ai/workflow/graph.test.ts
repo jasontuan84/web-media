@@ -3,8 +3,11 @@ import {
   cloneNodes,
   connect,
   fits,
+  liveWorkflow,
+  removeEdge,
   removeNodes,
   sanitizeWorkflow,
+  toggleEdge,
   topoOrder,
   upstream,
   type Workflow,
@@ -173,5 +176,58 @@ describe('sanitizeWorkflow', () => {
   it('never throws on rubbish', () => {
     expect(sanitizeWorkflow(null, knownTypes)).toEqual({ nodes: [], edges: [] })
     expect(sanitizeWorkflow('x', knownTypes)).toEqual({ nodes: [], edges: [] })
+  })
+})
+
+describe('switched off wires', () => {
+  it('stays drawn but feeds nothing, and switches on again', () => {
+    const off = toggleEdge(chain(), 'e1')
+    expect(off.edges.find((e) => e.id === 'e1')?.disabled).toBe(true)
+    expect(liveWorkflow(off).edges.map((e) => e.id)).toEqual(['e2', 'e3'])
+    const on = toggleEdge(off, 'e1')
+    expect(on.edges.find((e) => e.id === 'e1')).not.toHaveProperty('disabled')
+    expect(liveWorkflow(on).edges).toHaveLength(3)
+  })
+
+  it('still counts for loops, so switching it on never makes one', () => {
+    const off = toggleEdge(chain(), 'e2')
+    const result = connect(
+      off,
+      { node: 'g', port: 'images', type: 'Images' },
+      {
+        node: 't',
+        port: { key: 'x', type: 'Images' },
+      },
+      'e9',
+    )
+    expect(result.ok).toBe(false)
+  })
+
+  it('is kept by copies, and removed on its own', () => {
+    const off = toggleEdge(chain(), 'e1')
+    let n = 0
+    const copy = cloneNodes(off, new Set(['t', 'p']), { x: 0, y: 0 }, () => `c${n++}`)
+    expect(copy.edges[0].disabled).toBe(true)
+    expect(removeEdge(off, 'e1').edges.map((e) => e.id)).toEqual(['e2', 'e3'])
+  })
+})
+
+describe('the group a node is in', () => {
+  it('follows a group copied along, is dropped when the group stays behind or is gone', () => {
+    const w: Workflow = {
+      nodes: [
+        { ...makeNode('group', 'g', 0, 0) },
+        { ...makeNode('text', 'a', 20, 60), parent: 'g' },
+        { ...makeNode('text', 'b', 20, 260), parent: 'g' },
+      ],
+      edges: [],
+    }
+    let n = 0
+    const both = cloneNodes(w, new Set(['g', 'a']), { x: 0, y: 0 }, () => `c${n++}`)
+    expect(both.nodes.find((x) => x.type === 'text')?.parent).toBe(both.nodes[0].id)
+    const alone = cloneNodes(w, new Set(['b']), { x: 0, y: 0 }, () => `d${n++}`)
+    expect(alone.nodes[0]).not.toHaveProperty('parent')
+    const read = sanitizeWorkflow({ ...w, nodes: w.nodes.filter((x) => x.id !== 'g') }, knownTypes)
+    expect(read.nodes[0]).not.toHaveProperty('parent')
   })
 })

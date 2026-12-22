@@ -1,6 +1,7 @@
 import {
   Copy,
   Download,
+  Expand,
   Grid3x3,
   Magnet,
   Maximize2,
@@ -11,6 +12,7 @@ import {
   Redo2,
   Scissors,
   Settings2,
+  Shrink,
   SkipBack,
   Trash2,
   Type,
@@ -29,6 +31,7 @@ import {
 } from 'react'
 import { useDropZone } from '@/components/tool/FileDropArea'
 import { ToolButton } from '@/components/ui/ToolButton'
+import { FULLSCREEN_CLASS, useFullscreen } from '@/hooks/useFullscreen'
 import { cn } from '@/lib/cn'
 import { downloadBlob } from '@/lib/download'
 import { takeEditorFiles } from '@/lib/editorInbox'
@@ -223,6 +226,7 @@ function playbackView(p: VProject, sources: Map<string, Source>): AudioProject {
 const channelKindFor = (kind: ClipKind): ChannelKind => channelKindOf(kind)
 
 export default function VideoEditorTool() {
+  const fullscreen = useFullscreen()
   const [history, dispatch] = useReducer(historyReducer, {
     past: [],
     present: emptyProject(),
@@ -1456,6 +1460,8 @@ export default function VideoEditorTool() {
       className={cn(
         // From lg up the editor fills the workspace: top bar, panes, then the Timeline.
         'relative flex flex-col gap-3 lg:h-[var(--workspace-h,860px)] lg:gap-0',
+        // Full screen: the editor covers the page; below lg it scrolls inside.
+        fullscreen.on && cn(FULLSCREEN_CLASS, 'max-lg:overflow-y-auto'),
         pageDrop.over && 'rounded-2xl outline-2 outline-offset-4 outline-purple-500 outline-dashed',
       )}
       style={
@@ -1566,6 +1572,14 @@ export default function VideoEditorTool() {
           <Download className="size-3.5" aria-hidden="true" />
           Export
         </button>
+        <ToolButton
+          size="sm"
+          label={fullscreen.on ? 'Leave full screen' : 'Full screen'}
+          shortcut={fullscreen.on ? 'Esc' : undefined}
+          onClick={fullscreen.toggle}
+        >
+          {fullscreen.on ? <Shrink className="size-3.5" /> : <Expand className="size-3.5" />}
+        </ToolButton>
       </div>
 
       {/* Media · Preview · Inspector, with a splitter between each pair. */}

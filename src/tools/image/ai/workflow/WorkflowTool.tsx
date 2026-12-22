@@ -1,7 +1,8 @@
-import { ClipboardPaste, LayoutTemplate, Plus, Redo2, Undo2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ClipboardPaste, Expand, LayoutTemplate, Plus, Redo2, Shrink, Undo2 } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFalConnection } from '@/ai/fal/connection'
 import { createProject, currentProjectId } from '@/ai/projects/store'
+import { FULLSCREEN_CLASS, useFullscreen } from '@/hooks/useFullscreen'
 import { cn } from '@/lib/cn'
 import { cancel, type Generation, useGenerations } from '../prompt/generations'
 import { prepareReference } from '../prompt/references'
@@ -12,16 +13,27 @@ import { copyNodes, hasCopy, pasteNodes } from './clipboard'
 import {
   cloneNodes,
   EMPTY_WORKFLOW,
+  liveWorkflow,
   removeNodes,
   sanitizeWorkflow,
   type Workflow,
   type WorkflowNode,
 } from './graph'
-import { frameAround, isGroup, measureOnPage, membersOf, withMembers } from './group'
+import {
+  frameAround,
+  isGroup,
+  measureOnPage,
+  membersOf,
+  parentsOf,
+  raise,
+  settleParents,
+  withMembers,
+} from './group'
 import { Inspector } from './Inspector'
 import { LibraryDialog } from './LibraryDialog'
 import { knownTypes, makeNode, titleOf } from './nodes'
 import { runGenerate, TOOL, WorkflowError } from './run'
+import { SidePanel } from './SidePanel'
 import { TemplatesDialog } from './TemplatesDialog'
 import {
   builtInTemplates,
@@ -41,6 +53,23 @@ interface Form {
 const START_VIEW: View = { x: 40, y: 40, zoom: 1 }
 const HISTORY = 60
 
+/**
+ * Adds a group frame on top, around some nodes: those not inside another of
+ * the framed nodes go into it, whatever group they were in (an outer group
+ * the new frame sits in takes the frame itself).
+ */
+function framed(w: Workflow, group: WorkflowNode, ids: Set<string>): Workflow {
+  return {
+    ...w,
+    nodes: [
+      ...w.nodes.map((n) =>
+        ids.has(n.id) && !(n.parent && ids.has(n.parent)) ? { ...n, parent: group.id } : n,
+      ),
+      group,
+    ],
+  }
+}
+
 /** A short id, unique within a workflow. */
 const newId = () => Math.random().toString(36).slice(2, 10)
 
@@ -57,6 +86,9 @@ export default function WorkflowTool() {
   const [problems, setProblems] = useState<Record<string, string>>({})
   const [library, setLibrary] = useState(false)
   const [templatesOpen, setTemplatesOpen] = useState(false)
+  const fullscreen = useFullscreen()
+  /** The workflow as it runs: wires switched off are left out. */
+  const live = useMemo(() => liveWorkflow(workflow), [workflow])
   const [templates, setTemplates] = useState<Template[]>(() => [
     ...builtInTemplates,
     ...loadTemplates(),
@@ -159,6 +191,32 @@ export default function WorkflowTool() {
     return node
   }
 
+  /** A template just added, waiting for its group frame. */
+  const templateFrame = useRef<{ ids: Set<string>; title: string } | null>(null)
+  useLayoutEffect(() => {
+    const pending = templateFrame.current
+    if (!pending) return
+    const added = workflow.nodes.filter((n) => pending.ids.has(n.id))
+    if (added.length < pending.ids.size) return
+    templateFrame.current = null
+    // A template that already sits in one group of its own keeps it.
+    const own = added.filter(isGroup).find((g) => {
+      const inside = membersOf(workflow, g, measureOnPage)
+      return added.every((n) => n.id === g.id || inside.has(n.id))
+    })
+    if (own) {
+      setSelection(new Set([own.id]))
+      return
+    }
+    const frame = frameAround(workflow, pending.ids, measureOnPage)
+    if (!frame) return
+    const group = makeNode('group', newId(), frame.x, frame.y)
+    group.title = pending.title
+    group.params = { ...group.params, w: frame.w, h: frame.h }
+    setWorkflow((w) => framed(w, group, pending.ids))
+    setSelection(new Set([group.id]))
+  }, [workflow, setWorkflow])
+
   function addTemplate(template: Template, at?: { x: number; y: number }) {
     const c = at ?? center()
     const part = placeTemplate(
@@ -168,6 +226,8 @@ export default function WorkflowTool() {
     )
     setWorkflow((w) => ({ nodes: [...w.nodes, ...part.nodes], edges: [...w.edges, ...part.edges] }))
     setSelection(new Set(part.nodes.map((n) => n.id)))
+    // Framed in a group named after the template, once the cards are drawn and can be measured.
+    templateFrame.current = { ids: new Set(part.nodes.map((n) => n.id)), title: template.name }
     setTemplatesOpen(false)
     toast(`Added “${template.name}”. Fill in its images, then press Run on Generate.`)
   }
@@ -228,7 +288,7 @@ export default function WorkflowTool() {
     if (!frame) return
     const group = makeNode('group', newId(), frame.x, frame.y)
     group.params = { ...group.params, w: frame.w, h: frame.h }
-    setWorkflow((w) => ({ ...w, nodes: [group, ...w.nodes] }))
+    setWorkflow((w) => framed(w, group, ids))
     setSelection(new Set([group.id]))
   }
 
@@ -304,11 +364,9 @@ export default function WorkflowTool() {
     try {
       // A first run keeps the workflow too, under a name to change later.
       if (!currentProjectId(TOOL)) createProject(TOOL, 'Untitled workflow')
-      await runGenerate(workflow, node, generations, connection.key)
+      await runGenerate(live, node, generations, connection.key)
       // The new result goes on: an older pick lets go, its run stays to pick again.
-      const fed = new Set(
-        workflow.edges.filter((e) => e.from.node === node.id).map((e) => e.to.node),
-      )
+      const fed = new Set(live.edges.filter((e) => e.from.node === node.id).map((e) => e.to.node))
       setWorkflow((w) => ({
         ...w,
         nodes: w.nodes.map((n) =>
@@ -397,6 +455,24 @@ export default function WorkflowTool() {
     return () => window.removeEventListener('keydown', onKey)
   }, [undo, redo])
 
+  // Each node keeps the group it is found in, measured as drawn: nodes added, moved,
+  // pasted or framed get theirs here. Not a change to undo.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs after each change of the workflow, when the cards are drawn.
+  useLayoutEffect(() => {
+    setWorkflowState((w) => settleParents(w, measureOnPage))
+  }, [workflow])
+
+  // What is selected comes to the top of the stack, with the groups it is in; also
+  // after a drag drops it into another group. Not a change to undo.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs again after each change of the workflow, as a move can change the groups.
+  useEffect(() => {
+    if (!selection.size) return
+    setWorkflowState((w) => {
+      const nodes = raise(w.nodes, selection, parentsOf(w, measureOnPage))
+      return nodes === w.nodes ? w : { ...w, nodes }
+    })
+  }, [selection, workflow])
+
   // Nodes deleted elsewhere (undo, a project opened) leave the selection.
   useEffect(() => {
     setSelection((s) => {
@@ -408,7 +484,12 @@ export default function WorkflowTool() {
   const generateCount = workflow.nodes.filter((n) => n.type === 'generate').length
 
   return (
-    <div className="flex h-[var(--workspace-h,860px)] min-h-[560px] flex-col gap-2">
+    <div
+      className={cn(
+        'flex h-[var(--workspace-h,860px)] min-h-[560px] flex-col gap-2',
+        fullscreen.on && FULLSCREEN_CLASS,
+      )}
+    >
       <WorkflowBar tool={TOOL} form={form} nodeCount={workflow.nodes.length} toast={toast} />
       <div className="dark:bg-night-900 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-white/10">
         <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-3 py-2 dark:border-white/10">
@@ -463,6 +544,20 @@ export default function WorkflowTool() {
             {workflow.nodes.length} nodes · {generateCount} Generate · press Run on a Generate to
             render it
           </p>
+          <button
+            type="button"
+            onClick={fullscreen.toggle}
+            aria-pressed={fullscreen.on}
+            aria-label={fullscreen.on ? 'Leave full screen' : 'Full screen'}
+            title={fullscreen.on ? 'Leave full screen (Esc)' : 'Full screen'}
+            className="grid size-9 place-items-center rounded-xl hover:bg-purple-500/10"
+          >
+            {fullscreen.on ? (
+              <Shrink className="size-4" aria-hidden="true" />
+            ) : (
+              <Expand className="size-4" aria-hidden="true" />
+            )}
+          </button>
         </div>
         <div className="relative flex min-h-0 flex-1">
           <div className="relative min-w-0 flex-1">
@@ -488,6 +583,7 @@ export default function WorkflowTool() {
               }}
               onDropFiles={dropFiles}
               onDelete={deleteNodes}
+              onRename={setTitle}
               toast={toast}
               newId={newId}
               empty={
@@ -524,16 +620,9 @@ export default function WorkflowTool() {
               </div>
             )}
           </div>
-          <aside
-            aria-label="Node settings"
-            className={cn(
-              'w-[340px] shrink-0 overflow-y-auto border-l border-zinc-200 dark:border-white/10',
-              'max-lg:dark:bg-night-900 max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:bg-white max-lg:shadow-2xl',
-              !selection.size && 'max-lg:hidden',
-            )}
-          >
+          <SidePanel label="Node settings" narrowOpen={selection.size > 0}>
             <Inspector
-              workflow={workflow}
+              workflow={live}
               generations={generations}
               selection={selection}
               problems={problems}
@@ -552,7 +641,7 @@ export default function WorkflowTool() {
               membersOf={(group) => membersOf(workflow, group, measureOnPage)}
               onSelect={setSelection}
             />
-          </aside>
+          </SidePanel>
           <LibraryDialog
             open={library}
             onClose={() => setLibrary(false)}
