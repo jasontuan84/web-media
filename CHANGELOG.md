@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Fixed
+
+- Character Create and its Image Workflow node: a waist-up shot with a picked pose came out with a head too big for the body, and arms and hands to match. No proportion guide is sent with a pose, and the framing pinned the head at a quarter of the picture and the frame at 75 cm, which a pose with the arms out or up does not fit: the head kept its size and the torso was drawn smaller under it. The camera now steps back as far as the pose needs, the whole person at one scale; the adult pose mannequin also shows how big the head, limbs and hands are against the body; the expression mannequin, a close-up, is said to give no size; and every body block says the head against the shoulders as a ratio
+- Character Create and its Image Workflow node: a full-body shot with a picked pose keeps one scale too: the camera steps back as far as the pose needs, empty backdrop around a low or seated pose is right, the head is never drawn bigger to fill the frame and the limbs never shortened to fit; the head-to-body numbers are said as those of the person standing straight
+- Character Create and its Image Workflow node: the studio light is neutral white, daylight balanced, with no warm or yellow cast
+
+### Changed
+
+- Character Create and its Image Workflow node: when the description speaks of the skin ("fair skin", "da trắng mịn"), the skin tone and finish come from those words on the face and the whole body, not from the character photo or its light, with a neutral white balance. Fair or smooth skin asked in English or Vietnamese is also said in a SKIN line in English words the model follows; the prompt no longer repeats "natural skin", which pulled the skin warmer and more textured
+- Character Create and its Image Workflow node: an adult woman's build is slim and slender-limbed, no longer "athletic" with "natural muscle"; the prompt asks for slender arms, slim thighs and calves, and to avoid thick or muscular arms and legs. A half-body shot keeps the full shoulder width, so a slim build does not make the head look bigger
+
 ## 1.7.0 - 2026-12-22
 
 ### Added

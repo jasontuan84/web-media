@@ -24,6 +24,7 @@ import {
   characterTitle,
   closeShot,
   defaultOutfit,
+  describesSkin,
   expandTags,
   faceHidden,
   HEAD_OVERSHOOT,
@@ -36,6 +37,7 @@ import {
   poseLine,
   poseOf,
   proportionsOf,
+  skinWords,
   snapAngle,
   tagName,
   tagsIn,
@@ -796,5 +798,110 @@ describe('custom pose and expression images', () => {
     expect(prompt).toContain('copy the facial expression of the face in image 2 exactly.')
     expect(prompt).toContain('not the face itself: not its identity')
     expect(prompt).not.toContain('bald head')
+  })
+})
+
+describe('skin and limbs', () => {
+  it('finds skin words in English and Vietnamese', () => {
+    expect(describesSkin('very fair, porcelain-white skin')).toBe(true)
+    expect(describesSkin('da trắng mịn, dáng chuẩn')).toBe(true)
+    expect(describesSkin('Làn da trắng hồng')).toBe(true)
+    expect(describesSkin('dáng chuẩn, tóc dài')).toBe(false)
+    expect(describesSkin('long dark hair')).toBe(false)
+  })
+
+  it('puts the skin words in English', () => {
+    expect(skinWords('da trắng mịn, dáng chuẩn')).toContain('porcelain-white')
+    expect(skinWords('fair skin')).not.toContain('flawless')
+    expect(skinWords('áo trắng, da ngăm')).toBeUndefined()
+    expect(skinWords('dáng chuẩn')).toBeUndefined()
+  })
+
+  it('takes the skin tone from the words, not the character photo', () => {
+    const { numbers } = planImages({ spec: adult, character: {} })
+    const plain = buildCharacterPrompt(adult, numbers)
+    expect(plain).toContain('the skin tone and texture')
+    expect(plain).toContain('natural skin texture')
+    const fair = buildCharacterPrompt({ ...adult, description: 'da trắng mịn' }, numbers)
+    expect(fair).not.toContain('the skin tone and texture')
+    expect(fair).toContain('not taken from that photo or its light')
+    expect(fair).toContain('not warmer, darker or more yellow')
+    expect(fair).toContain('neutral white balance')
+    expect(fair).toContain('SKIN: very fair, porcelain-white skin')
+    expect(fair).toContain('a smooth, even, flawless complexion')
+    expect(fair).toContain('as the SKIN line says')
+    expect(fair.indexOf('APPEARANCE:')).toBeLessThan(fair.indexOf('SKIN:'))
+    const tan = buildCharacterPrompt({ ...adult, description: 'da ngăm khỏe khoắn' }, numbers)
+    expect(tan).not.toContain('SKIN:')
+    expect(tan).toContain('as the APPEARANCE says')
+    const close = buildCharacterPrompt({ ...adult, framing: 'face', description: 'fair skin' })
+    expect(close).not.toContain('visible skin pores')
+  })
+
+  it('asks a woman for slender limbs, never athletic', () => {
+    for (const cm of [150, 162, 175]) {
+      const prompt = buildCharacterPrompt({ ...adult, cm })
+      expect(prompt).not.toContain('athletic,')
+      expect(prompt).not.toContain('natural muscle')
+      expect(prompt).not.toContain('natural skin,')
+    }
+    const full = buildCharacterPrompt(adult)
+    expect(full).toContain('slender arms and slim thighs and calves')
+    expect(full).not.toContain('small hands')
+    expect(full).toContain('thick or muscular arms and legs')
+    const half = buildCharacterPrompt({ ...adult, framing: 'half' })
+    expect(half).toContain('not narrow shoulders')
+    expect(half).not.toContain('small hands')
+    const man = buildCharacterPrompt({ ...adult, gender: 'male', cm: 192 })
+    expect(man).toContain('male-model physique')
+    expect(man).not.toContain('thick or muscular')
+  })
+})
+
+describe('head size under a pose', () => {
+  const posed: CharacterSpec = {
+    ...adult,
+    framing: 'half',
+    pose: pickPose('female', 'playful', 13),
+    face: pickExpression('female', 'set-1', 3),
+  }
+  const { numbers } = planImages({ spec: posed, character: {} })
+  const prompt = buildCharacterPrompt(posed, numbers)
+
+  it('lets a posed waist-up shot step back instead of pinning the head in the frame', () => {
+    expect(numbers.guide).toBeUndefined()
+    expect(prompt).toContain('The camera stands as far back as the pose needs')
+    expect(prompt).not.toContain('a quarter of the picture height')
+    expect(prompt).not.toContain('Do not step back')
+    expect(prompt).toContain('PROPORTIONS, again')
+    const plain = buildCharacterPrompt({ ...adult, framing: 'half' })
+    expect(plain).toContain('a quarter of the picture height')
+    expect(plain).toContain('Do not step back')
+  })
+
+  it('keeps a posed full-body shot at one scale', () => {
+    const full = buildCharacterPrompt({ ...posed, framing: 'full' }, numbers)
+    expect(full).toContain('never draw the head bigger to fill the frame')
+    expect(full).toContain('standing straight, the whole body is')
+    expect(full).toContain('- Legs, standing straight: floor to crotch')
+    expect(full).toContain('a hand or foot held toward the camera is not enlarged')
+    expect(full).toContain('the legs keep their full length in the pose')
+    const standing = buildCharacterPrompt(adult)
+    expect(standing).not.toContain('standing straight')
+    expect(standing).not.toContain('PROPORTIONS, again')
+  })
+
+  it('takes the scale of the body parts from the adult pose mannequin', () => {
+    expect(prompt).toContain('the mannequin is drawn at true adult proportions')
+    const child = buildCharacterPrompt({ ...posed, cm: 128, age: 8 }, numbers)
+    expect(child).not.toContain('true adult proportions')
+    expect(child).toContain("not the mannequin's white plastic body")
+  })
+
+  it('says the head against the shoulders as a ratio, and that the face reference gives no size', () => {
+    expect(prompt).toMatch(/the shoulders are 1\.\d times as wide as the head is long/)
+    expect(buildCharacterPrompt(adult)).toMatch(/the shoulders are \d\.\d times as wide/)
+    expect(prompt).toContain('it says nothing about size')
+    expect(prompt).toContain('no warm or yellow cast')
   })
 })
