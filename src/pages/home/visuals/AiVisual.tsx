@@ -101,9 +101,9 @@ export function AiVisual() {
             </svg>
           </span>
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-zinc-900 dark:text-white">Linh</p>
+            <p className="text-sm font-semibold text-zinc-900 dark:text-white">Jason Tuấn</p>
             <p className="text-[11px] text-zinc-500 tabular-nums dark:text-zinc-400">
-              Female · 26 · 165 cm
+              Male · 43 · 175 cm
             </p>
           </div>
         </div>

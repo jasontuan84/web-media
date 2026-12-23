@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 
-export type CategoryId = 'audio' | 'video' | 'image' | 'personal'
+export type CategoryId = 'audio' | 'video' | 'image' | 'workflow' | 'personal'
 
 export interface ToolCategory {
   id: CategoryId
@@ -20,6 +20,11 @@ export interface ToolCategory {
    * from elsewhere, and the breadcrumb leads here instead of to the section.
    */
   elsewhere?: string
+  /**
+   * One tool, not a list: the word in the header opens this tool
+   * (its slug) instead of dropping a menu.
+   */
+  opens?: string
 }
 
 export interface ToolDefinition {

@@ -343,7 +343,7 @@ Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, reque
 
 ### Image Workflow
 
-`/tools/image-workflow`, shown only once fal.ai is connected, in the Images menu of the header. The AI image tools as nodes on a canvas, so one tool's result can feed the next:
+`/tools/image-workflow`, shown only once fal.ai is connected, as Workflow in the header: a top menu of its own, first in line before Images, Audio and Video, because workflows are meant to chain every kind of tool. The AI image tools as nodes on a canvas, so one tool's result can feed the next:
 
 - **Nodes**: Image (upload, or pick from [Saved images](#saved-images) or [your characters](#personalization-characters)) and Text feed the tool nodes Prompt to Image, Photo Remix, Fashion Extract, Clone Pose, Clone Expression and Character Create, which write the prompt for free. Size and Camera set the picture. **Pose** and **Expression** give Character Create its pose and face: a pick from the reference sheets or your own, words, or an image wired in such as the picked result of a Clone Pose (its name and what it rests on come along); they follow the gender of the Character Create they feed. **Generate** renders a recipe with its own model, images per run, format and seed: the only node that costs money. **Output** keeps every run, newest first, marked when made with older settings, until you delete it; click an image for the viewer, tick one to send it on. Preview shows a prompt, Note is for yourself, Group frames nodes.
 - **Run** on a Generate card or in its settings renders that Generate only. A node that stops the run (an Image node without an image, a missing input) is marked in red, selected and brought into view, and the Generate says where it stopped.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mimeOf } from '@/lib/mime'
 import { setPendingFiles, takePendingFile, takePendingFiles } from '@/lib/pendingFile'
+import { categories, visibleCategories } from './categories'
 import { categoryForFile, matchesMime, tools, toolsForFiles, toolsIn } from './registry'
 
 const file = (name: string, type = '') => new File([new Uint8Array(1)], name, { type })
@@ -73,11 +74,18 @@ describe('pending files', () => {
   })
 })
 
-describe('Image Workflow in the Images menu', () => {
+describe('Workflow, a menu of its own', () => {
   it('is listed only once an AI service is connected', () => {
     const workflow = tools.find((t) => t.slug === 'image-workflow')
     expect(workflow?.requires).toBe('fal')
-    expect(toolsIn('image', false).some((t) => t.slug === 'image-workflow')).toBe(false)
-    expect(toolsIn('image', true).some((t) => t.slug === 'image-workflow')).toBe(true)
+    expect(toolsIn('workflow', false)).toEqual([])
+    expect(toolsIn('workflow', true).map((t) => t.slug)).toEqual(['image-workflow'])
+    expect(visibleCategories(false)).not.toContain('workflow')
+    expect(visibleCategories(true)).toContain('workflow')
+  })
+
+  it('is not in the Images menu, and its header word opens the tool', () => {
+    expect(toolsIn('image', true).some((t) => t.slug === 'image-workflow')).toBe(false)
+    expect(categories.workflow.opens).toBe('image-workflow')
   })
 })

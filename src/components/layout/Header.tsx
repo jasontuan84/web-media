@@ -31,9 +31,15 @@ export function Header({ wide }: { wide?: boolean }) {
         <div className="flex items-center gap-8">
           <Logo />
           <nav aria-label="Tools" className="hidden items-center gap-1 sm:flex">
-            {visibleCategories(aiConnected).map((id) => (
-              <ToolMenu key={id} id={id} tools={toolsIn(id, aiConnected)} />
-            ))}
+            {visibleCategories(aiConnected).map((id) =>
+              categories[id].opens ? (
+                <TopLink key={id} to={`/tools/${categories[id].opens}`}>
+                  {categories[id].name}
+                </TopLink>
+              ) : (
+                <ToolMenu key={id} id={id} tools={toolsIn(id, aiConnected)} />
+              ),
+            )}
             {aiConnected && <GalleryMenu />}
           </nav>
         </div>
@@ -107,6 +113,19 @@ function useMenu<T extends HTMLElement>() {
   return { open, setOpen, box }
 }
 
+const topItem =
+  'inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-sm font-medium text-zinc-600 transition-colors hover:bg-purple-500/10 hover:text-purple-700 dark:text-zinc-300 dark:hover:text-purple-200'
+const topItemActive = 'bg-purple-500/10 text-purple-700 dark:text-purple-200'
+
+/** A word in the top menu that opens a page straight away, like Workflow. */
+function TopLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <NavLink to={to} className={({ isActive }) => cn(topItem, isActive && topItemActive)}>
+      {children}
+    </NavLink>
+  )
+}
+
 /** A word in the top menu that drops a panel of links. */
 function Dropdown({
   label,
@@ -128,10 +147,7 @@ function Dropdown({
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className={cn(
-          'inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-sm font-medium text-zinc-600 transition-colors hover:bg-purple-500/10 hover:text-purple-700 dark:text-zinc-300 dark:hover:text-purple-200',
-          (active || open) && 'bg-purple-500/10 text-purple-700 dark:text-purple-200',
-        )}
+        className={cn(topItem, (active || open) && topItemActive)}
       >
         {label}
         <ChevronDown

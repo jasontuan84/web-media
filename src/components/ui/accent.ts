@@ -29,6 +29,14 @@ export const accent: Record<
     text: 'text-indigo-600 dark:text-indigo-300',
     badge: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-200',
   },
+  workflow: {
+    iconTile:
+      'bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-lg shadow-violet-500/30 ring-white/20',
+    ring: 'ring-violet-500/70',
+    glow: 'from-violet-500/20',
+    text: 'text-violet-600 dark:text-violet-300',
+    badge: 'bg-violet-500/15 text-violet-700 dark:text-violet-200',
+  },
   personal: {
     iconTile:
       'bg-gradient-to-br from-pink-500 to-violet-500 text-white shadow-lg shadow-pink-500/30 ring-white/20',
