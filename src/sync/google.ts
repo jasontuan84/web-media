@@ -83,18 +83,61 @@ export class NeedsSignIn extends Error {
 interface Token {
   value: string
   expires: number
+  /** The account the token is for, as Google said at sign-in. */
+  email: string
 }
 
+/** A token kept before tokens said their account is dropped: it is asked for again. */
 function savedToken(): Token | null {
   try {
     const token = JSON.parse(read(TOKEN_KEY) ?? 'null') as Token | null
-    return token && typeof token.value === 'string' && token.expires > Date.now() ? token : null
+    return token &&
+      typeof token.value === 'string' &&
+      typeof token.email === 'string' &&
+      token.expires > Date.now()
+      ? token
+      : null
   } catch {
     return null
   }
 }
 
 let token: Token | null = savedToken()
+
+/**
+ * The account the Drive calls of this tab go to: the token's own, not the
+ * saved one, which another tab may have changed since.
+ */
+export function tokenAccount(): string {
+  if (!token || !hasToken()) throw new NeedsSignIn()
+  return token.email
+}
+
+/**
+ * The account a pass started with. While set, a token of another account is
+ * refused: a pass never reads one Drive and writes another.
+ */
+let pinned: string | null = null
+
+export function pinAccount(email: string | null) {
+  pinned = email
+}
+
+const accountListeners = new Set<() => void>()
+
+/** Called when another tab signed in, out or to another account. */
+export function onAccountChange(listener: () => void) {
+  accountListeners.add(listener)
+}
+
+// Another tab signed in or out: this tab's token follows, so it never goes
+// on calling Drive as an account the saved one no longer is.
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', (event) => {
+    if (event.key !== null && event.key !== TOKEN_KEY && event.key !== ACCOUNT_KEY) return
+    token = savedToken()
+    for (const listener of accountListeners) listener()
+  })
 
 /** Whether a token from an earlier sign-in still has more than a minute left. */
 export function hasToken(): boolean {
@@ -104,6 +147,8 @@ export function hasToken(): boolean {
 /** The access token, while it has more than a minute left. */
 export function accessToken(): string {
   if (!token || !hasToken()) throw new NeedsSignIn()
+  if (pinned !== null && token.email !== pinned)
+    throw new NeedsSignIn('The Google account changed in another tab. Sync again to go on.')
   return token.value
 }
 
@@ -121,8 +166,14 @@ interface CallbackMessage {
   error?: string
 }
 
+interface Granted {
+  value: string
+  expires: number
+  scope: string
+}
+
 /** Opens Google's sign-in in a popup and waits for the callback page's answer. */
-function requestToken(prompt: string, hint?: string): Promise<Token & { scope: string }> {
+function requestToken(prompt: string, hint?: string): Promise<Granted> {
   const state = crypto.randomUUID()
   const params = new URLSearchParams({
     client_id: clientId,
@@ -134,7 +185,7 @@ function requestToken(prompt: string, hint?: string): Promise<Token & { scope: s
     ...(prompt ? { prompt } : {}),
     ...(hint ? { login_hint: hint } : {}),
   })
-  return new Promise<Token & { scope: string }>((resolve, reject) => {
+  return new Promise<Granted>((resolve, reject) => {
     const channel = new BroadcastChannel(CALLBACK_CHANNEL)
     const timer = window.setTimeout(() => {
       channel.close()
@@ -208,12 +259,12 @@ export async function signIn(): Promise<string> {
     )
   }
   askConsent = false
-  const next: Token = { value: granted.value, expires: granted.expires }
-  const email = await emailOf(next.value)
+  const email = await emailOf(granted.value)
   if (!emailAllowed(email)) {
-    await revoke(next.value)
+    await revoke(granted.value)
     throw new Error(`${email} is not allowed to sync here.`)
   }
+  const next: Token = { value: granted.value, expires: granted.expires, email }
   token = next
   write(TOKEN_KEY, JSON.stringify(next))
   write(ACCOUNT_KEY, email)

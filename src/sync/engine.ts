@@ -15,8 +15,11 @@ import {
   signOut as googleSignOut,
   hasToken,
   NeedsSignIn,
+  onAccountChange,
+  pinAccount,
   savedAccount,
   syncConfigured,
+  tokenAccount,
 } from './google'
 import {
   applyPushes,
@@ -287,14 +290,39 @@ async function readBase(scope: string): Promise<Map<string, BaseEntry>> {
   return new Map(Object.entries(map ?? {}))
 }
 
-async function writeState(scope: string, base: Map<string, BaseEntry>, cached?: CachedManifest) {
+/**
+ * Keeps what a pass agreed with Drive, if the bases still belong to the
+ * account the pass ran as: checked in the transaction that writes them, so
+ * bases of one account are never kept under another's name.
+ */
+async function writeState(
+  account: string,
+  scope: string,
+  base: Map<string, BaseEntry>,
+  cached?: CachedManifest,
+) {
   const db = await openStateDb()
-  const tx = db.transaction(['base', 'manifests'], 'readwrite')
-  tx.objectStore('base').put(Object.fromEntries(base), scope)
-  if (cached) tx.objectStore('manifests').put(cached, scope)
+  const tx = db.transaction(['base', 'manifests', 'meta'], 'readwrite')
+  let moved = false
+  const owner = tx.objectStore('meta').get('owner')
+  owner.onsuccess = () => {
+    if (owner.result !== normal(account)) {
+      moved = true
+      tx.abort()
+      return
+    }
+    tx.objectStore('base').put(Object.fromEntries(base), scope)
+    if (cached) tx.objectStore('manifests').put(cached, scope)
+  }
   await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve()
     tx.onerror = () => reject(tx.error)
+    tx.onabort = () =>
+      reject(
+        moved
+          ? new NeedsSignIn('The Google account changed in another tab. Sync again to go on.')
+          : tx.error,
+      )
   })
 }
 
@@ -377,6 +405,7 @@ async function readManifest(
 }
 
 async function syncScope(
+  account: string,
   scope: Scope,
   files: Map<string, DriveFile>,
   tally: Tally,
@@ -448,13 +477,14 @@ async function syncScope(
       const saved = await upload(manifestName(scope), body, remoteFile?.id)
       files.set(manifestName(scope), saved)
       tally.up += p.push.length + p.pushDelete.length
-      await writeState(scope.id, p.base, {
+      await writeState(account, scope.id, p.base, {
         fileId: saved.id,
         version: saved.version,
         manifest: next,
       })
     } else {
       await writeState(
+        account,
         scope.id,
         p.base,
         remoteFile ? { fileId: remoteFile.id, version: remoteFile.version, manifest } : undefined,
@@ -487,10 +517,23 @@ let again = false
 async function pass() {
   if (!(await filesAvailable()))
     throw new Error('This browser keeps no files for the app, so it cannot sync.')
-  // Checked again in the lock: another tab may have signed in with another account.
-  const email = savedAccount()
-  if (!email) throw new NeedsSignIn()
-  await claimState(email)
+  // The account is the token's own: the one the Drive calls of this pass go
+  // to. Another tab may have signed in with another account since; then the
+  // saved account differs and the pass does not start.
+  const account = tokenAccount()
+  if (normal(savedAccount() ?? '') !== normal(account)) throw new NeedsSignIn()
+  // Held for the whole pass: a token of another account is refused.
+  pinAccount(account)
+  try {
+    // In the lock, where every tab claims: bases never change owner under a pass.
+    await claimState(account)
+    return await passAs(account)
+  } finally {
+    pinAccount(null)
+  }
+}
+
+async function passAs(account: string) {
   const files = new Map((await listFiles()).map((f) => [f.name, f]))
   const tally: Tally = { down: 0, up: 0, files: 0, conflicts: 0 }
   const device = deviceId()
@@ -498,7 +541,7 @@ async function pass() {
   const tallies = new Map<string, Tally>()
   for (const [index, scope] of scopes.entries()) {
     const own: Tally = { down: 0, up: 0, files: 0, conflicts: 0 }
-    await syncScope(scope, files, own, channelOf(scope.db), device, (step, done, total) =>
+    await syncScope(account, scope, files, own, channelOf(scope.db), device, (step, done, total) =>
       set({
         progress: { label: scope.label, step, done, total, index: index + 1, of: scopes.length },
       }),
@@ -530,7 +573,12 @@ export function syncNow(): Promise<void> {
         set({ status: 'idle', lastSync: Date.now(), last: tally, progress: undefined })
       } while (again)
     } catch (error) {
-      if (error instanceof NeedsSignIn)
+      if (error instanceof NeedsSignIn && hasToken()) {
+        // The account changed in another tab and this tab has its token: no
+        // sign-in is needed, the next pass runs as the new account.
+        set({ status: 'idle', error: undefined, progress: undefined })
+        if (again) schedule(1500)
+      } else if (error instanceof NeedsSignIn)
         set({ status: 'reconnect', error: error.message, progress: undefined })
       else
         set({
@@ -612,8 +660,8 @@ export function setAutoSync(on: boolean) {
 export async function connect(): Promise<void> {
   try {
     const email = await googleSignIn()
-    // Another account than the bases were made with: compare everything afresh.
-    await claimState(email)
+    // The bases are claimed for this account by the pass, in the sync lock:
+    // claimed here, a pass running in another tab could still write its own.
     set({ status: 'idle', email, error: undefined })
     wire()
     await syncNow()
@@ -633,6 +681,12 @@ export async function connect(): Promise<void> {
 export async function disconnect(): Promise<void> {
   unwire()
   await googleSignOut()
+  showSignedOut()
+}
+
+/** Sync is off on this device: nothing scheduled, nothing shown of the last account. */
+function showSignedOut() {
+  unwire()
   set({
     status: 'off',
     email: null,
@@ -645,6 +699,31 @@ export async function disconnect(): Promise<void> {
   marksVersion++
   for (const listener of markListeners) listener()
 }
+
+// Another tab signed out, in, or in with another account: this tab shows and
+// syncs the same account, never the one it started with.
+onAccountChange(() => {
+  if (state.status === 'unconfigured') return
+  const email = savedAccount()
+  if (!email) {
+    showSignedOut()
+    return
+  }
+  const other = email !== state.email
+  set({
+    email,
+    // A pass running now ends by itself: as the old account it is refused.
+    status: state.status === 'syncing' ? 'syncing' : hasToken() ? 'idle' : 'reconnect',
+    ...(other
+      ? { error: undefined, last: undefined, lastSync: undefined, summary: undefined }
+      : {}),
+  })
+  if (hasToken()) {
+    wire()
+    schedule(1500)
+  }
+  refreshMarksSoon(800)
+})
 
 // Signed in within the hour before this load: go on syncing at once.
 // Another tab turned auto sync on or off.
