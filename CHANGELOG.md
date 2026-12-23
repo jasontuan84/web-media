@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Added
+
+- Character Create and the Pose node of Image Workflow: five new pose sheets for women, 15 poses each, each sent with its words: Chinese dance (classical Chinese dance: arm frames, balances, a leap, seated and kneeling poses), Sword dance (a straight jian with a red tassel: salute, thrusts, guards, a split leap), Spear dance (a long spear with a red tassel: guards, thrusts, sweeps, a jump), Flowers (photo poses with a bouquet, a single rose or a peony: standing, walking, seated, kneeling, reclining) and Dreamy portrait (waist-up poses gazing upward: hands at the heart, the chin, the throat, over the head). They follow Dance and Dresses in the women's pose grid
+
+### Fixed
+
+- Sync with Google Drive, with two accounts in one browser: a pass checked the saved account but called Drive with the token its own tab held, so after a sign-in with another account in another tab it could compare one account's bases with the other's Drive, delete records here and send one account's data to the other. The token now says its account, a pass runs as the token's account and only when the saved one is the same, a tab's token follows a sign-in or sign-out in another tab, and a pass refuses a token that changes account under it
+- Sync with Google Drive: signing in no longer claims the bases outside the sync lock, where a pass still running in another tab could write its own under the new account's name; the pass claims them, and the bases are kept only if they still belong to the account the pass ran as, checked in the same transaction
+- A tab shows the account another tab signed in with, or that it signed out, without a reload
+
 ## 1.7.2 - 2026-12-23
 
 ### Fixed

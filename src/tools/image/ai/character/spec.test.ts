@@ -534,7 +534,12 @@ describe('pose and expression references', () => {
           ? [
               'kungfu',
               'dance',
+              'chinese-dance',
+              'sword-dance',
+              'spear-dance',
               'dresses',
+              'flowers',
+              'dreamy-portrait',
               'singer',
               'sports-ball',
               'sports-athletics',
