@@ -32,6 +32,7 @@ import {
   missingInput,
   normalizeAngle,
   outfitLine,
+  outfitReminder,
   personWords,
   planImages,
   poseLine,
@@ -249,11 +250,74 @@ describe('prompt', () => {
     expect(prompt).toContain('outfit from image 2')
     expect(prompt).toContain('not a similar outfit of the same style')
     expect(prompt).toContain('layer by layer')
-    expect(prompt).toContain('ignore any mannequin, dress form, hanger')
+    expect(prompt).toContain('leave out any mannequin, dress form or hanger')
     expect(prompt).not.toContain('fitted to their body')
     expect(prompt).toContain('train spreads on the floor')
     expect(outfitLine(1, { framing: 'half', turnaround: false })).not.toContain('train spreads')
     expect(prompt).toContain('image 3 is a grey mannequin')
+  })
+
+  it('holds the outfit: shoes, accessories, logos, and nothing invented', () => {
+    const { numbers } = planImages({ spec: adult, character: {}, outfit: {} })
+    const prompt = buildCharacterPrompt(adult, numbers)
+    expect(prompt).toContain('the same garments, shoes and accessories')
+    expect(prompt).toContain('The shoes are part of the outfit: copy them exactly')
+    expect(prompt).toContain('the belt, bag, gloves, scarf, hat, glasses, watch and jewellery')
+    // A logo on a shoe or a print on a shirt stays; only what lies over the photo goes.
+    expect(prompt).toContain(
+      'A logo, lettering or print that is on a garment, shoe or bag belongs to it',
+    )
+    expect(prompt).not.toMatch(/ignore any[^.]*logo/)
+    expect(prompt).toContain('watermark, caption or text laid over the photo')
+    expect(prompt).toContain('with no new garment, pattern, logo or ornament invented')
+    expect(prompt).toContain('The outfit comes from image 2 alone')
+    // Said again at the end, before the framing.
+    expect(prompt.split('\n\n').at(-1)).toBe(outfitReminder(2, adult))
+    expect(outfitReminder(2, adult)).toContain('garments, shoes and accessories of image 2')
+    const half = { framing: 'half', turnaround: false } as const
+    expect(outfitLine(1, half)).not.toMatch(/shoes/)
+    expect(outfitReminder(1, half)).not.toMatch(/shoes/)
+    const posedHalf = buildCharacterPrompt({ ...adult, framing: 'half' }, numbers).split('\n\n')
+    expect(posedHalf.at(-2)).toBe(outfitReminder(2, half))
+    expect(posedHalf.at(-1)).toMatch(/^FRAMING, again/)
+    expect(buildCharacterPrompt(adult)).not.toContain('OUTFIT, again')
+  })
+
+  it('takes a hairstyle and hair ornaments shown with the outfit', () => {
+    const { numbers } = planImages({ spec: adult, character: {}, outfit: {} })
+    const prompt = buildCharacterPrompt(adult, numbers)
+    expect(prompt).toContain("that hair is part of the outfit and replaces the person's own")
+    expect(prompt).toContain('copy it exactly, its colour, its length')
+    expect(prompt).toContain('each piece in the same place, size, colour and number')
+    expect(prompt).toContain('Only the face stays that of the person in image 1.')
+    // A bald or headless mannequin: the person's own hair, nothing invented.
+    expect(prompt).toContain(
+      'the person keeps their own hair, exactly as in image 1, and no hairstyle or hair ornament is invented',
+    )
+    // The character photo's hair gives way to it, and only then.
+    expect(prompt).toContain(
+      'This is the hair unless the head in image 2 has hair of its own: then the HAIR part of OUTFIT replaces it',
+    )
+    expect(prompt).toContain('its hair and hair ornaments if its head has hair')
+    expect(prompt).toContain('no shoes are added')
+    const alone = buildCharacterPrompt(adult, planImages({ spec: adult, character: {} }).numbers)
+    expect(alone).not.toContain('HAIR part of OUTFIT')
+    expect(outfitLine(1, adult)).not.toContain('Only the face stays')
+  })
+
+  it('names the outfit and the place in a refine', () => {
+    const { numbers } = planImages({
+      spec: adult,
+      result: {},
+      character: {},
+      outfit: {},
+      setting: {},
+    })
+    const prompt = buildRefinePrompt(adult, numbers)
+    expect(prompt).toContain('OUTFIT: image 3 is the outfit the person wears in image 1')
+    expect(prompt).toContain('Where the clothes of image 1 drifted from image 3, bring them back')
+    expect(prompt).toContain('PLACE: image 4 is the place of image 1')
+    expect(prompt).toContain('unless the head in image 3 has hair of its own')
   })
 
   it('crops a half-body shot at the waist, framed close', () => {
