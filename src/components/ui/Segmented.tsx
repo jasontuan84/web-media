@@ -17,12 +17,17 @@ interface Props<T extends string | number> {
   disabled?: boolean
   /** Big cards with hints, or a compact pill row. */
   size?: 'card' | 'pill'
-  columns?: 2 | 3 | 4
+  columns?: 2 | 3 | 4 | 5
   /** Keeps the label for screen readers only, when a heading above says it. */
   hideLabel?: boolean
 }
 
-const columnClass = { 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' }
+const columnClass = {
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+  4: 'grid-cols-4',
+  5: 'grid-cols-5',
+}
 
 /** Radio group styled as segments; the arrow keys move between options. */
 export function Segmented<T extends string | number>({

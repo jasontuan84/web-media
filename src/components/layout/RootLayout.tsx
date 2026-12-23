@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { Lightbox } from '@/components/ui/Lightbox'
+import { ToastHost } from '@/components/ui/Toast'
 import { AddToGalleryHost } from '@/gallery/AddToGallery'
 import { cn } from '@/lib/cn'
 import { PwaPrompts } from '@/pwa/PwaPrompts'
@@ -38,6 +39,7 @@ export function RootLayout() {
       <PwaPrompts />
       <Lightbox />
       <AddToGalleryHost />
+      <ToastHost />
     </div>
   )
 }

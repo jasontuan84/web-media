@@ -95,7 +95,13 @@ describe('recipeInto', () => {
     const lines = recipe
       .build({
         ...render,
-        cameraSettings: { direction: 0, height: 20, tilt: 30, pan: 0, lens: '24mm', shot: 'full' },
+        cameraSettings: {
+          direction: 0,
+          level: 'ground',
+          lens: 'wide',
+          place: 'center',
+          shot: 'full',
+        },
       })
       .prompt.split('\n')
     expect(lines[0]).toMatch(/^Shot as a full-body shot.*photographed from the floor/)
@@ -173,10 +179,10 @@ describe('Character Create', () => {
     const plain = recipe.build(render).prompt
     const turned = recipe.build({
       ...render,
-      cameraSettings: { direction: 90, height: 30, tilt: 20, pan: 0, lens: '24mm', shot: 'auto' },
+      cameraSettings: { direction: 90, level: 'low', lens: 'wide', place: 'center', shot: 'auto' },
     }).prompt
     expect(turned).not.toBe(plain)
-    expect(turned).toContain('24mm')
+    expect(turned).toContain('24 mm wide-angle lens')
     expect(turned).toContain('True side profile')
     expect(plain).toContain('Front view')
   })
@@ -193,16 +199,24 @@ describe('Character Create', () => {
     } as const
     const low = recipe.build({
       ...render,
-      cameraSettings: { direction: 0, height: 0, tilt: 60, pan: 0, lens: '35mm', shot: 'auto' },
+      cameraSettings: {
+        direction: 0,
+        level: 'ground',
+        lens: 'normal',
+        place: 'left',
+        shot: 'auto',
+      },
     }).prompt
     expect(low.split('\n')[0]).toContain("worm's-eye view looking up")
     expect(low).toContain('PERSPECTIVE:')
     expect(low).not.toContain('Do not enlarge the head')
     expect(low).not.toContain('elongated limbs')
+    // Character Create frames on its own: the camera's place in the frame is not sent.
+    expect(low).not.toContain('third of the frame')
     // Level, as a reference sheet: the proportions keep all their rules.
     const level = recipe.build({
       ...render,
-      cameraSettings: { direction: 0, height: 100, tilt: 0, pan: 0, lens: '85mm', shot: 'auto' },
+      cameraSettings: { direction: 0, level: 'eye', lens: 'tele', place: 'center', shot: 'auto' },
     }).prompt
     expect(level).not.toContain('PERSPECTIVE:')
     expect(level).toContain('Do not enlarge the head')

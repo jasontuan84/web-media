@@ -1,9 +1,10 @@
 import { CircleAlert, LoaderCircle } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Link } from 'react-router'
 import { useFalConnection } from '@/ai/fal/connection'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
+import { showToast } from '@/components/ui/Toast'
+import { cn } from '@/lib/cn'
 import { CategoryPicker } from './CategoryPicker'
 import { categoryPath, type GalleryKind, galleries, galleryForTool } from './model'
 import { addItems, type NewItem, useGallery } from './store'
@@ -69,7 +70,6 @@ function AddDialog({ request }: { request: AddRequest }) {
   const [categoryId, setCategoryId] = useState<string | null>(lastCategory[request.gallery] ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [added, setAdded] = useState<string | null>(null)
   const count = request.items.length
   // A remembered category deleted since: none.
   const known =
@@ -83,10 +83,14 @@ function AddDialog({ request }: { request: AddRequest }) {
     try {
       await addItems(gallery, target, request.items)
       lastCategory[gallery] = target
-      setAdded(`${galleries[gallery].name} / ${categoryPath(state.categories, target)}`)
+      // No second screen: the dialog closes and a toast says where it went.
+      close()
+      showToast(
+        `Added ${count === 1 ? 'the image' : `${count} images`} to ${galleries[gallery].name} / ${categoryPath(state.categories, target)}.`,
+        { label: `Open ${galleries[gallery].name}`, to: `/gallery/${gallery}` },
+      )
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
-    } finally {
       setBusy(false)
     }
   }
@@ -96,71 +100,79 @@ function AddDialog({ request }: { request: AddRequest }) {
       title={count === 1 ? 'Add to gallery' : `Add ${count} images to gallery`}
       subtitle={count === 1 ? request.items[0].name : undefined}
       onClose={close}
-      className="w-[min(520px,94vw)]"
+      className="w-[min(920px,94vw)]"
       footer={
-        added ? (
-          <>
-            <Link
-              to={`/gallery/${gallery}`}
-              onClick={close}
-              className="mr-auto text-sm font-medium text-purple-700 hover:underline dark:text-purple-200"
-            >
-              Open {galleries[gallery].name}
-            </Link>
-            <Button variant="primary" onClick={close}>
-              Done
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button variant="ghost" onClick={close}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => void add()}
-              disabled={busy || state.status !== 'ready'}
-            >
-              {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}
-              Add
-            </Button>
-          </>
-        )
+        <>
+          <Button variant="ghost" onClick={close}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => void add()}
+            disabled={busy || state.status !== 'ready'}
+          >
+            {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}
+            Add
+          </Button>
+        </>
       }
     >
-      {added ? (
-        <p role="status" className="text-sm">
-          Added {count === 1 ? 'the image' : `${count} images`} to <strong>{added}</strong>.
-        </p>
-      ) : state.status === 'error' ? (
+      {state.status === 'error' ? (
         <p role="alert" className="flex items-start gap-2 text-sm text-red-700 dark:text-red-300">
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           The Gallery can’t be opened in this browser ({state.error}).
         </p>
       ) : (
-        <div className="space-y-4">
-          {count > 1 || <Preview blob={request.items[0].blob} />}
-          <CategoryPicker
-            categories={state.categories}
-            gallery={gallery}
-            categoryId={target}
-            onChange={(g, c) => {
-              setGallery(g)
-              setCategoryId(g === gallery ? c : (c ?? lastCategory[g] ?? null))
-            }}
-          />
-          {error && (
-            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-              {error}
-            </p>
-          )}
+        // Two halves: what is added on the left, where it goes on the right.
+        <div className="grid gap-6 sm:grid-cols-2">
+          <div className="grid min-h-40 place-items-center rounded-2xl bg-zinc-900/5 p-3 sm:min-h-[26rem] dark:bg-black/25">
+            {count === 1 ? (
+              <Preview blob={request.items[0].blob} className="max-h-48 sm:max-h-[26rem]" />
+            ) : (
+              <div className="grid w-full grid-cols-3 gap-2 self-start">
+                {request.items.slice(0, MANY_SHOWN).map((item, index) => (
+                  <div
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the list never changes while the dialog is open
+                    key={index}
+                    className="relative grid aspect-square place-items-center overflow-hidden rounded-xl bg-zinc-900/5 dark:bg-white/5"
+                  >
+                    <Preview blob={item.blob} className="size-full object-cover" />
+                    {index === MANY_SHOWN - 1 && count > MANY_SHOWN && (
+                      <span className="absolute inset-0 grid place-items-center bg-black/60 text-sm font-semibold text-white">
+                        +{count - MANY_SHOWN + 1}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="min-w-0 space-y-4">
+            <CategoryPicker
+              categories={state.categories}
+              gallery={gallery}
+              categoryId={target}
+              onChange={(g, c) => {
+                setGallery(g)
+                setCategoryId(g === gallery ? c : (c ?? lastCategory[g] ?? null))
+              }}
+            />
+            {error && (
+              <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+                {error}
+              </p>
+            )}
+          </div>
         </div>
       )}
     </Modal>
   )
 }
 
-function Preview({ blob }: { blob: Blob }) {
+/** With many images, the left half shows this many of them at most. */
+const MANY_SHOWN = 9
+
+function Preview({ blob, className }: { blob: Blob; className?: string }) {
   const [url, setUrl] = useState<string>()
   useEffect(() => {
     const made = URL.createObjectURL(blob)
@@ -168,6 +180,6 @@ function Preview({ blob }: { blob: Blob }) {
     return () => URL.revokeObjectURL(made)
   }, [blob])
   return url ? (
-    <img src={url} alt="" className="mx-auto max-h-40 rounded-xl object-contain" />
+    <img src={url} alt="" className={cn('rounded-xl object-contain', className)} />
   ) : null
 }

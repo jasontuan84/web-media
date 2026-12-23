@@ -14,9 +14,9 @@ export interface Conflict {
   reason: string
 }
 
-const LOW: ShotClass[] = ['worm', 'extremeLow', 'low']
-const HIGH: ShotClass[] = ['high', 'extremeHigh', 'bird']
-const LEVEL: ShotClass[] = ['eye', 'straight']
+const LOW: ShotClass[] = ['worm', 'low']
+const HIGH: ShotClass[] = ['high', 'bird']
+const LEVEL: ShotClass[] = ['eye']
 
 const patterns = {
   eyeLevel: /\beye[- ]level\b/i,
@@ -30,6 +30,9 @@ const patterns = {
   close: /\b(close[- ]?up|headshot|head and shoulders)\b/i,
   medium: /\b(medium shot|waist[- ]up|half[- ]body)\b/i,
   full: /\b(full[- ]body|full[- ]length|head to toe|whole body)\b/i,
+  centred: /\b(cent(re|er)ed|in the (cent(re|er)|middle) of the (frame|picture|image))\b/i,
+  onLeft: /\b(on|to|at) the left( side| third)?( of the (frame|picture|image))?\b/i,
+  onRight: /\b(on|to|at) the right( side| third)?( of the (frame|picture|image))?\b/i,
 }
 
 function find(text: string, re: RegExp): string | undefined {
@@ -38,7 +41,8 @@ function find(text: string, re: RegExp): string | undefined {
 
 /**
  * The phrases of a text that contradict a camera. `ownFraming` is set for a
- * tool that frames on its own (Character Create): shot sizes are its business.
+ * tool that frames on its own (Character Create): shot sizes and the subject's
+ * place in the frame are its business.
  */
 export function cameraConflicts(
   text: string,
@@ -73,6 +77,14 @@ export function cameraConflicts(
   } else {
     add(patterns.back, 'the camera sees the front')
     add(patterns.profile, 'the camera sees the front')
+  }
+  if (!ownFraming && camera.place !== 'center') {
+    const side = camera.place
+    add(patterns.centred, `the camera puts the subject in the ${side} third`)
+    add(
+      side === 'left' ? patterns.onRight : patterns.onLeft,
+      `the camera puts the subject in the ${side} third`,
+    )
   }
   if (!ownFraming && camera.shot !== 'auto') {
     const others = {

@@ -92,6 +92,41 @@ export function CategoryPicker({
         </fieldset>
       )}
 
+      <form
+        className="space-y-1.5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (name.trim() && !busy) void create()
+        }}
+      >
+        <label htmlFor="new-gallery-category" className="block text-xs text-zinc-500">
+          New category {parentName ? `in “${parentName}”` : 'at the top'}
+        </label>
+        <div className="flex gap-2">
+          <input
+            id="new-gallery-category"
+            value={name}
+            maxLength={MAX_CATEGORY_NAME}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Name"
+            className="h-9 min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white/70 px-3 text-sm outline-none focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 dark:border-white/10 dark:bg-black/20"
+          />
+          <button
+            type="submit"
+            disabled={!name.trim() || busy}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-purple-700 hover:bg-purple-500/10 disabled:opacity-40 dark:text-purple-200"
+          >
+            <FolderPlus className="size-4" aria-hidden="true" />
+            Create
+          </button>
+        </div>
+        {error && (
+          <p role="alert" className="text-xs text-red-600 dark:text-red-300">
+            {error}
+          </p>
+        )}
+      </form>
+
       <fieldset>
         <legend className="mb-2 text-sm font-semibold">Category</legend>
         <ul className="max-h-64 space-y-0.5 overflow-y-auto rounded-2xl border border-zinc-200 p-1.5 dark:border-white/10">
@@ -141,41 +176,6 @@ export function CategoryPicker({
           ))}
         </ul>
       </fieldset>
-
-      <form
-        className="space-y-1.5"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (name.trim() && !busy) void create()
-        }}
-      >
-        <label htmlFor="new-gallery-category" className="block text-xs text-zinc-500">
-          New category {parentName ? `in “${parentName}”` : 'at the top'}
-        </label>
-        <div className="flex gap-2">
-          <input
-            id="new-gallery-category"
-            value={name}
-            maxLength={MAX_CATEGORY_NAME}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Name"
-            className="h-9 min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white/70 px-3 text-sm outline-none focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 dark:border-white/10 dark:bg-black/20"
-          />
-          <button
-            type="submit"
-            disabled={!name.trim() || busy}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-purple-700 hover:bg-purple-500/10 disabled:opacity-40 dark:text-purple-200"
-          >
-            <FolderPlus className="size-4" aria-hidden="true" />
-            Create
-          </button>
-        </div>
-        {error && (
-          <p role="alert" className="text-xs text-red-600 dark:text-red-300">
-            {error}
-          </p>
-        )}
-      </form>
     </div>
   )
 }

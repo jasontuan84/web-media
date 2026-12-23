@@ -52,7 +52,8 @@ import { formatPrice, sourceLabel, usePrices } from './prices'
 import { ReferencePicker, useReferences } from './ReferencePicker'
 import { AspectFrame, SizePicker } from './SizePicker'
 
-const OPTIONS_KEY = 'prompt-to-image:options'
+// v2: 2K became the default, as in the other AI image tools.
+const OPTIONS_KEY = 'prompt-to-image:options:v2'
 
 /** What a run with a camera keeps, to put the form back: the prompt as typed. */
 interface PromptMeta {
@@ -209,7 +210,7 @@ export default function PromptToImageTool() {
             ref={promptRef}
             value={prompt}
             maxLength={MAX_PROMPT}
-            rows={4}
+            rows={12}
             onChange={(event) => setPrompt(event.target.value)}
             onPaste={(event) => {
               const files = [...event.clipboardData.files].filter((f) =>
@@ -230,7 +231,7 @@ export default function PromptToImageTool() {
                 ? 'What to do with the images: make it winter, put the cat from image 2 on the sofa in image 1…'
                 : 'A lighthouse on a cliff at sunset, dramatic clouds, cinematic photo…'
             }
-            className="block min-h-28 w-full resize-y rounded-2xl border border-zinc-200 bg-white/70 px-4 py-3 text-[15px] leading-relaxed transition outline-none placeholder:text-zinc-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-black/20 dark:focus:border-purple-400/60"
+            className="block min-h-84 w-full resize-y rounded-2xl border border-zinc-200 bg-white/70 px-4 py-3 text-[15px] leading-relaxed transition outline-none placeholder:text-zinc-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-black/20 dark:focus:border-purple-400/60"
           />
 
           {camera && <CameraConflicts className="mt-2" text={prompt} camera={camera} />}
@@ -255,11 +256,132 @@ export default function PromptToImageTool() {
               ))}
             </div>
           )}
+        </fieldset>
+      </section>
 
-          <div className="mt-4 flex flex-col gap-3 border-t border-zinc-200/70 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-white/10">
-            <div className="flex items-center gap-3">
+      {/* Settings: beside the prompt on wide screens, under it on phones. */}
+      {/* No taller than the screen: the settings scroll and the run block stays at the bottom. */}
+      <aside className="glass flex flex-col gap-5 rounded-3xl p-5 sm:p-6 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100dvh-7.5rem)]">
+        {/* A div scrolls, not the fieldset: a fieldset does not shrink below its content. */}
+        <div className="lg:-mr-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-3">
+          <fieldset disabled={locked} className="min-w-0 space-y-6">
+            <ModelSelect
+              value={options.model}
+              onChange={(model) => setOptions({ model })}
+              priceOf={priceOf}
+              disabled={locked}
+            />
+            <Segmented
+              label="Images"
+              value={options.count}
+              options={countOptions}
+              onChange={(count) => setOptions({ count })}
+              disabled={locked}
+            />
+            <SizePicker
+              value={options.size}
+              onChange={(id) => setOptions({ size: id })}
+              disabled={locked}
+              priceOf={(id) => formatPrice(prices.price(options.model, id))}
+            />
+
+            {/* The same camera as the Image Workflow's Camera node. */}
+            <div className="space-y-4 border-t border-zinc-200/70 pt-4 dark:border-white/10">
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={!!camera}
+                  onChange={(event) => setCamera(event.target.checked ? DEFAULT_CAMERA : undefined)}
+                  className="mt-0.5 size-4 accent-purple-600"
+                />
+                <span>
+                  <span className="block text-sm font-semibold">Camera</span>
+                  <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                    {camera
+                      ? 'Shot direction, height, lens, position in the frame and shot size, added to the prompt.'
+                      : 'Off: the prompt alone decides the angle. Turn on to set it by hand.'}
+                  </span>
+                </span>
+              </label>
+              {camera && (
+                <CameraPanel
+                  camera={camera}
+                  onChange={(part) => setCamera({ ...camera, ...part })}
+                  disabled={locked}
+                  words={cameraPrompt(camera)}
+                  note={
+                    refCount
+                      ? 'Named for a standing adult. When you edit an image, the model tends to keep its angle: the camera works best for new pictures.'
+                      : 'Named for a standing adult. An approximation: the model reads words, not a 3D camera.'
+                  }
+                />
+              )}
+            </div>
+
+            <div className="border-t border-zinc-200/70 pt-4 dark:border-white/10">
+              <button
+                type="button"
+                aria-expanded={advanced}
+                onClick={() => setAdvanced((open) => !open)}
+                className="flex w-full items-center justify-between text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400"
+              >
+                Advanced
+                <ChevronDown
+                  className={cn('size-4 transition-transform', advanced && 'rotate-180')}
+                  aria-hidden="true"
+                />
+              </button>
+              {advanced && (
+                <div className="mt-4 space-y-5">
+                  <Segmented
+                    label="Format"
+                    value={options.format}
+                    options={formatOptions}
+                    onChange={(format) => setOptions({ format })}
+                    size="card"
+                    columns={2}
+                  />
+                  <div>
+                    <label
+                      htmlFor="seed"
+                      className="mb-2 block text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400"
+                    >
+                      Seed
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="seed"
+                        inputMode="numeric"
+                        value={options.seed}
+                        placeholder="Random"
+                        onChange={(event) =>
+                          setOptions({ seed: event.target.value.replace(/\D/g, '').slice(0, 10) })
+                        }
+                        className="h-10 min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white/70 px-3 text-sm tabular-nums outline-none focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:opacity-60 dark:border-white/10 dark:bg-black/20"
+                      />
+                      <Button
+                        onClick={() => setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })}
+                        title="Pick a random seed"
+                      >
+                        <Dices className="size-4" aria-hidden="true" />
+                        <span className="sr-only">Random seed</span>
+                      </Button>
+                    </div>
+                    <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                      The same prompt, seed, size and model give the same image again.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </fieldset>
+        </div>
+        {/* The run: what it makes, what it costs, and the button. Always in view. */}
+        <div className="shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/70 pt-4 dark:border-white/10">
+            <div className="flex min-w-0 items-center gap-3">
               <AspectFrame size={size} box={36} active />
-              <p className="text-xs leading-snug whitespace-nowrap text-zinc-500 dark:text-zinc-400">
+              <p className="min-w-0 text-xs leading-snug text-zinc-500 dark:text-zinc-400">
                 <span className="font-medium text-zinc-800 dark:text-zinc-100">
                   {options.count} × {size.label}
                 </span>{' '}
@@ -275,7 +397,7 @@ export default function PromptToImageTool() {
               </p>
             </div>
             <div
-              className="text-right sm:ml-auto"
+              className="ml-auto text-right"
               title={`${sourceLabel[priceSource]}${refCount && !tokens ? ', plus the attached images at fal’s list rate per megapixel' : ''}. An estimate: fal bills the actual cost to your account.`}
             >
               <p className="text-lg leading-tight font-bold tabular-nums">
@@ -299,7 +421,7 @@ export default function PromptToImageTool() {
               size="lg"
               onClick={start}
               disabled={!canGenerate || locked}
-              className="sm:min-w-52"
+              className="w-full"
               title={`${isMac ? '⌘' : 'Ctrl'}+Enter`}
             >
               {references.preparing || locked ? (
@@ -375,122 +497,7 @@ export default function PromptToImageTool() {
               </Link>
             </span>
           </p>
-        </fieldset>
-      </section>
-
-      {/* Settings: beside the prompt on wide screens, under it on phones. */}
-      <aside className="glass space-y-6 rounded-3xl p-5 sm:p-6 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <fieldset disabled={locked} className="min-w-0 space-y-6">
-          <ModelSelect
-            value={options.model}
-            onChange={(model) => setOptions({ model })}
-            priceOf={priceOf}
-            disabled={locked}
-          />
-          <Segmented
-            label="Images"
-            value={options.count}
-            options={countOptions}
-            onChange={(count) => setOptions({ count })}
-            disabled={locked}
-          />
-          <SizePicker
-            value={options.size}
-            onChange={(id) => setOptions({ size: id })}
-            disabled={locked}
-            priceOf={(id) => formatPrice(prices.price(options.model, id))}
-          />
-
-          {/* The same camera as the Image Workflow's Camera node. */}
-          <div className="space-y-4 border-t border-zinc-200/70 pt-4 dark:border-white/10">
-            <label className="flex cursor-pointer items-start gap-3">
-              <input
-                type="checkbox"
-                checked={!!camera}
-                onChange={(event) => setCamera(event.target.checked ? DEFAULT_CAMERA : undefined)}
-                className="mt-0.5 size-4 accent-purple-600"
-              />
-              <span>
-                <span className="block text-sm font-semibold">Camera</span>
-                <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-                  {camera
-                    ? 'Shot direction, height, aim, lens and shot size, added to the prompt.'
-                    : 'Off: the prompt alone decides the angle. Turn on to set it by hand.'}
-                </span>
-              </span>
-            </label>
-            {camera && (
-              <CameraPanel
-                camera={camera}
-                onChange={(part) => setCamera({ ...camera, ...part })}
-                disabled={locked}
-                words={cameraPrompt(camera)}
-                note={
-                  refCount
-                    ? 'Named for a standing adult. When you edit an image, the model tends to keep its angle: the camera works best for new pictures.'
-                    : 'Named for a standing adult. An approximation: the model reads words, not a 3D camera.'
-                }
-              />
-            )}
-          </div>
-
-          <div className="border-t border-zinc-200/70 pt-4 dark:border-white/10">
-            <button
-              type="button"
-              aria-expanded={advanced}
-              onClick={() => setAdvanced((open) => !open)}
-              className="flex w-full items-center justify-between text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400"
-            >
-              Advanced
-              <ChevronDown
-                className={cn('size-4 transition-transform', advanced && 'rotate-180')}
-                aria-hidden="true"
-              />
-            </button>
-            {advanced && (
-              <div className="mt-4 space-y-5">
-                <Segmented
-                  label="Format"
-                  value={options.format}
-                  options={formatOptions}
-                  onChange={(format) => setOptions({ format })}
-                  size="card"
-                  columns={2}
-                />
-                <div>
-                  <label
-                    htmlFor="seed"
-                    className="mb-2 block text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400"
-                  >
-                    Seed
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id="seed"
-                      inputMode="numeric"
-                      value={options.seed}
-                      placeholder="Random"
-                      onChange={(event) =>
-                        setOptions({ seed: event.target.value.replace(/\D/g, '').slice(0, 10) })
-                      }
-                      className="h-10 min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white/70 px-3 text-sm tabular-nums outline-none focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:opacity-60 dark:border-white/10 dark:bg-black/20"
-                    />
-                    <Button
-                      onClick={() => setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })}
-                      title="Pick a random seed"
-                    >
-                      <Dices className="size-4" aria-hidden="true" />
-                      <span className="sr-only">Random seed</span>
-                    </Button>
-                  </div>
-                  <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    The same prompt, seed, size and model give the same image again.
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-        </fieldset>
+        </div>
       </aside>
 
       {/* Results, newest first. */}

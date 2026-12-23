@@ -244,7 +244,7 @@ export default function CharacterCreateTool() {
   const [heightText, setHeightText] = useState(String(DEFAULT_HEIGHTS.female))
   const [ageText, setAgeText] = useState(String(DEFAULT_AGE))
   const [gender, setGender] = useState<BodyGender>('female')
-  const [framing, setFraming] = useState<Framing>('face')
+  const [framing, setFraming] = useState<Framing>('full')
   const [angle, setAngle] = useState(0)
   const [rig, setRig] = useState<CameraSettings>()
   const [turnaround, setTurnaround] = useState(false)
@@ -310,14 +310,13 @@ export default function CharacterCreateTool() {
   const camera = rig && !turnaround ? { ...rig, direction: angle } : undefined
   const shot = camera && !bodyMissing ? describeShot(camera, characterSubject(baseSpec)) : undefined
   const spec: CharacterSpec = shot ? { ...baseSpec, camera: shot } : baseSpec
-  // What the camera panel shows: the hand-set camera, or the default one at eye height.
+  // What the camera panel shows: the hand-set camera, or the default one: eye level, a long lens.
   const shown: CameraSettings = rig
     ? { ...rig, direction: angle }
     : {
         ...DEFAULT_CAMERA,
         direction: angle,
-        height: bodyMissing ? DEFAULT_CAMERA.height : characterSubject(baseSpec).eyeCm,
-        lens: '85mm',
+        lens: 'tele',
       }
   const posed = poseOf(spec)
   const characterImage = character.state.status === 'ready' ? character.state.prepared : undefined
@@ -872,129 +871,11 @@ export default function CharacterCreateTool() {
             </div>
           </div>
 
-          {/* 4. How much of the person is in the picture. */}
-          <fieldset className={cn('min-w-0', turnaround && 'opacity-50')} disabled={turnaround}>
-            <legend>
-              <StepTitle n={6} aside={turnaround ? 'The turnaround sheet is full body' : undefined}>
-                Framing
-              </StepTitle>
-            </legend>
-            <div className="grid gap-2.5 sm:grid-cols-3">
-              {framingOrder.map((id) => {
-                const checked = framing === id
-                return (
-                  <label
-                    key={id}
-                    className={cn(
-                      'flex cursor-pointer items-center gap-3 rounded-2xl border p-2.5 transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-purple-500',
-                      checked
-                        ? 'border-glow border-2 shadow-lg shadow-purple-500/20'
-                        : 'border-zinc-200/80 bg-white/50 hover:border-purple-300 dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-purple-400/40',
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name="character-framing"
-                      checked={checked}
-                      onChange={() => setFraming(id)}
-                      className="sr-only"
-                    />
-                    <Mannequin
-                      proportions={p}
-                      gender={body.gender}
-                      age={body.age}
-                      width={48}
-                      height={64}
-                      crop={id}
-                      className="shrink-0 rounded-lg"
-                    />
-                    <span className="min-w-0">
-                      <span
-                        className={cn('block text-sm font-semibold', checked && 'text-gradient')}
-                      >
-                        {framings[id].label}
-                      </span>
-                      <span className="block text-xs leading-snug text-zinc-500 dark:text-zinc-400">
-                        {framings[id].hint}
-                      </span>
-                    </span>
-                  </label>
-                )
-              })}
-            </div>
-          </fieldset>
-
-          {/* 7. The camera: the same panel as the Image Workflow's Camera node. */}
-          <div>
-            <StepTitle n={7} aside={turnaround ? 'A turnaround sheet is shot level' : undefined}>
-              Camera
-            </StepTitle>
-            <CameraPanel
-              camera={shown}
-              onChange={({ direction, ...part }) => {
-                if (direction !== undefined) setAngle(direction)
-                // Height, aim or lens set by hand replace the default camera.
-                if (Object.keys(part).length) setRig({ ...shown, ...part })
-              }}
-              disabled={locked}
-              subject={bodyMissing ? undefined : characterSubject(baseSpec)}
-              ownFraming="How much of the person shows is set by Framing above."
-              name={
-                turnaround
-                  ? 'Turnaround sheet'
-                  : rig
-                    ? undefined
-                    : `Default: ${posed && angle === 0 ? 'as in the pose' : view.name.toLowerCase()}, eye level, 85 mm`
-              }
-              note={
-                turnaround
-                  ? 'Front, profile and back of the same person, level and straight on; the height, aim and lens are not used.'
-                  : rig
-                    ? `Worked out for this person's height, pose and framing.${shot && !shot.level ? ' Not level: the proportion guide is left out so the angle can change the look.' : ''}`
-                    : `${posed ? (angle === 0 ? 'Seen from the same side as the pose image.' : `Turned ${Math.abs(angle)}° from the pose image.`) : view.detail} Move the camera up or down, tilt it or change the lens to set your own.`
-              }
-              words={turnaround ? undefined : shot?.words}
-              action={
-                rig && (
-                  <button
-                    type="button"
-                    onClick={() => setRig(undefined)}
-                    className="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium text-purple-700 hover:bg-purple-500/10 dark:text-purple-300"
-                  >
-                    Default camera
-                  </button>
-                )
-              }
-            >
-              <label
-                className={cn(
-                  'mt-3 flex cursor-pointer items-center gap-3 rounded-2xl border p-3 transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-purple-500',
-                  turnaround
-                    ? 'border-purple-400 bg-purple-500/10'
-                    : 'border-zinc-200/80 bg-white/50 dark:border-white/10 dark:bg-white/[0.03]',
-                )}
-              >
-                <input
-                  type="checkbox"
-                  checked={turnaround}
-                  onChange={(event) => setTurnaround(event.target.checked)}
-                  className="size-4 accent-purple-600"
-                />
-                <span>
-                  <span className="block text-sm font-semibold">Turnaround sheet</span>
-                  <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-                    Front, profile and back side by side in one 16:9 image
-                  </span>
-                </span>
-              </label>
-            </CameraPanel>
-          </div>
-
-          {/* 8–9. The pose and the face, picked from the reference sheets. */}
+          {/* 6–7. The pose and the face, picked from the reference sheets. */}
           <div className="grid gap-5 sm:grid-cols-2">
             <div className="min-w-0">
               <StepTitle
-                n={8}
+                n={6}
                 aside={turnaround ? 'The turnaround sheet stands straight' : 'Optional'}
               >
                 Pose
@@ -1020,7 +901,7 @@ export default function CharacterCreateTool() {
             </div>
             <div className="min-w-0">
               <StepTitle
-                n={9}
+                n={7}
                 aside={faceHidden(spec) ? 'The face is not seen from behind' : 'Optional'}
               >
                 Expression
@@ -1072,10 +953,10 @@ export default function CharacterCreateTool() {
             </div>
           </div>
 
-          {/* 9. Anything else, with the objects tagged. */}
+          {/* 8. Anything else, with the objects tagged. */}
           <div>
             <label htmlFor="character-description" className="block">
-              <StepTitle n={10} aside="Optional">
+              <StepTitle n={8} aside="Optional">
                 Description
               </StepTitle>
             </label>
@@ -1101,6 +982,124 @@ export default function CharacterCreateTool() {
             />
           </div>
 
+          {/* 9. How much of the person is in the picture. */}
+          <fieldset className={cn('min-w-0', turnaround && 'opacity-50')} disabled={turnaround}>
+            <legend>
+              <StepTitle n={9} aside={turnaround ? 'The turnaround sheet is full body' : undefined}>
+                Framing
+              </StepTitle>
+            </legend>
+            <div className="grid gap-2.5 sm:grid-cols-3">
+              {framingOrder.map((id) => {
+                const checked = framing === id
+                return (
+                  <label
+                    key={id}
+                    className={cn(
+                      'flex cursor-pointer items-center gap-3 rounded-2xl border p-2.5 transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-purple-500',
+                      checked
+                        ? 'border-glow border-2 shadow-lg shadow-purple-500/20'
+                        : 'border-zinc-200/80 bg-white/50 hover:border-purple-300 dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-purple-400/40',
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="character-framing"
+                      checked={checked}
+                      onChange={() => setFraming(id)}
+                      className="sr-only"
+                    />
+                    <Mannequin
+                      proportions={p}
+                      gender={body.gender}
+                      age={body.age}
+                      width={48}
+                      height={64}
+                      crop={id}
+                      className="shrink-0 rounded-lg"
+                    />
+                    <span className="min-w-0">
+                      <span
+                        className={cn('block text-sm font-semibold', checked && 'text-gradient')}
+                      >
+                        {framings[id].label}
+                      </span>
+                      <span className="block text-xs leading-snug text-zinc-500 dark:text-zinc-400">
+                        {framings[id].hint}
+                      </span>
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+          </fieldset>
+
+          {/* 10. The camera: the same panel as the Image Workflow's Camera node. */}
+          <div>
+            <StepTitle n={10} aside={turnaround ? 'A turnaround sheet is shot level' : undefined}>
+              Camera
+            </StepTitle>
+            <CameraPanel
+              camera={shown}
+              onChange={({ direction, ...part }) => {
+                if (direction !== undefined) setAngle(direction)
+                // A height or lens set by hand replaces the default camera.
+                if (Object.keys(part).length) setRig({ ...shown, ...part })
+              }}
+              disabled={locked}
+              subject={bodyMissing ? undefined : characterSubject(baseSpec)}
+              ownFraming="How much of the person shows is set by Framing above."
+              name={
+                turnaround
+                  ? 'Turnaround sheet'
+                  : rig
+                    ? undefined
+                    : `Default: ${posed && angle === 0 ? 'as in the pose' : view.name.toLowerCase()}, eye level, 85 mm`
+              }
+              note={
+                turnaround
+                  ? 'Front, profile and back of the same person, level and straight on; the height and lens are not used.'
+                  : rig
+                    ? `Worked out for this person's height, pose and framing.${shot && !shot.level ? ' Not level: the proportion guide is left out so the angle can change the look.' : ''}`
+                    : `${posed ? (angle === 0 ? 'Seen from the same side as the pose image.' : `Turned ${Math.abs(angle)}° from the pose image.`) : view.detail} Pick another height or lens to set your own.`
+              }
+              words={turnaround ? undefined : shot?.words}
+              action={
+                rig && (
+                  <button
+                    type="button"
+                    onClick={() => setRig(undefined)}
+                    className="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium text-purple-700 hover:bg-purple-500/10 dark:text-purple-300"
+                  >
+                    Default camera
+                  </button>
+                )
+              }
+            >
+              <label
+                className={cn(
+                  'mt-3 flex cursor-pointer items-center gap-3 rounded-2xl border p-3 transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-purple-500',
+                  turnaround
+                    ? 'border-purple-400 bg-purple-500/10'
+                    : 'border-zinc-200/80 bg-white/50 dark:border-white/10 dark:bg-white/[0.03]',
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={turnaround}
+                  onChange={(event) => setTurnaround(event.target.checked)}
+                  className="size-4 accent-purple-600"
+                />
+                <span>
+                  <span className="block text-sm font-semibold">Turnaround sheet</span>
+                  <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                    Front, profile and back side by side in one 16:9 image
+                  </span>
+                </span>
+              </label>
+            </CameraPanel>
+          </div>
+
           {/* What the result takes from where. */}
           <div className="rounded-2xl bg-zinc-900/[0.03] p-3 dark:bg-white/[0.03]">
             <p className="mb-2 text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400">
@@ -1124,273 +1123,277 @@ export default function CharacterCreateTool() {
               ))}
             </ul>
           </div>
-
-          <div>
-            <div className="flex flex-col gap-3 border-t border-zinc-200/70 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-white/10">
-              <div className="flex items-center gap-3">
-                <AspectFrame size={size} box={36} active />
-                <p className="text-xs leading-snug whitespace-nowrap text-zinc-500 dark:text-zinc-400">
-                  <span className="font-medium text-zinc-800 dark:text-zinc-100">
-                    {options.count} × {size.label}
-                  </span>{' '}
-                  <span className="tabular-nums">
-                    {size.width}×{size.height}
-                  </span>
-                  <br />
-                  <span className="inline-flex items-center gap-1" title="Runs on fal.ai">
-                    <providers.fal.Logo className="size-3.5 rounded-[4px]" />
-                    {models[options.model].name}
-                    {sendsImages ? ' Edit' : ''}
-                  </span>
-                </p>
-              </div>
-              <div
-                className="text-right sm:ml-auto"
-                title="fal’s list price for the chosen model (FLUX.2 also bills the images sent to it, per megapixel). An estimate: fal bills the actual cost to your account."
-              >
-                <p className="text-lg leading-tight font-bold tabular-nums">
-                  ≈ {formatPrice(each)}
-                  <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                    {' '}
-                    / image
-                  </span>
-                </p>
-                <p className="text-xs whitespace-nowrap text-zinc-500 tabular-nums dark:text-zinc-400">
-                  {options.count > 1 ? `${formatPrice(total)} for ${options.count} · ` : ''}
-                  list price
-                </p>
-              </div>
-              <Button
-                variant="primary"
-                size="lg"
-                onClick={start}
-                disabled={!canGenerate}
-                className="sm:min-w-52"
-                title={`${isMac ? '⌘' : 'Ctrl'}+Enter`}
-              >
-                {preparing || locked ? (
-                  <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Sparkles className="size-5" aria-hidden="true" />
-                )}
-                {locked
-                  ? sending
-                    ? 'Sending…'
-                    : 'Generating…'
-                  : preparing
-                    ? 'Preparing images…'
-                    : failed
-                      ? 'Remove the unreadable image'
-                      : `Create ${options.count > 1 ? `${options.count} images` : 'character'}`}
-              </Button>
-            </div>
-
-            {bodyMissing && !locked && (
-              <p className="mt-3 text-right text-xs text-zinc-500 dark:text-zinc-400">
-                {bodyMissing}
-              </p>
-            )}
-
-            {customMissing && !locked && (
-              <p
-                role="alert"
-                className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
-              >
-                <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                <span>
-                  The custom {posed?.custom && !customPose ? 'pose' : 'expression'} picked here is
-                  no longer in this browser. Pick another one, or clear it.
-                </span>
-              </p>
-            )}
-
-            {tooMany && !locked && (
-              <p
-                role="alert"
-                className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
-              >
-                <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                <span>
-                  This run sends {imageCount} images
-                  {usesGuide(spec) ? ' (with the mannequin guide)' : ''}, and{' '}
-                  {models[options.model].name} takes {maxImages} at most. Remove some photos, or
-                  pick Nano Banana 3 or Pro (up to {models['nano-banana-3'].maxImages}) or Seedream
-                  4.5 (up to {models.seedream.maxImages}).
-                </span>
-              </p>
-            )}
-
-            {locked && (
-              <p
-                role="status"
-                className="mt-3 flex items-start gap-2 rounded-xl bg-purple-500/10 px-3 py-2 text-xs text-purple-800 dark:text-purple-200"
-              >
-                <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                <span>
-                  {sending ? 'Sending to fal.ai.' : 'fal.ai is working on it.'} The form is locked
-                  until this run finishes; to change something, press Stop on the run below.
-                </span>
-              </p>
-            )}
-
-            {short && balance.status === 'ok' && !locked && (
-              <p
-                role="alert"
-                className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
-              >
-                <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                <span>
-                  Your balance ({formatMoney(balance.balance)}) may not cover this run. Top up at{' '}
-                  <a
-                    href="https://fal.ai/dashboard/billing"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-medium underline"
-                  >
-                    fal.ai/dashboard/billing
-                  </a>
-                  .
-                </span>
-              </p>
-            )}
-
-            <p className="mt-3 flex items-start gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-              <Cloud className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-              <span>
-                Runs on fal.ai: your photos (scaled to 1536 px at most, without location or camera
-                data), a mannequin guide drawn here at the body’s proportions, and the text are sent
-                with your key and billed to your fal account. Only use photos of people who agreed
-                to it.{' '}
-                <Link
-                  to="/settings#ai"
-                  className="underline decoration-dotted hover:text-purple-600"
-                >
-                  AI settings
-                </Link>
-              </span>
-            </p>
-          </div>
         </fieldset>
       </section>
 
-      <aside className="glass space-y-6 rounded-3xl p-5 sm:p-6 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <fieldset disabled={locked} className="min-w-0 space-y-6">
-          <ModelSelect
-            value={options.model}
-            onChange={(model) => setOptions({ model })}
-            priceOf={priceOf}
-            disabled={locked}
-          />
-          <div>
-            <p className="mb-2 text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400">
-              Background
-            </p>
-            <div className="flex items-center gap-3 rounded-2xl bg-zinc-900/[0.03] p-3 dark:bg-white/[0.04]">
-              {setting.state.status === 'ready' && setting.state.thumbUrl ? (
-                <img
-                  src={setting.state.thumbUrl}
-                  alt=""
-                  className="size-10 shrink-0 rounded-xl object-cover"
-                />
-              ) : (
-                <span
-                  className="size-10 shrink-0 rounded-xl"
-                  style={{ background: 'radial-gradient(circle at 50% 35%, #b4b4b4, #858585 75%)' }}
+      {/* No taller than the screen: the settings scroll and the run block stays at the bottom. */}
+      <aside className="glass flex flex-col gap-5 rounded-3xl p-5 sm:p-6 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100dvh-7.5rem)]">
+        {/* A div scrolls, not the fieldset: a fieldset does not shrink below its content. */}
+        <div className="lg:-mr-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-3">
+          <fieldset disabled={locked} className="min-w-0 space-y-6">
+            <ModelSelect
+              value={options.model}
+              onChange={(model) => setOptions({ model })}
+              priceOf={priceOf}
+              disabled={locked}
+            />
+            <div>
+              <p className="mb-2 text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400">
+                Background
+              </p>
+              <div className="flex items-center gap-3 rounded-2xl bg-zinc-900/[0.03] p-3 dark:bg-white/[0.04]">
+                {setting.state.status === 'ready' && setting.state.thumbUrl ? (
+                  <img
+                    src={setting.state.thumbUrl}
+                    alt=""
+                    className="size-10 shrink-0 rounded-xl object-cover"
+                  />
+                ) : (
+                  <span
+                    className="size-10 shrink-0 rounded-xl"
+                    style={{ background: 'radial-gradient(circle at 50% 35%, #b4b4b4, #858585 75%)' }}
+                    aria-hidden="true"
+                  />
+                )}
+                <p className="text-xs leading-relaxed">
+                  <span className="font-semibold">
+                    {settingImage ? 'Setting photo' : 'Grey studio'}
+                  </span>{' '}
+                  <span className="text-zinc-500 dark:text-zinc-400">
+                    · {settingImage ? 'from step 3' : 'without a setting photo'}
+                  </span>
+                  <br />
+                  <span className="text-zinc-500 dark:text-zinc-400">
+                    {settingImage
+                      ? 'The person is put in that place, in its light'
+                      : 'Seamless backdrop, soft even light, a floor shadow'}
+                  </span>
+                </p>
+              </div>
+            </div>
+            <Segmented
+              label="Images"
+              value={options.count}
+              options={countOptions}
+              onChange={(count) => setOptions({ count })}
+              disabled={locked}
+            />
+            <div>
+              <Segmented
+                label="Resolution"
+                value={options.resolution}
+                options={resolutionOptions}
+                onChange={(resolution) => setOptions({ resolution })}
+                disabled={locked}
+                size="card"
+                columns={3}
+              />
+              <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                The shape follows the framing: {size.ratio}.
+              </p>
+            </div>
+
+            <div className="border-t border-zinc-200/70 pt-4 dark:border-white/10">
+              <button
+                type="button"
+                aria-expanded={advanced}
+                onClick={() => setAdvanced((open) => !open)}
+                className="flex w-full items-center justify-between text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400"
+              >
+                Advanced
+                <ChevronDown
+                  className={cn('size-4 transition-transform', advanced && 'rotate-180')}
                   aria-hidden="true"
                 />
+              </button>
+              {advanced && (
+                <div className="mt-4 space-y-5">
+                  <Segmented
+                    label="Format"
+                    value={options.format}
+                    options={formatOptions}
+                    onChange={(format) => setOptions({ format })}
+                    size="card"
+                    columns={2}
+                  />
+                  <div>
+                    <label
+                      htmlFor="character-seed"
+                      className="mb-2 block text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400"
+                    >
+                      Seed
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="character-seed"
+                        inputMode="numeric"
+                        value={options.seed}
+                        placeholder="Random"
+                        onChange={(event) =>
+                          setOptions({ seed: event.target.value.replace(/\D/g, '').slice(0, 10) })
+                        }
+                        className="h-10 min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white/70 px-3 text-sm tabular-nums outline-none focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:opacity-60 dark:border-white/10 dark:bg-black/20"
+                      />
+                      <Button
+                        onClick={() => setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })}
+                        title="Pick a random seed"
+                      >
+                        <Dices className="size-4" aria-hidden="true" />
+                        <span className="sr-only">Random seed</span>
+                      </Button>
+                    </div>
+                  </div>
+                </div>
               )}
-              <p className="text-xs leading-relaxed">
-                <span className="font-semibold">
-                  {settingImage ? 'Setting photo' : 'Grey studio'}
+            </div>
+          </fieldset>
+        </div>
+        {/* The run: what it makes, what it costs, and the button. Always in view. */}
+        <div className="shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/70 pt-4 dark:border-white/10">
+            <div className="flex min-w-0 items-center gap-3">
+              <AspectFrame size={size} box={36} active />
+              <p className="min-w-0 text-xs leading-snug text-zinc-500 dark:text-zinc-400">
+                <span className="font-medium text-zinc-800 dark:text-zinc-100">
+                  {options.count} × {size.label}
                 </span>{' '}
-                <span className="text-zinc-500 dark:text-zinc-400">
-                  · {settingImage ? 'from step 3' : 'without a setting photo'}
+                <span className="tabular-nums">
+                  {size.width}×{size.height}
                 </span>
                 <br />
-                <span className="text-zinc-500 dark:text-zinc-400">
-                  {settingImage
-                    ? 'The person is put in that place, in its light'
-                    : 'Seamless backdrop, soft even light, a floor shadow'}
+                <span className="inline-flex items-center gap-1" title="Runs on fal.ai">
+                  <providers.fal.Logo className="size-3.5 rounded-[4px]" />
+                  {models[options.model].name}
+                  {sendsImages ? ' Edit' : ''}
                 </span>
               </p>
             </div>
-          </div>
-          <Segmented
-            label="Images"
-            value={options.count}
-            options={countOptions}
-            onChange={(count) => setOptions({ count })}
-            disabled={locked}
-          />
-          <div>
-            <Segmented
-              label="Resolution"
-              value={options.resolution}
-              options={resolutionOptions}
-              onChange={(resolution) => setOptions({ resolution })}
-              disabled={locked}
-              size="card"
-              columns={3}
-            />
-            <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-              The shape follows the framing: {size.ratio}.
-            </p>
+            <div
+              className="ml-auto text-right"
+              title="fal’s list price for the chosen model (FLUX.2 also bills the images sent to it, per megapixel). An estimate: fal bills the actual cost to your account."
+            >
+              <p className="text-lg leading-tight font-bold tabular-nums">
+                ≈ {formatPrice(each)}
+                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  {' '}
+                  / image
+                </span>
+              </p>
+              <p className="text-xs whitespace-nowrap text-zinc-500 tabular-nums dark:text-zinc-400">
+                {options.count > 1 ? `${formatPrice(total)} for ${options.count} · ` : ''}
+                list price
+              </p>
+            </div>
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={start}
+              disabled={!canGenerate}
+              className="w-full"
+              title={`${isMac ? '⌘' : 'Ctrl'}+Enter`}
+            >
+              {preparing || locked ? (
+                <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles className="size-5" aria-hidden="true" />
+              )}
+              {locked
+                ? sending
+                  ? 'Sending…'
+                  : 'Generating…'
+                : preparing
+                  ? 'Preparing images…'
+                  : failed
+                    ? 'Remove the unreadable image'
+                    : `Create ${options.count > 1 ? `${options.count} images` : 'character'}`}
+            </Button>
           </div>
 
-          <div className="border-t border-zinc-200/70 pt-4 dark:border-white/10">
-            <button
-              type="button"
-              aria-expanded={advanced}
-              onClick={() => setAdvanced((open) => !open)}
-              className="flex w-full items-center justify-between text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400"
+          {bodyMissing && !locked && (
+            <p className="mt-3 text-right text-xs text-zinc-500 dark:text-zinc-400">
+              {bodyMissing}
+            </p>
+          )}
+
+          {customMissing && !locked && (
+            <p
+              role="alert"
+              className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
             >
-              Advanced
-              <ChevronDown
-                className={cn('size-4 transition-transform', advanced && 'rotate-180')}
-                aria-hidden="true"
-              />
-            </button>
-            {advanced && (
-              <div className="mt-4 space-y-5">
-                <Segmented
-                  label="Format"
-                  value={options.format}
-                  options={formatOptions}
-                  onChange={(format) => setOptions({ format })}
-                  size="card"
-                  columns={2}
-                />
-                <div>
-                  <label
-                    htmlFor="character-seed"
-                    className="mb-2 block text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400"
-                  >
-                    Seed
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id="character-seed"
-                      inputMode="numeric"
-                      value={options.seed}
-                      placeholder="Random"
-                      onChange={(event) =>
-                        setOptions({ seed: event.target.value.replace(/\D/g, '').slice(0, 10) })
-                      }
-                      className="h-10 min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white/70 px-3 text-sm tabular-nums outline-none focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:opacity-60 dark:border-white/10 dark:bg-black/20"
-                    />
-                    <Button
-                      onClick={() => setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })}
-                      title="Pick a random seed"
-                    >
-                      <Dices className="size-4" aria-hidden="true" />
-                      <span className="sr-only">Random seed</span>
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </fieldset>
+              <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                The custom {posed?.custom && !customPose ? 'pose' : 'expression'} picked here is
+                no longer in this browser. Pick another one, or clear it.
+              </span>
+            </p>
+          )}
+
+          {tooMany && !locked && (
+            <p
+              role="alert"
+              className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+            >
+              <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                This run sends {imageCount} images
+                {usesGuide(spec) ? ' (with the mannequin guide)' : ''}, and{' '}
+                {models[options.model].name} takes {maxImages} at most. Remove some photos, or
+                pick Nano Banana 3 or Pro (up to {models['nano-banana-3'].maxImages}) or Seedream
+                4.5 (up to {models.seedream.maxImages}).
+              </span>
+            </p>
+          )}
+
+          {locked && (
+            <p
+              role="status"
+              className="mt-3 flex items-start gap-2 rounded-xl bg-purple-500/10 px-3 py-2 text-xs text-purple-800 dark:text-purple-200"
+            >
+              <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {sending ? 'Sending to fal.ai.' : 'fal.ai is working on it.'} The form is locked
+                until this run finishes; to change something, press Stop on the run below.
+              </span>
+            </p>
+          )}
+
+          {short && balance.status === 'ok' && !locked && (
+            <p
+              role="alert"
+              className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+            >
+              <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                Your balance ({formatMoney(balance.balance)}) may not cover this run. Top up at{' '}
+                <a
+                  href="https://fal.ai/dashboard/billing"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium underline"
+                >
+                  fal.ai/dashboard/billing
+                </a>
+                .
+              </span>
+            </p>
+          )}
+
+          <p className="mt-3 flex items-start gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+            <Cloud className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              Runs on fal.ai: your photos (scaled to 1536 px at most, without location or camera
+              data), a mannequin guide drawn here at the body’s proportions, and the text are sent
+              with your key and billed to your fal account. Only use photos of people who agreed
+              to it.{' '}
+              <Link
+                to="/settings#ai"
+                className="underline decoration-dotted hover:text-purple-600"
+              >
+                AI settings
+              </Link>
+            </span>
+          </p>
+        </div>
       </aside>
 
       <section aria-label="Results" className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-2">

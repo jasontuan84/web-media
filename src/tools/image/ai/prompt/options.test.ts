@@ -17,14 +17,18 @@ import {
   referencesLeft,
   requestSize,
   sanitizeOptions,
-  sizeGroups,
+  shapeOrder,
+  sizeCell,
+  sizeGrid,
+  sizeResolutionOrder,
   sizes,
 } from './options'
 import { formatPrice, listPrice } from './prices'
 
 describe('sizes', () => {
-  it('defaults to 9:16 Full HD for TikTok', () => {
-    expect(defaultOptions.size).toBe('full_hd_portrait')
+  it('defaults to 9:16 at 2K, as the other AI image tools', () => {
+    expect(defaultOptions.size).toBe('2k_portrait')
+    expect(sizeCell(defaultOptions.size)).toEqual({ shape: '9:16', resolution: '2k' })
     expect(sizes.full_hd_portrait).toMatchObject({ width: 1080, height: 1920, ratio: '9:16' })
   })
 
@@ -35,16 +39,43 @@ describe('sizes', () => {
     }
   })
 
-  it('lists every size once in the picker', () => {
-    const ids = sizeGroups.flatMap((group) => group.ids)
+  it('has every size once in the picker: five shapes at 1K, HD and 2K', () => {
+    const ids = shapeOrder.flatMap((shape) => sizeResolutionOrder.map((r) => sizeGrid[shape][r]))
+    expect(ids).toHaveLength(15)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(ids.sort()).toEqual(Object.keys(sizes).sort())
+    // The old 512 square is kept for older runs, outside the picker.
+    expect([...ids, 'square'].sort()).toEqual(Object.keys(sizes).sort())
+  })
+
+  it('keeps each shape across its resolutions, growing from 1K to 2K', () => {
+    for (const shape of shapeOrder) {
+      const [w, h] = shape.split(':').map(Number)
+      const row = sizeResolutionOrder.map((r) => sizes[sizeGrid[shape][r]])
+      for (const size of row) {
+        expect(size.ratio).toBe(shape)
+        expect(size.width / size.height).toBeCloseTo(w / h, 1)
+        expect(size.width % 8).toBe(0)
+        expect(size.height % 8).toBe(0)
+      }
+      expect(Math.max(row[0].width, row[0].height)).toBe(1024)
+      expect(Math.max(row[2].width, row[2].height)).toBe(2048)
+      expect(row[1].width * row[1].height).toBeGreaterThan(row[0].width * row[0].height)
+      expect(row[2].width * row[2].height).toBeGreaterThan(row[1].width * row[1].height)
+    }
+  })
+
+  it('finds a size in the picker, and changes one choice at a time', () => {
+    expect(sizeCell('full_hd_portrait')).toEqual({ shape: '9:16', resolution: 'hd' })
+    expect(sizeCell('2k_square')).toEqual({ shape: '1:1', resolution: '2k' })
+    expect(sizeCell('square')).toEqual({ shape: '1:1', resolution: '1k' })
+    const { resolution } = sizeCell('full_hd_portrait')
+    expect(sizeGrid['16:9'][resolution]).toBe('full_hd')
   })
 })
 
 describe('buildInput', () => {
   it('sends Full HD as width and height, presets by name', () => {
-    const flux = { ...defaultOptions, model: 'turbo' as const }
+    const flux = { ...defaultOptions, model: 'turbo' as const, size: 'full_hd_portrait' as const }
     expect(buildInput('  a fox ', flux, 0)).toEqual({
       prompt: 'a fox',
       image_size: { width: 1080, height: 1920 },

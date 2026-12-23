@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { cn } from '@/lib/cn'
-import { normalizeAngle, SNAP_ANGLES, snapAngle, viewOf } from './spec'
+import { normalizeAngle, SNAP_ANGLES, viewOf } from './spec'
 
 interface Props {
   angle: number
@@ -35,7 +35,7 @@ function cameraAt(angle: number, radius: number) {
   return { x: CENTER + radius * Math.sin(r), y: CENTER + radius * Math.cos(r) }
 }
 
-/** Drag the camera around the person, seen from above; it snaps to front, ¾, profile and back. */
+/** Drag the camera around the person, seen from above; it stops on front, ¾, profile and back. */
 export function ViewDial({ angle, onChange, disabled }: Props) {
   const dial = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
@@ -47,7 +47,8 @@ export function ViewDial({ angle, onChange, disabled }: Props) {
     const dx = clientX - (box.left + box.width / 2)
     const dy = clientY - (box.top + box.height / 2)
     if (Math.hypot(dx, dy) < box.width * 0.08) return
-    const next = snapAngle((-Math.atan2(dx, dy) * 180) / Math.PI)
+    // Only the eight marks: the models tell front, ¾, profile and back apart, not 30° from 45°.
+    const next = normalizeAngle(Math.round((-Math.atan2(dx, dy) * 180) / Math.PI / 45) * 45)
     if (next !== angle) onChange(next)
   }
 
@@ -78,7 +79,7 @@ export function ViewDial({ angle, onChange, disabled }: Props) {
             dragging.current = false
           }}
           onKeyDown={(event) => {
-            const step = event.shiftKey ? 5 : 45
+            const step = 45
             const keys: Record<string, number> = {
               ArrowRight: -step,
               ArrowUp: -step,

@@ -304,7 +304,7 @@ export const builtInTemplates: Template[] = [
     'starter-character',
     'character-create',
     'Character with a camera',
-    'The same person shot from your own camera: direction, height, aim and lens.',
+    'The same person shot from your own camera: direction, height and lens.',
     [
       ['face', 'image', C1, 0, { title: 'Face (optional)' }],
       ['pose', 'pose', C1, 230],

@@ -1,8 +1,9 @@
 /**
  * Prompt to Image settings, kept free of React and network code so they can
- * be tested. Sizes follow fal's image_size presets, plus Full HD and 2K as
- * custom sizes (fal takes 512 to 2048 pixels a side for the FLUX.2 models, so
- * 2K here means a longest side of 2048).
+ * be tested. A size is a shape (9:16, 16:9, 1:1, 3:4, 4:3) at a resolution
+ * (1K, HD, 2K): 1K is fal's image_size presets, HD is Full HD for the two
+ * video shapes and a longest side of 1536 for the others, and 2K a longest
+ * side of 2048, the most fal takes a side for the FLUX.2 models.
  */
 
 export type SizeId =
@@ -12,6 +13,10 @@ export type SizeId =
   | '2k_landscape'
   | '2k_square'
   | '2k_portrait_3_4'
+  | '2k_landscape_4_3'
+  | 'hd_square'
+  | 'hd_portrait_3_4'
+  | 'hd_landscape_4_3'
   | 'square_hd'
   | 'landscape_4_3'
   | 'portrait_4_3'
@@ -80,9 +85,41 @@ export const sizes: Record<SizeId, SizePreset> = {
     height: 2048,
     hint: 'Poster, print',
   },
+  '2k_landscape_4_3': {
+    id: '2k_landscape_4_3',
+    label: '2K Landscape',
+    ratio: '4:3',
+    width: 2048,
+    height: 1536,
+    hint: 'Sharp photo, print',
+  },
+  hd_square: {
+    id: 'hd_square',
+    label: 'HD Square',
+    ratio: '1:1',
+    width: 1536,
+    height: 1536,
+    hint: 'Sharp post',
+  },
+  hd_portrait_3_4: {
+    id: 'hd_portrait_3_4',
+    label: 'HD Portrait',
+    ratio: '3:4',
+    width: 1152,
+    height: 1536,
+    hint: 'Portrait photo',
+  },
+  hd_landscape_4_3: {
+    id: 'hd_landscape_4_3',
+    label: 'HD Landscape',
+    ratio: '4:3',
+    width: 1536,
+    height: 1152,
+    hint: 'Classic photo',
+  },
   square_hd: {
     id: 'square_hd',
-    label: 'Square HD',
+    label: '1K Square',
     ratio: '1:1',
     width: 1024,
     height: 1024,
@@ -91,7 +128,7 @@ export const sizes: Record<SizeId, SizePreset> = {
   },
   landscape_4_3: {
     id: 'landscape_4_3',
-    label: 'Landscape',
+    label: '1K Landscape',
     ratio: '4:3',
     width: 1024,
     height: 768,
@@ -100,7 +137,7 @@ export const sizes: Record<SizeId, SizePreset> = {
   },
   portrait_4_3: {
     id: 'portrait_4_3',
-    label: 'Portrait',
+    label: '1K Portrait',
     ratio: '3:4',
     width: 768,
     height: 1024,
@@ -109,7 +146,7 @@ export const sizes: Record<SizeId, SizePreset> = {
   },
   landscape_16_9: {
     id: 'landscape_16_9',
-    label: 'Wide',
+    label: '1K 16:9',
     ratio: '16:9',
     width: 1024,
     height: 576,
@@ -118,13 +155,14 @@ export const sizes: Record<SizeId, SizePreset> = {
   },
   portrait_16_9: {
     id: 'portrait_16_9',
-    label: 'Tall',
+    label: '1K 9:16',
     ratio: '9:16',
     width: 576,
     height: 1024,
     hint: 'Quick tall draft',
     preset: 'portrait_16_9',
   },
+  // Not in the picker any more: kept so older runs and saved choices still read.
   square: {
     id: 'square',
     label: 'Square',
@@ -136,21 +174,47 @@ export const sizes: Record<SizeId, SizePreset> = {
   },
 }
 
-export const sizeGroups: { title: string; ids: SizeId[] }[] = [
-  { title: 'Full HD', ids: ['full_hd_portrait', 'full_hd'] },
-  { title: '2K', ids: ['2k_portrait', '2k_landscape', '2k_square', '2k_portrait_3_4'] },
-  {
-    title: 'Model presets',
-    ids: [
-      'square_hd',
-      'landscape_4_3',
-      'portrait_4_3',
-      'landscape_16_9',
-      'portrait_16_9',
-      'square',
-    ],
-  },
-]
+/** The picker's two choices: a shape, then how many pixels. */
+export type Shape = '9:16' | '16:9' | '1:1' | '3:4' | '4:3'
+export type SizeResolution = '1k' | 'hd' | '2k'
+
+export const shapeOrder: Shape[] = ['9:16', '16:9', '1:1', '3:4', '4:3']
+
+export const shapeNames: Record<Shape, string> = {
+  '9:16': 'Tall: TikTok, Reels, Shorts',
+  '16:9': 'Wide: desktop, YouTube, slides',
+  '1:1': 'Square: post, avatar',
+  '3:4': 'Portrait: poster, print',
+  '4:3': 'Landscape: classic photo',
+}
+
+/** The same three as the other AI image tools. */
+export const sizeResolutions: Record<SizeResolution, { label: string; hint: string }> = {
+  '1k': { label: '1K', hint: 'Quick test' },
+  hd: { label: 'HD', hint: 'Balanced' },
+  '2k': { label: '2K', hint: 'Sharpest' },
+}
+
+export const sizeResolutionOrder: SizeResolution[] = ['1k', 'hd', '2k']
+
+/** The size of each shape at each resolution. */
+export const sizeGrid: Record<Shape, Record<SizeResolution, SizeId>> = {
+  '9:16': { '1k': 'portrait_16_9', hd: 'full_hd_portrait', '2k': '2k_portrait' },
+  '16:9': { '1k': 'landscape_16_9', hd: 'full_hd', '2k': '2k_landscape' },
+  '1:1': { '1k': 'square_hd', hd: 'hd_square', '2k': '2k_square' },
+  '3:4': { '1k': 'portrait_4_3', hd: 'hd_portrait_3_4', '2k': '2k_portrait_3_4' },
+  '4:3': { '1k': 'landscape_4_3', hd: 'hd_landscape_4_3', '2k': '2k_landscape_4_3' },
+}
+
+/** Where a size sits in the picker. The old 512 square shows as the 1K square. */
+export function sizeCell(id: SizeId): { shape: Shape; resolution: SizeResolution } {
+  for (const shape of shapeOrder) {
+    for (const resolution of sizeResolutionOrder) {
+      if (sizeGrid[shape][resolution] === id) return { shape, resolution }
+    }
+  }
+  return { shape: '1:1', resolution: '1k' }
+}
 
 export type ModelId =
   'turbo' | 'dev' | 'pro' | 'nano-banana' | 'nano-banana-pro' | 'nano-banana-3' | 'seedream'
@@ -426,7 +490,7 @@ export interface PromptOptions {
 export const MODEL_CATALOG = 3
 
 export const defaultOptions: PromptOptions = {
-  size: 'full_hd_portrait',
+  size: '2k_portrait',
   model: RECOMMENDED_MODEL,
   count: 1,
   format: 'png',

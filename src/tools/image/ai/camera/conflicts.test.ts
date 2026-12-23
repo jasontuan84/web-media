@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CAMERA } from './camera'
+import type { CameraSettings } from './camera'
 import { cameraConflicts } from './conflicts'
 import { cameraParts, describeShot, facingOf, withCamera } from './shot'
 
-const low = { ...DEFAULT_CAMERA, height: 20, tilt: 30 }
-const high = { ...DEFAULT_CAMERA, height: 220, tilt: -40 }
-const back = { ...DEFAULT_CAMERA, direction: 180 }
+const PLAIN: CameraSettings = {
+  direction: 0,
+  level: 'eye',
+  lens: 'normal',
+  place: 'center',
+  shot: 'auto',
+}
+
+const low = { ...PLAIN, level: 'ground' as const }
+const high = { ...PLAIN, level: 'high' as const }
+const back = { ...PLAIN, direction: 180 }
 
 describe('cameraConflicts', () => {
   it('finds an eye level that a low or high camera contradicts', () => {
@@ -21,8 +29,17 @@ describe('cameraConflicts', () => {
     expect(found).toContain('looking at the camera')
   })
 
+  it('finds a place in the frame the camera does not give', () => {
+    const left = { ...PLAIN, place: 'left' as const }
+    expect(cameraConflicts('a fox, centered', left).map((c) => c.phrase)).toEqual(['centered'])
+    expect(cameraConflicts('a fox on the right', left)).toHaveLength(1)
+    expect(cameraConflicts('a fox on the left', left)).toEqual([])
+    expect(cameraConflicts('a fox, centered', PLAIN)).toEqual([])
+    expect(cameraConflicts('a fox, centered', left, true)).toEqual([])
+  })
+
   it('leaves shot sizes to a tool with its own framing', () => {
-    const close = { ...DEFAULT_CAMERA, shot: 'close' as const }
+    const close = { ...PLAIN, shot: 'close' as const }
     expect(cameraConflicts('full body, head to toe', close)).not.toEqual([])
     expect(cameraConflicts('full body, head to toe', close, true)).toEqual([])
   })
@@ -34,17 +51,17 @@ describe('the camera from behind', () => {
     expect(facingOf(-150)).toBe('back')
     expect(facingOf(90)).toBe('side')
     const words = describeShot({ ...low, direction: 180 }).words
-    expect(words).not.toMatch(/chin|face/)
+    expect(words).not.toMatch(/\b(chin|face)\b/)
     expect(words).toMatch(/back of the head/)
   })
 })
 
 describe('shot size and prompt order', () => {
   it('names the size and frames on it', () => {
-    const shot = describeShot({ ...DEFAULT_CAMERA, shot: 'full' })
+    const shot = describeShot({ ...PLAIN, shot: 'full' })
     expect(shot.sizeWords).toMatch(/full-body/)
     expect(shot.distanceCm).toBeGreaterThan(0)
-    expect(describeShot(DEFAULT_CAMERA).sizeWords).toBeUndefined()
+    expect(describeShot(PLAIN).sizeWords).toBeUndefined()
   })
 
   it('puts the angle first, the prompt next, the CAMERA block last', () => {

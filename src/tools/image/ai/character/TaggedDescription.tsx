@@ -92,7 +92,7 @@ export function TaggedDescription({
           id={id}
           value={value}
           maxLength={maxLength}
-          rows={2}
+          rows={6}
           disabled={disabled}
           aria-autocomplete="list"
           aria-controls={open ? listId : undefined}
@@ -129,7 +129,7 @@ export function TaggedDescription({
             }
           }}
           placeholder={placeholder}
-          className="block min-h-16 w-full resize-y rounded-2xl border border-zinc-200 bg-white/70 px-4 py-3 text-[15px] leading-relaxed transition outline-none placeholder:text-zinc-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-black/20 dark:focus:border-purple-400/60"
+          className="block min-h-48 w-full resize-y rounded-2xl border border-zinc-200 bg-white/70 px-4 py-3 text-[15px] leading-relaxed transition outline-none placeholder:text-zinc-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-black/20 dark:focus:border-purple-400/60"
         />
         {open && (
           <ul

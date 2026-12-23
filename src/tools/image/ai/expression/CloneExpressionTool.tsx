@@ -424,7 +424,7 @@ export default function CloneExpressionTool() {
               id="expression-details"
               value={details}
               maxLength={MAX_DETAILS}
-              rows={2}
+              rows={6}
               onChange={(event) => setDetails(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -433,14 +433,92 @@ export default function CloneExpressionTool() {
                 }
               }}
               placeholder="Eyes looking at the camera, mouth a little more open…"
-              className="block min-h-16 w-full resize-y rounded-2xl border border-zinc-200 bg-white/70 px-4 py-3 text-[15px] leading-relaxed transition outline-none placeholder:text-zinc-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-black/20 dark:focus:border-purple-400/60"
+              className="block min-h-48 w-full resize-y rounded-2xl border border-zinc-200 bg-white/70 px-4 py-3 text-[15px] leading-relaxed transition outline-none placeholder:text-zinc-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-black/20 dark:focus:border-purple-400/60"
             />
           </div>
+        </fieldset>
+      </section>
 
-          <div className="mt-4 flex flex-col gap-3 border-t border-zinc-200/70 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-white/10">
-            <div className="flex items-center gap-3">
+      {/* No taller than the screen: the settings scroll and the run block stays at the bottom. */}
+      <aside className="glass flex flex-col gap-5 rounded-3xl p-5 sm:p-6 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100dvh-7.5rem)]">
+        {/* A div scrolls, not the fieldset: a fieldset does not shrink below its content. */}
+        <div className="lg:-mr-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-3">
+          <fieldset disabled={locked} className="min-w-0 space-y-6">
+            <ModelSelect
+              value={options.model}
+              onChange={(model) => setOptions({ model })}
+              priceOf={priceOf}
+              disabled={locked}
+            />
+            <Segmented
+              label="Images"
+              value={options.count}
+              options={countOptions}
+              onChange={(count) => setOptions({ count })}
+              disabled={locked}
+            />
+
+            <div className="border-t border-zinc-200/70 pt-4 dark:border-white/10">
+              <button
+                type="button"
+                aria-expanded={advanced}
+                onClick={() => setAdvanced((open) => !open)}
+                className="flex w-full items-center justify-between text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400"
+              >
+                Advanced
+                <ChevronDown
+                  className={cn('size-4 transition-transform', advanced && 'rotate-180')}
+                  aria-hidden="true"
+                />
+              </button>
+              {advanced && (
+                <div className="mt-4 space-y-5">
+                  <Segmented
+                    label="Format"
+                    value={options.format}
+                    options={formatOptions}
+                    onChange={(format) => setOptions({ format })}
+                    size="card"
+                    columns={2}
+                  />
+                  <div>
+                    <label
+                      htmlFor="expression-seed"
+                      className="mb-2 block text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400"
+                    >
+                      Seed
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="expression-seed"
+                        inputMode="numeric"
+                        value={options.seed}
+                        placeholder="Random"
+                        onChange={(event) =>
+                          setOptions({ seed: event.target.value.replace(/\D/g, '').slice(0, 10) })
+                        }
+                        className="h-10 min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white/70 px-3 text-sm tabular-nums outline-none focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:opacity-60 dark:border-white/10 dark:bg-black/20"
+                      />
+                      <Button
+                        onClick={() => setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })}
+                        title="Pick a random seed"
+                      >
+                        <Dices className="size-4" aria-hidden="true" />
+                        <span className="sr-only">Random seed</span>
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </fieldset>
+        </div>
+        {/* The run: what it makes, what it costs, and the button. Always in view. */}
+        <div className="shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/70 pt-4 dark:border-white/10">
+            <div className="flex min-w-0 items-center gap-3">
               <AspectFrame size={SIZE} box={36} active />
-              <p className="text-xs leading-snug whitespace-nowrap text-zinc-500 dark:text-zinc-400">
+              <p className="min-w-0 text-xs leading-snug text-zinc-500 dark:text-zinc-400">
                 <span className="font-medium text-zinc-800 dark:text-zinc-100">
                   {options.count} × 1K head
                 </span>{' '}
@@ -455,7 +533,7 @@ export default function CloneExpressionTool() {
               </p>
             </div>
             <div
-              className="text-right sm:ml-auto"
+              className="ml-auto text-right"
               title={
                 models[options.model].tokens
                   ? 'An estimate from fal’s token prices: Nano Banana 3 bills its thinking, the image and the two images sent to it by tokens, so the actual cost varies a little; the note on each result shows what fal billed for it. Finding and reading the face and mouth first cost a fraction of a cent more. fal bills the actual cost to your account.'
@@ -478,7 +556,7 @@ export default function CloneExpressionTool() {
               size="lg"
               onClick={start}
               disabled={!canGenerate}
-              className="sm:min-w-52"
+              className="w-full"
               title={`${isMac ? '⌘' : 'Ctrl'}+Enter`}
             >
               {preparing || locked ? (
@@ -553,79 +631,7 @@ export default function CloneExpressionTool() {
               </Link>
             </span>
           </p>
-        </fieldset>
-      </section>
-
-      <aside className="glass space-y-6 rounded-3xl p-5 sm:p-6 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <fieldset disabled={locked} className="min-w-0 space-y-6">
-          <ModelSelect
-            value={options.model}
-            onChange={(model) => setOptions({ model })}
-            priceOf={priceOf}
-            disabled={locked}
-          />
-          <Segmented
-            label="Images"
-            value={options.count}
-            options={countOptions}
-            onChange={(count) => setOptions({ count })}
-            disabled={locked}
-          />
-
-          <div className="border-t border-zinc-200/70 pt-4 dark:border-white/10">
-            <button
-              type="button"
-              aria-expanded={advanced}
-              onClick={() => setAdvanced((open) => !open)}
-              className="flex w-full items-center justify-between text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400"
-            >
-              Advanced
-              <ChevronDown
-                className={cn('size-4 transition-transform', advanced && 'rotate-180')}
-                aria-hidden="true"
-              />
-            </button>
-            {advanced && (
-              <div className="mt-4 space-y-5">
-                <Segmented
-                  label="Format"
-                  value={options.format}
-                  options={formatOptions}
-                  onChange={(format) => setOptions({ format })}
-                  size="card"
-                  columns={2}
-                />
-                <div>
-                  <label
-                    htmlFor="expression-seed"
-                    className="mb-2 block text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400"
-                  >
-                    Seed
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id="expression-seed"
-                      inputMode="numeric"
-                      value={options.seed}
-                      placeholder="Random"
-                      onChange={(event) =>
-                        setOptions({ seed: event.target.value.replace(/\D/g, '').slice(0, 10) })
-                      }
-                      className="h-10 min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white/70 px-3 text-sm tabular-nums outline-none focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:opacity-60 dark:border-white/10 dark:bg-black/20"
-                    />
-                    <Button
-                      onClick={() => setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })}
-                      title="Pick a random seed"
-                    >
-                      <Dices className="size-4" aria-hidden="true" />
-                      <span className="sr-only">Random seed</span>
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </fieldset>
+        </div>
       </aside>
 
       <section aria-label="Results" className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-2">

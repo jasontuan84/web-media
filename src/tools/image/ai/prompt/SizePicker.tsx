@@ -1,6 +1,16 @@
 import { useId } from 'react'
 import { cn } from '@/lib/cn'
-import { type SizeId, type SizePreset, sizeGroups, sizes } from './options'
+import {
+  type SizeId,
+  type SizePreset,
+  shapeNames,
+  shapeOrder,
+  sizeCell,
+  sizeGrid,
+  sizeResolutionOrder,
+  sizeResolutions,
+  sizes,
+} from './options'
 
 /** A frame drawn at the size's true aspect ratio, so the choice is visible at a glance. */
 export function AspectFrame({
@@ -8,12 +18,15 @@ export function AspectFrame({
   box = 56,
   active,
   className,
+  bare,
 }: {
   size: SizePreset
   /** The longest side, in pixels. */
   box?: number
   active?: boolean
   className?: string
+  /** No ratio written inside: the caller says it beside the frame. */
+  bare?: boolean
 }) {
   const landscape = size.width >= size.height
   const width = landscape ? box : (box * size.width) / size.height
@@ -50,7 +63,7 @@ export function AspectFrame({
         )}
       />
       {/* Too narrow for "9:16" in small frames: the shape says it already. */}
-      {width >= 28 && (
+      {!bare && width >= 28 && (
         <span
           className={cn(
             'relative text-[10px] font-semibold tabular-nums',
@@ -72,80 +85,110 @@ interface Props {
   priceOf?: (size: SizeId) => string
 }
 
-/** Image size as cover thumbnails, grouped: Full HD first, then fal's presets. */
+const choice = (checked: boolean, disabled?: boolean) =>
+  cn(
+    'flex cursor-pointer flex-col items-center rounded-xl border text-center transition-all has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-purple-500',
+    checked
+      ? 'border-glow border-2 shadow-lg shadow-purple-500/20'
+      : 'border-zinc-200/80 bg-white/50 hover:border-purple-300 hover:bg-white dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-purple-400/40 dark:hover:bg-white/[0.06]',
+    disabled && 'cursor-not-allowed opacity-60',
+  )
+
+const legend = 'mb-2 text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400'
+
+/**
+ * Image size in two small choices: the shape, drawn at its real aspect
+ * ratio, then the resolution, the same 1K, HD and 2K as the other AI image
+ * tools, each with its pixels and price for the picked shape.
+ */
 export function SizePicker({ value, onChange, disabled, priceOf }: Props) {
   const name = useId()
+  const { shape, resolution } = sizeCell(value)
 
   return (
-    <fieldset disabled={disabled} className="min-w-0 space-y-3">
-      <legend className="mb-2 text-xs font-medium tracking-wider text-zinc-500 uppercase dark:text-zinc-400">
-        Image size
-      </legend>
-      {sizeGroups.map((group) => (
-        <div key={group.title}>
-          <p className="mb-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-            {group.title}
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            {group.ids.map((id) => {
-              const size = sizes[id]
-              const checked = id === value
-              return (
-                <label
-                  key={id}
-                  title={`${size.label}, ${size.width}×${size.height}: ${size.hint}`}
-                  className={cn(
-                    'flex cursor-pointer flex-col items-center gap-2 rounded-xl border px-2 pt-3 pb-2.5 text-center transition-all has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-purple-500',
-                    checked
-                      ? 'border-glow border-2 shadow-lg shadow-purple-500/20'
-                      : 'border-zinc-200/80 bg-white/50 hover:border-purple-300 hover:bg-white dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-purple-400/40 dark:hover:bg-white/[0.06]',
-                    disabled && 'cursor-not-allowed opacity-60',
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name={name}
-                    value={id}
-                    checked={checked}
-                    onChange={() => onChange(id)}
-                    className="sr-only"
+    <div className="min-w-0 space-y-5">
+      <fieldset disabled={disabled} className="min-w-0">
+        <legend className={legend}>Shape</legend>
+        <div className="grid grid-cols-5 gap-2">
+          {shapeOrder.map((id) => {
+            const checked = id === shape
+            return (
+              <label
+                key={id}
+                title={shapeNames[id]}
+                className={cn(choice(checked, disabled), 'gap-1 px-1 pt-2 pb-1.5')}
+              >
+                <input
+                  type="radio"
+                  name={`${name}-shape`}
+                  value={id}
+                  checked={checked}
+                  // The resolution stays: only the shape changes.
+                  onChange={() => onChange(sizeGrid[id][resolution])}
+                  className="sr-only"
+                />
+                <span className="grid h-8 place-items-center">
+                  <AspectFrame
+                    size={sizes[sizeGrid[id][resolution]]}
+                    box={30}
+                    active={checked}
+                    bare
                   />
-                  <span className="grid h-14 place-items-center">
-                    <AspectFrame
-                      size={size}
-                      box={group.title === 'Full HD' ? 56 : 48}
-                      active={checked}
-                    />
-                  </span>
-                  <span className="leading-tight">
-                    <span className={cn('block text-sm font-semibold', checked && 'text-gradient')}>
-                      {size.label}
-                    </span>
-                    <span className="block text-[11px] text-zinc-500 tabular-nums dark:text-zinc-400">
-                      {size.width}×{size.height}
-                    </span>
-                    <span className="mt-0.5 block text-[10px] text-zinc-400 dark:text-zinc-500">
-                      {size.hint}
-                    </span>
-                    {priceOf && (
-                      <span
-                        className={cn(
-                          'mt-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums',
-                          checked
-                            ? 'bg-purple-500/15 text-purple-700 dark:text-purple-200'
-                            : 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-300',
-                        )}
-                      >
-                        {priceOf(id)}
-                      </span>
-                    )}
-                  </span>
-                </label>
-              )
-            })}
-          </div>
+                </span>
+                <span
+                  className={cn('text-xs font-semibold tabular-nums', checked && 'text-gradient')}
+                >
+                  {id}
+                </span>
+              </label>
+            )
+          })}
         </div>
-      ))}
-    </fieldset>
+      </fieldset>
+
+      <fieldset disabled={disabled} className="min-w-0">
+        <legend className={legend}>Resolution</legend>
+        <div className="grid grid-cols-3 gap-2">
+          {sizeResolutionOrder.map((id) => {
+            const size = sizes[sizeGrid[shape][id]]
+            const checked = id === resolution
+            return (
+              <label
+                key={id}
+                title={`${size.label}, ${size.width}×${size.height}: ${sizeResolutions[id].hint}`}
+                className={cn(choice(checked, disabled), 'justify-center gap-0.5 px-2 py-3')}
+              >
+                <input
+                  type="radio"
+                  name={`${name}-resolution`}
+                  value={id}
+                  checked={checked}
+                  onChange={() => onChange(size.id)}
+                  className="sr-only"
+                />
+                <span className={cn('text-base font-semibold', checked && 'text-gradient')}>
+                  {sizeResolutions[id].label}
+                </span>
+                <span className="text-[11px] leading-tight text-zinc-500 tabular-nums dark:text-zinc-400">
+                  {size.width}×{size.height}
+                </span>
+                {priceOf && (
+                  <span
+                    className={cn(
+                      'mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums',
+                      checked
+                        ? 'bg-purple-500/15 text-purple-700 dark:text-purple-200'
+                        : 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-300',
+                    )}
+                  >
+                    {priceOf(size.id)}
+                  </span>
+                )}
+              </label>
+            )
+          })}
+        </div>
+      </fieldset>
+    </div>
   )
 }
