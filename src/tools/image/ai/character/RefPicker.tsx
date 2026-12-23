@@ -22,7 +22,8 @@ const same = (a: RefPick | undefined, set: string, n: number) => a?.set === set 
 /**
  * A pose or an expression from the reference sheets: the field shows the pick
  * with a button to clear it; clicking it opens a grid of the sheets for the
- * chosen gender, one tab per sheet, then the user's own images (Custom).
+ * chosen gender, one tab per set from A to Z, then the user's own images
+ * (Custom), last and in its own colour.
  */
 export function RefPicker({
   kind,
@@ -221,7 +222,10 @@ function RefDialog({
   onWord: (id: string) => void
   onClear?: () => void
 }) {
-  const sets = refSets(gender, kind)
+  // From A to Z by name, whatever order the sheets were cut in.
+  const sets = [...refSets(gender, kind)].sort((a, b) =>
+    a.label.localeCompare(b.label, 'en', { numeric: true }),
+  )
   const [tab, setTab] = useState(() =>
     value?.custom
       ? CUSTOM_SET
@@ -237,8 +241,9 @@ function RefDialog({
   const title = kind === 'pose' ? 'Choose a pose' : 'Choose an expression'
   const tabs = [
     ...sets.map((s) => ({ id: s.id, label: s.label })),
-    { id: CUSTOM_SET, label: 'Custom' },
     ...(words?.length ? [{ id: WORDS_TAB, label: 'In words' }] : []),
+    // The user's own images: always last, and amber where the sheets are purple.
+    { id: CUSTOM_SET, label: 'Custom' },
   ]
 
   return (
@@ -265,6 +270,7 @@ function RefDialog({
         {tabs.map((t) => {
           const current = t.id === tab
           const holdsPick = value?.set === t.id || (t.id === WORDS_TAB && !!wordValue)
+          const own = t.id === CUSTOM_SET
           return (
             <button
               key={t.id}
@@ -274,9 +280,13 @@ function RefDialog({
               onClick={() => setTab(t.id)}
               className={cn(
                 'inline-flex h-9 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition',
-                current
-                  ? 'border-purple-500 bg-purple-600 text-white'
-                  : 'border-zinc-200/80 bg-white/50 hover:border-purple-300 dark:border-white/10 dark:bg-white/[0.03]',
+                own
+                  ? current
+                    ? 'border-amber-500 bg-amber-500 text-white'
+                    : 'border-amber-400/70 bg-amber-400/10 text-amber-700 hover:border-amber-500 dark:border-amber-400/40 dark:text-amber-300'
+                  : current
+                    ? 'border-purple-500 bg-purple-600 text-white'
+                    : 'border-zinc-200/80 bg-white/50 hover:border-purple-300 dark:border-white/10 dark:bg-white/[0.03]',
               )}
             >
               {t.label}

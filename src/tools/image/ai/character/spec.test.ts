@@ -529,7 +529,7 @@ describe('pose and expression references', () => {
   it('reads the women’s and men’s sheets as separate lists', () => {
     for (const gender of ['female', 'male'] as const) {
       expect(refSets(gender, 'pose').map((s) => s.id)).toEqual([
-        // The women's new sheets come first: the picker opens on Kungfu.
+        // The order the sheets were cut in; the picker sorts its tabs from A to Z.
         ...(gender === 'female'
           ? [
               'kungfu',
@@ -545,6 +545,7 @@ describe('pose and expression references', () => {
               'sports-athletics',
               'viral-standing',
               'viral-floor',
+              'fashion',
             ]
           : []),
         'standing',
@@ -554,10 +555,17 @@ describe('pose and expression references', () => {
         'floor',
       ])
       expect(refSets(gender, 'expression')).toHaveLength(3)
+      // Fashion is five sheets in one set.
       for (const set of [...refSets(gender, 'pose'), ...refSets(gender, 'expression')])
-        expect(set.items).toHaveLength(15)
+        expect(set.items).toHaveLength(set.id === 'fashion' ? 75 : 15)
     }
     expect(refSets('male', 'pose')[1].items).toContain('Dab')
+    expect(pickPose('female', 'fashion', 46)).toMatchObject({
+      label: 'Elegant crossed legs',
+      seat: 'chair',
+    })
+    expect(pickPose('female', 'fashion', 75)?.detail).toContain('curb')
+    expect(pickPose('female', 'fashion', 76)).toBeUndefined()
     expect(refSets('female', 'pose').find((s) => s.id === 'playful')?.items).not.toContain('Dab')
     expect(pickPose('female', 'kungfu', 14)).toMatchObject({
       label: 'Flying side kick',
@@ -618,7 +626,7 @@ describe('pose and expression references', () => {
     )
     for (const g of ['female', 'male'] as const)
       for (const kind of ['pose', 'expression'] as const)
-        for (const set of refSets(g, kind)) expect(set.details).toHaveLength(15)
+        for (const set of refSets(g, kind)) expect(set.details).toHaveLength(set.items.length)
     const old = { gender: 'female' as const, set: 'playful', n: 5, label: 'Salute' }
     expect(freshPick<PosePick>('pose', { ...old, seat: 'none' }).detail).toBe(salute?.detail)
   })

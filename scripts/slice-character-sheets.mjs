@@ -13,6 +13,9 @@
  * With --set <gender>/<kind>/<id>, only that sheet is cut and its entry put
  * into refs.json at its place in SETS; the other entries and images stay.
  *
+ * A set is one sheet (file) or several (files), its cells numbered on from one
+ * sheet to the next: Fashion has five sheets, 75 poses.
+ *
  * Each sheet is a 5 × 3 grid of numbered cells on white gutters; the gutters
  * are found from the pixels, so outer margins may differ from sheet to sheet.
  * The cell number in the top-left corner is painted over with the backdrop,
@@ -43,6 +46,17 @@ const COLS = 5
 const ROWS = 3
 const REF_SIDE = 768
 const THUMB_SIDE = 240
+
+/** A set's sheets, in the order of its cells. */
+const filesOf = (set) => set.files ?? [set.file]
+
+/** A set needs a label and a detail for each cell of its sheets, and a seat where it gives them. */
+function checkWords(set) {
+  const cells = COLS * ROWS * filesOf(set).length
+  for (const list of ['labels', 'details', 'seats'])
+    if (set[list] ? set[list].length !== cells : list !== 'seats')
+      throw new Error(`${filesOf(set)[0]}: ${set[list]?.length ?? 0} ${list}, not ${cells}`)
+}
 
 /** An 8-bit RGB or RGBA PNG, non-interlaced, as RGBA pixels. */
 function readPng(path) {
@@ -246,12 +260,7 @@ function resize(img, side) {
 function updateWords() {
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
   for (const set of SETS) {
-    if (
-      set.labels.length !== COLS * ROWS ||
-      set.details.length !== COLS * ROWS ||
-      (set.seats && set.seats.length !== COLS * ROWS)
-    )
-      throw new Error(`${set.file}: needs ${COLS * ROWS} labels and details`)
+    checkWords(set)
     const entry = manifest[set.gender][set.kind].find((e) => e.id === set.id)
     if (!entry) throw new Error(`${set.gender}/${set.kind}/${set.id} is not in refs.json: slice it`)
     entry.label = set.label
@@ -280,44 +289,41 @@ async function main() {
   let bytes = 0
   for (const set of SETS) {
     if (onlySet && key(set) !== onlySet) continue
-    const img = readPng(join(sheets, set.file))
-    const xs = spans(img, 'x', COLS)
-    const ys = spans(img, 'y', ROWS)
+    checkWords(set)
     const dir = join(out, set.gender, set.kind)
     mkdirSync(dir, { recursive: true })
-    if (set.labels.length !== COLS * ROWS)
-      throw new Error(`${set.file}: ${set.labels.length} labels`)
-    if (set.details.length !== COLS * ROWS)
-      throw new Error(`${set.file}: ${set.details.length} details`)
-    if (set.seats && set.seats.length !== COLS * ROWS)
-      throw new Error(`${set.file}: ${set.seats.length} seats`)
     const items = []
     let size = [0, 0]
     let n = 0
-    for (const [y0, y1] of ys)
-      for (const [x0, x1] of xs) {
-        n++
-        // A few pixels in from the edge: no white gutter line in the crop.
-        const cell = crop(img, x0 + 3, y0 + 3, x1 - x0 - 6, y1 - y0 - 6)
-        // The number printed on the cell: a second sheet of a set goes on from 16.
-        const printed = (set.firstNumber ?? 1) + n - 1
-        const box = set.numberBox ?? NUMBER_BOX[set.kind]
-        const spread = eraseNumber(
-          cell,
-          set.numberBoxAt?.[n] ?? (printed >= 10 ? (set.numberBoxWide ?? box) : box),
-        )
-        const name = `${set.id}-${String(n).padStart(2, '0')}`
-        if (spread > 40)
-          console.warn(`  check ${set.gender}/${set.kind}/${name}: figure near the number`)
-        const big = resize(cell, REF_SIDE)
-        size = [big.width, big.height]
-        const ref = Buffer.from(await encodeWebp(big, { quality: 82 }))
-        const thumb = Buffer.from(await encodeWebp(resize(cell, THUMB_SIDE), { quality: 75 }))
-        writeFileSync(join(dir, `${name}.webp`), ref)
-        writeFileSync(join(dir, `${name}.thumb.webp`), thumb)
-        bytes += ref.length + thumb.length
-        items.push(set.labels[n - 1])
-      }
+    for (const file of filesOf(set)) {
+      const img = readPng(join(sheets, file))
+      const xs = spans(img, 'x', COLS)
+      const ys = spans(img, 'y', ROWS)
+      for (const [y0, y1] of ys)
+        for (const [x0, x1] of xs) {
+          n++
+          // A few pixels in from the edge: no white gutter line in the crop.
+          const cell = crop(img, x0 + 3, y0 + 3, x1 - x0 - 6, y1 - y0 - 6)
+          // The number printed on the cell: a second sheet goes on from 16, in one set or the next.
+          const printed = (set.firstNumber ?? 1) + n - 1
+          const box = set.numberBox ?? NUMBER_BOX[set.kind]
+          const spread = eraseNumber(
+            cell,
+            set.numberBoxAt?.[n] ?? (printed >= 10 ? (set.numberBoxWide ?? box) : box),
+          )
+          const name = `${set.id}-${String(n).padStart(2, '0')}`
+          if (spread > 40)
+            console.warn(`  check ${set.gender}/${set.kind}/${name}: figure near the number`)
+          const big = resize(cell, REF_SIDE)
+          size = [big.width, big.height]
+          const ref = Buffer.from(await encodeWebp(big, { quality: 82 }))
+          const thumb = Buffer.from(await encodeWebp(resize(cell, THUMB_SIDE), { quality: 75 }))
+          writeFileSync(join(dir, `${name}.webp`), ref)
+          writeFileSync(join(dir, `${name}.thumb.webp`), thumb)
+          bytes += ref.length + thumb.length
+          items.push(set.labels[n - 1])
+        }
+    }
     const entry = {
       id: set.id,
       label: set.label,

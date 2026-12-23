@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Added
+
+- Character Create and the Pose node of Image Workflow: a Fashion pose set for women, 75 fashion-shoot poses in one tab, each sent with its words: standing (1 to 15), walking on a runway, in the street and strolling (16 to 30), leaning on a wall, a railing and a table edge (31 to 45), on a chair, on a box and squatting (46 to 60), and on the floor, on stairs and on a curb (61 to 75). It follows Viral floor in the women's pose grid
+- `scripts/slice-character-sheets.mjs`: a set can span several sheets (`files`), its cells numbered on from one sheet to the next
+
+### Changed
+
+- Character Create and the Pose and Expression nodes of Image Workflow: the tabs of the pose and expression grids are in order from A to Z, and Custom comes last, in amber, apart from the built-in sets. The women's pose grid now opens on Athletics, not Kungfu
+
 ## 1.9.0 - 2026-12-23
 
 ### Changed
