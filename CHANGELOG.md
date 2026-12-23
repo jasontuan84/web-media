@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+## 1.7.2 - 2026-12-23
+
 ### Fixed
 
 - Sync with Google Drive: the bases a device keeps (what it and Drive last agreed on) now belong to the account they were made with. Compared with another account's Drive, every record looked deleted there and would be deleted here; this was checked only at sign-in, and missed an account changed in another tab or bases kept from before. Each sync pass now checks the owner and, for another or an unknown account, forgets the bases and compares as a first sync, which never deletes. The same account signing in again goes on from where it was
