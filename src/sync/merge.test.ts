@@ -62,6 +62,21 @@ describe('plan', () => {
     expect(fresh.base.get('b')).toEqual({ rev: 4, hash: null })
   })
 
+  it('never deletes without a base, whatever Drive holds', () => {
+    // Another account's Drive, or bases forgotten: everything here must stay.
+    const empty = plan(base({}), local({ a: 'x', b: 'y' }), {})
+    expect(empty.remove).toEqual([])
+    expect(empty.pushDelete).toEqual([])
+    const tombstones = plan(base({}), local({ a: 'x' }), { a: remote(5, '', true) })
+    expect(tombstones.remove).toEqual([])
+    expect(tombstones.push.map((x) => x.key)).toEqual(['a'])
+  })
+
+  it('reads a stale base against an empty Drive as deletes there: why bases have an owner', () => {
+    const stale = plan(base({ a: { rev: 1, hash: 'x' } }), local({ a: 'x' }), {})
+    expect(stale.remove).toEqual(['a'])
+  })
+
   it('settles when both sides reached the same value', () => {
     const p = plan(base({}), local({ a: 'x' }), { a: remote(2, 'x') })
     expect(p.push).toEqual([])

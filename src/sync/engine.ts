@@ -251,10 +251,11 @@ let stateDb: Promise<IDBDatabase> | null = null
 
 function openStateDb(): Promise<IDBDatabase> {
   stateDb ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(STATE_DB, 1)
+    const request = indexedDB.open(STATE_DB, 2)
     request.onupgradeneeded = () => {
-      request.result.createObjectStore('base')
-      request.result.createObjectStore('manifests')
+      const db = request.result
+      for (const store of ['base', 'manifests', 'meta'])
+        if (!db.objectStoreNames.contains(store)) db.createObjectStore(store)
     }
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => {
@@ -305,11 +306,38 @@ async function readCached(scope: string): Promise<CachedManifest | undefined> {
 /** Forgets every base: the next pass compares everything as on a first sync. */
 async function clearState() {
   const db = await openStateDb()
-  const tx = db.transaction(['base', 'manifests'], 'readwrite')
+  const tx = db.transaction(['base', 'manifests', 'meta'], 'readwrite')
   tx.objectStore('base').clear()
   tx.objectStore('manifests').clear()
-  await new Promise<void>((resolve) => {
+  tx.objectStore('meta').delete('owner')
+  await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+  })
+}
+
+const normal = (email: string) => email.trim().toLowerCase()
+
+/**
+ * Makes the bases belong to this account. Bases are what this device and one
+ * Drive agreed on: compared with another account's Drive, every record would
+ * look deleted there and be deleted here. So bases of another account, or of
+ * no known account (kept before owners were), are forgotten: the next pass
+ * compares as a first sync, which never deletes. Kept across sign-out, so the
+ * same account signing in again goes on from where it was.
+ */
+async function claimState(email: string) {
+  const db = await openStateDb()
+  const owner = (await req(db.transaction('meta').objectStore('meta').get('owner'))) as
+    | string
+    | undefined
+  if (owner === normal(email)) return
+  await clearState()
+  const tx = db.transaction('meta', 'readwrite')
+  tx.objectStore('meta').put(normal(email), 'owner')
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
   })
 }
 
@@ -459,6 +487,10 @@ let again = false
 async function pass() {
   if (!(await filesAvailable()))
     throw new Error('This browser keeps no files for the app, so it cannot sync.')
+  // Checked again in the lock: another tab may have signed in with another account.
+  const email = savedAccount()
+  if (!email) throw new NeedsSignIn()
+  await claimState(email)
   const files = new Map((await listFiles()).map((f) => [f.name, f]))
   const tally: Tally = { down: 0, up: 0, files: 0, conflicts: 0 }
   const device = deviceId()
@@ -579,10 +611,9 @@ export function setAutoSync(on: boolean) {
 /** Signs in (from a click) and starts syncing. */
 export async function connect(): Promise<void> {
   try {
-    const before = savedAccount()
     const email = await googleSignIn()
-    // Another account than last time: compare everything afresh.
-    if (before && before !== email) await clearState()
+    // Another account than the bases were made with: compare everything afresh.
+    await claimState(email)
     set({ status: 'idle', email, error: undefined })
     wire()
     await syncNow()
