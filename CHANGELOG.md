@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+## 1.7.1 - 2026-12-23
+
 ### Fixed
 
 - Character Create and its Image Workflow node: a waist-up shot with a picked pose came out with a head too big for the body, and arms and hands to match. No proportion guide is sent with a pose, and the framing pinned the head at a quarter of the picture and the frame at 75 cm, which a pose with the arms out or up does not fit: the head kept its size and the torso was drawn smaller under it. The camera now steps back as far as the pose needs, the whole person at one scale; the adult pose mannequin also shows how big the head, limbs and hands are against the body; the expression mannequin, a close-up, is said to give no size; and every body block says the head against the shoulders as a ratio
