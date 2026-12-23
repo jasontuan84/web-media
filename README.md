@@ -7,7 +7,7 @@
 **Audio, video and image tools for creators, running 100% in the browser with WebAssembly.**
 Your files never leave your device.
 
-[![Version](https://img.shields.io/badge/version-1.9.0-8b5cf6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.10.0-8b5cf6)](CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%E2%89%A524-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-required-F69220?logo=pnpm&logoColor=white)](https://pnpm.io)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
@@ -48,7 +48,7 @@ Your files never leave your device.
 
 |              |                                                                                             |
 | ------------ | ------------------------------------------------------------------------------------------- |
-| Version      | **1.9.0** ([CHANGELOG](CHANGELOG.md))                                                       |
+| Version      | **1.10.0** ([CHANGELOG](CHANGELOG.md))                                                       |
 | Demo         | [web-media.tuanquynh.com](https://web-media.tuanquynh.com/)                                 |
 | Author       | Jason Tuan · [tuanquynh.com](https://tuanquynh.com) · jasontuan.dev@gmail.com               |
 | Requirements | Node 24+, pnpm, a browser with WebAssembly support (recent Chrome, Edge, Firefox or Safari) |
