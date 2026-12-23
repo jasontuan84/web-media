@@ -16,7 +16,7 @@ export interface ToolCategory {
    */
   requires?: 'fal'
   /**
-   * Not a section of the home page or the top menu: its tools are reached
+   * Not a menu of its own in the header: its tools are reached
    * from elsewhere, and the breadcrumb leads here instead of to the section.
    */
   elsewhere?: string
@@ -50,11 +50,6 @@ export interface ToolDefinition {
    * `--workspace-h` height it is given.
    */
   workspace?: boolean
-  /**
-   * Shown on the home page as an icon at the right of its category's title
-   * instead of a card: a workspace that brings the category's tools together.
-   */
-  inHeader?: boolean
   /** Lazy-loaded so each tool (and its WASM) ships in its own chunk. */
   load: () => Promise<{ default: ComponentType }>
 }

@@ -5,10 +5,7 @@
         "id": "kungfu",
         "label": "Kungfu",
         "seat": "none",
-        "size": [
-          474,
-          634
-        ],
+        "size": [474, 634],
         "items": [
           "Guard stance",
           "Horse stance",
@@ -65,10 +62,7 @@
           "floor",
           "none"
         ],
-        "size": [
-          406,
-          555
-        ],
+        "size": [406, 555],
         "items": [
           "Ballet fifth position, arms high",
           "Arabesque",
@@ -125,10 +119,7 @@
           "none",
           "none"
         ],
-        "size": [
-          480,
-          538
-        ],
+        "size": [480, 538],
         "items": [
           "Crossed-Step Arm Frame",
           "Diagonal Flowing Arms",
@@ -185,10 +176,7 @@
           "none",
           "none"
         ],
-        "size": [
-          480,
-          538
-        ],
+        "size": [480, 538],
         "items": [
           "Sword Salute",
           "Bow-Stance Thrust",
@@ -245,10 +233,7 @@
           "none",
           "none"
         ],
-        "size": [
-          480,
-          538
-        ],
+        "size": [480, 538],
         "items": [
           "Standing Guard",
           "Bow-Stance Thrust",
@@ -305,10 +290,7 @@
           "none",
           "floor"
         ],
-        "size": [
-          417,
-          564
-        ],
+        "size": [417, 564],
         "items": [
           "Hand on hip S-curve, short dress",
           "Skirt pinch curtsy, short dress",
@@ -365,10 +347,7 @@
           "none",
           "floor"
         ],
-        "size": [
-          480,
-          538
-        ],
+        "size": [480, 538],
         "items": [
           "Bouquet at Chest",
           "Single Rose, Hand on Hip",
@@ -408,10 +387,7 @@
         "id": "dreamy-portrait",
         "label": "Dreamy portrait",
         "seat": "none",
-        "size": [
-          480,
-          538
-        ],
+        "size": [480, 538],
         "items": [
           "Hands on Heart",
           "Open Breeze",
@@ -468,10 +444,7 @@
           "chair",
           "floor"
         ],
-        "size": [
-          413,
-          558
-        ],
+        "size": [413, 558],
         "items": [
           "Classic standing vocal",
           "High note, arm raised",
@@ -511,10 +484,7 @@
         "id": "sports-ball",
         "label": "Ball sports",
         "seat": "none",
-        "size": [
-          402,
-          542
-        ],
+        "size": [402, 542],
         "items": [
           "Football strike",
           "Basketball jump shot",
@@ -571,10 +541,7 @@
           "none",
           "none"
         ],
-        "size": [
-          393,
-          534
-        ],
+        "size": [393, 534],
         "items": [
           "Sprint start",
           "Full sprint",
@@ -614,10 +581,7 @@
         "id": "viral-standing",
         "label": "Viral standing",
         "seat": "none",
-        "size": [
-          382,
-          525
-        ],
+        "size": [382, 525],
         "items": [
           "Model off duty",
           "Candid walk",
@@ -674,10 +638,7 @@
           "floor",
           "none"
         ],
-        "size": [
-          393,
-          533
-        ],
+        "size": [393, 533],
         "items": [
           "Street squat",
           "Tiptoe crouch",
@@ -717,10 +678,7 @@
         "id": "standing",
         "label": "Standing",
         "seat": "none",
-        "size": [
-          480,
-          538
-        ],
+        "size": [480, 538],
         "items": [
           "Both hands on hips",
           "Crossed legs, one hand on hip",
@@ -760,10 +718,7 @@
         "id": "playful",
         "label": "Playful",
         "seat": "none",
-        "size": [
-          453,
-          502
-        ],
+        "size": [453, 502],
         "items": [
           "Peace sign",
           "Back kick, open arms",
@@ -803,10 +758,7 @@
         "id": "chair",
         "label": "Chair",
         "seat": "chair",
-        "size": [
-          464,
-          516
-        ],
+        "size": [464, 516],
         "items": [
           "Crossed legs, hands on knee",
           "Reversed chair",
@@ -863,10 +815,7 @@
           "block",
           "block"
         ],
-        "size": [
-          463,
-          516
-        ],
+        "size": [463, 516],
         "items": [
           "Knee hug on the cube",
           "Lean back, long legs",
@@ -906,10 +855,7 @@
         "id": "floor",
         "label": "Floor",
         "seat": "floor",
-        "size": [
-          465,
-          517
-        ],
+        "size": [465, 517],
         "items": [
           "Leaning on a hand, hand in hair",
           "Knee up, chin on hand",
@@ -950,10 +896,7 @@
       {
         "id": "set-1",
         "label": "Set 1",
-        "size": [
-          462,
-          514
-        ],
+        "size": [462, 514],
         "items": [
           "Neutral",
           "Soft smile",
@@ -992,10 +935,7 @@
       {
         "id": "set-2",
         "label": "Set 2",
-        "size": [
-          462,
-          514
-        ],
+        "size": [462, 514],
         "items": [
           "Smirk",
           "Kissy lips",
@@ -1034,10 +974,7 @@
       {
         "id": "set-3",
         "label": "Set 3",
-        "size": [
-          462,
-          514
-        ],
+        "size": [462, 514],
         "items": [
           "Gentle smile",
           "Nervous grin",
@@ -1081,10 +1018,7 @@
         "id": "standing",
         "label": "Standing",
         "seat": "none",
-        "size": [
-          480,
-          538
-        ],
+        "size": [480, 538],
         "items": [
           "Arms at sides",
           "Relaxed, hands by thighs",
@@ -1124,10 +1058,7 @@
         "id": "playful",
         "label": "Playful",
         "seat": "none",
-        "size": [
-          480,
-          538
-        ],
+        "size": [480, 538],
         "items": [
           "Thumbs up",
           "Finger guns",
@@ -1167,10 +1098,7 @@
         "id": "chair",
         "label": "Chair",
         "seat": "chair",
-        "size": [
-          465,
-          516
-        ],
+        "size": [465, 516],
         "items": [
           "Straddling backwards",
           "Upright, hands on knees",
@@ -1210,10 +1138,7 @@
         "id": "seated",
         "label": "Seated",
         "seat": "block",
-        "size": [
-          465,
-          516
-        ],
+        "size": [465, 516],
         "items": [
           "Leaning forward, hands hanging",
           "Ankle on knee, hand on seat",
@@ -1253,10 +1178,7 @@
         "id": "floor",
         "label": "Floor",
         "seat": "floor",
-        "size": [
-          464,
-          517
-        ],
+        "size": [464, 517],
         "items": [
           "Knee up, arm on knee",
           "Knees up, arms on knees",
@@ -1297,10 +1219,7 @@
       {
         "id": "set-1",
         "label": "Set 1",
-        "size": [
-          462,
-          514
-        ],
+        "size": [462, 514],
         "items": [
           "Neutral",
           "Slight smile",
@@ -1339,10 +1258,7 @@
       {
         "id": "set-2",
         "label": "Set 2",
-        "size": [
-          462,
-          514
-        ],
+        "size": [462, 514],
         "items": [
           "Stern",
           "Calm, eyes lowered",
@@ -1381,10 +1297,7 @@
       {
         "id": "set-3",
         "label": "Set 3",
-        "size": [
-          462,
-          514
-        ],
+        "size": [462, 514],
         "items": [
           "Furious, shouting",
           "Flat, serious",

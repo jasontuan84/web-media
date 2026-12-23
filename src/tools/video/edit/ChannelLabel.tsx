@@ -177,7 +177,7 @@ export function ChannelLabel({
             aria-label={`Duplicate ${channel.name}`}
             title="Duplicate channel and its clips (Ctrl Shift D)"
             onClick={onDuplicate}
-            className="absolute top-1/2 right-0 grid size-[22px] -translate-y-1/2 place-items-center rounded-md bg-zinc-100 text-zinc-600 opacity-0 shadow-sm transition group-hover:opacity-100 hover:text-purple-600 focus-visible:opacity-100 pointer-coarse:opacity-100 dark:bg-[#2a1d4a] dark:text-zinc-300 dark:hover:text-purple-300"
+            className="absolute top-1/2 right-0 grid size-[22px] -translate-y-1/2 place-items-center rounded-md bg-zinc-100 text-zinc-600 opacity-0 shadow-sm transition group-hover:opacity-100 hover:text-purple-600 focus-visible:opacity-100 dark:bg-[#2a1d4a] dark:text-zinc-300 dark:hover:text-purple-300 pointer-coarse:opacity-100"
           >
             <CopyPlus className="size-3" aria-hidden="true" />
           </button>

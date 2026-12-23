@@ -23,8 +23,8 @@ import { acceptedMimeTypes as imageMimeTypes } from './image/convert/formats'
 import type { CategoryId, ToolDefinition } from './types'
 
 /**
- * Every tool on the site. Add an entry here and it appears on the homepage,
- * in search and at /tools/:slug. Example:
+ * Every tool on the site. Add an entry here and it appears in its
+ * category's menu in the header and at /tools/:slug. Example:
  *
  * {
  *   slug: 'extract-audio',
@@ -393,7 +393,6 @@ export const tools: ToolDefinition[] = [
     requires: 'fal',
     wide: true,
     workspace: true,
-    inHeader: true,
     load: () => import('./image/ai/workflow/WorkflowTool'),
   },
   {

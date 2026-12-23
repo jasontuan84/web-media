@@ -30,12 +30,12 @@ export const categories: Record<CategoryId, ToolCategory> = {
     icon: Fingerprint,
     accepts: [],
     requires: 'fal',
-    // Characters sits in the Gallery menu, not on the home page.
+    // Characters sits in the Gallery menu, not in a menu of its own.
     elsewhere: '/gallery/photos',
   },
 }
 
-/** The home page's sections and the top menu, in order. */
+/** The menus of tools in the header, in order. */
 export const categoryOrder: CategoryId[] = ['image', 'audio', 'video']
 
 /** The categories to show: those that need an AI service only once it is connected. */

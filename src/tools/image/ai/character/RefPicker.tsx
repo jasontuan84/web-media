@@ -7,8 +7,8 @@ import type { BodyGender } from '../remix/body'
 import { CustomRefTab } from './CustomRefTab'
 import { type LoadedRef, updateCustomRef, useCustomRefs } from './customRefs'
 import { RefInfo } from './RefInfo'
-import { DETAIL_EXAMPLE } from './refWords'
 import { CUSTOM_SET, type RefKind, type RefPick, refSets, refUrl } from './refs'
+import { DETAIL_EXAMPLE } from './refWords'
 
 /** A choice in words, without a reference image (the tearful expressions). */
 export interface WordChoice {
@@ -138,8 +138,7 @@ export function RefPicker({
               image={thumb}
               {...(value.custom
                 ? {
-                    onSave: (detail: string) =>
-                      updateCustomRef(value.custom?.id ?? '', { detail }),
+                    onSave: (detail: string) => updateCustomRef(value.custom?.id ?? '', { detail }),
                     placeholder: DETAIL_EXAMPLE[kind],
                   }
                 : {})}

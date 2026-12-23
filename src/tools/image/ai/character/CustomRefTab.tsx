@@ -14,8 +14,8 @@ import {
 } from './customRefs'
 import { looksLikeImage } from './ObjectPicker'
 import { RefInfo } from './RefInfo'
-import { DETAIL_EXAMPLE } from './refWords'
 import { labelFrom, MAX_LABEL, type RefKind, type RefPick, type Seat } from './refs'
+import { DETAIL_EXAMPLE } from './refWords'
 
 const seats: { value: Seat; label: string }[] = [
   { value: 'none', label: 'Standing' },
@@ -74,10 +74,7 @@ export function CustomRefTab({
 
   const drop = useDropZone(add)
 
-  async function change(
-    item: LoadedRef,
-    patch: { label?: string; seat?: Seat; detail?: string },
-  ) {
+  async function change(item: LoadedRef, patch: { label?: string; seat?: Seat; detail?: string }) {
     const next = await updateCustomRef(item.id, patch)
     if (next && value?.custom?.id === item.id) onChanged(next)
   }

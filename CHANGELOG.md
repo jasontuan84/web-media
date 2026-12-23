@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+## 1.9.0 - 2026-12-23
+
+### Changed
+
+- Home page: one screen that fits the window with no scrolling: the header, a slider and a one-line footer. Four slides, Images, Audio, Video and AI, each say what the tools do with a drawn picture of them, and link to the tools. The slider moves on by itself every 8 seconds and waits while the pointer or the keyboard focus is on it; it also takes the next and previous buttons, the dots, a pause button, the arrow keys and a swipe, and stands still with reduced motion. `/#audio` opens it on that slide
+- Header: Images, Audio and Video are now menus that list their tools with an icon and a line each, in place of the tool cards of the home page. On phones one button opens every tool, by category
+- The AI slide leads to Settings until fal.ai is connected, then to Image Workflow
+
+### Removed
+
+- Home page: the drop zone, the tool cards and the tool search. Tools are opened from the header's menus
+
 ## 1.8.0 - 2026-12-23
 
 ### Added

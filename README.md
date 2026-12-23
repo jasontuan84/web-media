@@ -7,7 +7,7 @@
 **Audio, video and image tools for creators, running 100% in the browser with WebAssembly.**
 Your files never leave your device.
 
-[![Version](https://img.shields.io/badge/version-1.8.0-8b5cf6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.0-8b5cf6)](CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%E2%89%A524-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-required-F69220?logo=pnpm&logoColor=white)](https://pnpm.io)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
@@ -17,7 +17,9 @@ Your files never leave your device.
 
 [**Live demo**](https://web-media.tuanquynh.com/) · [Changelog](CHANGELOG.md) · [Roadmap](TODO.md)
 
-<img src="docs/screenshot.png" alt="WebMedia home page" width="820" />
+<img src="docs/Screenshot-1.png" alt="WebMedia home page, Images slide: one photo converted to WebP, AVIF and JPEG" width="820" />
+
+<img src="docs/Screenshot-2.png" alt="Audio slide" width="270" /> <img src="docs/Screenshot-3.png" alt="Video slide" width="270" /> <img src="docs/Screenshot-4.png" alt="AI slide" width="270" />
 
 </div>
 
@@ -46,7 +48,7 @@ Your files never leave your device.
 
 |              |                                                                                             |
 | ------------ | ------------------------------------------------------------------------------------------- |
-| Version      | **1.8.0** ([CHANGELOG](CHANGELOG.md))                                                       |
+| Version      | **1.9.0** ([CHANGELOG](CHANGELOG.md))                                                       |
 | Demo         | [web-media.tuanquynh.com](https://web-media.tuanquynh.com/)                                 |
 | Author       | Jason Tuan · [tuanquynh.com](https://tuanquynh.com) · jasontuan.dev@gmail.com               |
 | Requirements | Node 24+, pnpm, a browser with WebAssembly support (recent Chrome, Edge, Firefox or Safari) |
@@ -55,7 +57,7 @@ Your files never leave your device.
 
 - **Private by design**: media tools process everything locally in the browser. Nothing is uploaded to a server.
 - **Optional cloud AI**: connect your own fal.ai key in Settings to unlock AI image tools (Prompt to Image, Photo Remix, Character Create, Fashion Item Extraction, Clone Pose, Clone Expression) and Image Workflow, which chains them as nodes on a canvas, plus Characters (in the Gallery menu), where you keep your own characters to reuse in those tools. They are the only tools that send anything out: the prompt and the images you attach, straight to fal.ai, billed to your fal account.
-- **Nothing to install**: open the page and start. Drop a file on the home page to see the tools that fit.
+- **Nothing to install**: open the page and start. The home page is one screen of four slides (Images, Audio, Video, AI); every tool is in the Images, Audio and Video menus of the header.
 - **Installable and offline**: install it as an app (PWA) from Chrome, Edge or Safari. It opens in its own window, works without a connection, and on desktop Chrome and Edge offers "Open with WebMedia" for media files.
 - **WebAssembly power**: ffmpeg.wasm for encoding and decoding, libheif and libavif for images, onnxruntime-web (WebGPU or WASM) for AI.
 - **Creator UI**: dark, light or system theme (in Settings), aurora background, frosted glass, respects reduced motion.
@@ -341,7 +343,7 @@ Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, reque
 
 ### Image Workflow
 
-`/tools/image-workflow`, shown only once fal.ai is connected, as the **Workflow** button at the right of the Images block's title on the home page. The AI image tools as nodes on a canvas, so one tool's result can feed the next:
+`/tools/image-workflow`, shown only once fal.ai is connected, in the Images menu of the header. The AI image tools as nodes on a canvas, so one tool's result can feed the next:
 
 - **Nodes**: Image (upload, or pick from [Saved images](#saved-images) or [your characters](#personalization-characters)) and Text feed the tool nodes Prompt to Image, Photo Remix, Fashion Extract, Clone Pose, Clone Expression and Character Create, which write the prompt for free. Size and Camera set the picture. **Pose** and **Expression** give Character Create its pose and face: a pick from the reference sheets or your own, words, or an image wired in such as the picked result of a Clone Pose (its name and what it rests on come along); they follow the gender of the Character Create they feed. **Generate** renders a recipe with its own model, images per run, format and seed: the only node that costs money. **Output** keeps every run, newest first, marked when made with older settings, until you delete it; click an image for the viewer, tick one to send it on. Preview shows a prompt, Note is for yourself, Group frames nodes.
 - **Run** on a Generate card or in its settings renders that Generate only. A node that stops the run (an Image node without an image, a missing input) is marked in red, selected and brought into view, and the Generate says where it stopped.
@@ -441,7 +443,7 @@ The gear in the header opens `/settings`:
 
 **Balance.** The header shows fal's logo and credit next to the gear, so each provider's credit stays recognisable once more are added (providers, with their logos and links, live in `src/ai/providers.tsx`) (`GET /v1/account/billing?expand=credits`), refreshed after each run and when the tab regains focus. Reading it needs a key with fal's `billing:usage:read` permission; with a key that can only run models, the chip shows "fal.ai" and Settings explains why. Prices work with any key.
 
-**Unlocking.** Tools with `requires: 'fal'` in the registry are hidden on the home page and in search until a key passes the test; they do not appear in the Images section at all. Settings lists what connecting unlocks. fal sends CORS headers on `api.fal.ai`, `queue.fal.run` and `fal.media`, so these calls work under the page's COEP policy.
+**Unlocking.** Tools with `requires: 'fal'` in the registry are hidden from the header's menus until a key passes the test; they do not appear in the Images menu at all. The home page's AI slide leads to Settings until then. Settings lists what connecting unlocks. fal sends CORS headers on `api.fal.ai`, `queue.fal.run` and `fal.media`, so these calls work under the page's COEP policy.
 
 ## Gallery
 
@@ -534,7 +536,7 @@ src/
     image/                Image worker (decode, resize, encode) and its main-thread client
   tools/
     types.ts              ToolDefinition, ToolCategory
-    categories.ts         Audio, Video, Images on the home page; Characters' category is reached from the Gallery menu
+    categories.ts         Images, Audio, Video in the header's menus; Characters' category is reached from the Gallery menu
     registry.ts           Tool list, search, MIME filtering
     audio/convert/        Audio Converter: formats (pure logic), queue, UI
     audio/split/          Audio Splitter: split (pure logic), source, export, editor, UI
@@ -558,7 +560,7 @@ src/
   sw.ts                   Service worker: precache, runtime cache, COOP/COEP, share target
   pwa/                    Install prompt, update and offline notices, opened and shared files
   pages/
-    home/                 Hero, DropZone, CategorySection, ToolCard
+    home/                 HeroSlider, its slides and their drawn pictures (visuals/); ToolCard for /open
     tool/ToolPage.tsx     /tools/:slug route, lazy loads the tool component
     OpenPage.tsx          /open: files opened with or shared to the installed app
     settings/             /settings: Appearance, AI Connect and Storage
@@ -582,7 +584,7 @@ public/_headers           COOP/COEP headers for Netlify and Cloudflare Pages, no
 1. Create a component (default export), for example `src/tools/video/extract-audio/ExtractAudioTool.tsx`.
 2. Inside the component:
    - Use `useFFmpeg()` to run ffmpeg commands and show progress.
-   - Call `takePendingFile()` to receive the file the user dropped on the home page, if any.
+   - Call `takePendingFile()` to receive the file opened with or shared to the installed app, if any.
 3. Add an entry to the `tools` array in `src/tools/registry.ts`:
 
 ```ts
@@ -597,7 +599,7 @@ public/_headers           COOP/COEP headers for Netlify and Cloudflare Pages, no
 }
 ```
 
-The tool then appears on the home page, in search and at `/tools/<slug>`. Each tool is split into its own chunk.
+The tool then appears in its category's menu in the header and at `/tools/<slug>`. Each tool is split into its own chunk.
 
 ## Limitations
 

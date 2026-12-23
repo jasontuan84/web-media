@@ -73,10 +73,9 @@ describe('pending files', () => {
   })
 })
 
-describe('Image Workflow on the home page', () => {
-  it('sits in the Images title, and only once an AI service is connected', () => {
+describe('Image Workflow in the Images menu', () => {
+  it('is listed only once an AI service is connected', () => {
     const workflow = tools.find((t) => t.slug === 'image-workflow')
-    expect(workflow?.inHeader).toBe(true)
     expect(workflow?.requires).toBe('fal')
     expect(toolsIn('image', false).some((t) => t.slug === 'image-workflow')).toBe(false)
     expect(toolsIn('image', true).some((t) => t.slug === 'image-workflow')).toBe(true)

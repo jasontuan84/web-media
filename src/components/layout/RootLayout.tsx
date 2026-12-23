@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { Lightbox } from '@/components/ui/Lightbox'
 import { AddToGalleryHost } from '@/gallery/AddToGallery'
+import { cn } from '@/lib/cn'
 import { PwaPrompts } from '@/pwa/PwaPrompts'
 import { Aurora } from './Aurora'
 import { Footer } from './Footer'
@@ -17,8 +18,11 @@ export function RootLayout() {
     else window.scrollTo(0, 0)
   }, [pathname, hash])
 
+  // The home page is one screen: header, slider and a one-line footer, with no scrolling.
+  const home = pathname === '/'
+
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className={cn('flex flex-col', home ? 'h-dvh overflow-hidden' : 'min-h-dvh')}>
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:shadow dark:focus:bg-zinc-900"
@@ -26,11 +30,11 @@ export function RootLayout() {
         Skip to content
       </a>
       <Aurora />
-      <Header />
-      <main id="main" className="flex-1">
+      <Header wide={home} />
+      <main id="main" className={cn('flex-1', home && 'min-h-0')}>
         <Outlet />
       </main>
-      <Footer />
+      <Footer compact={home} />
       <PwaPrompts />
       <Lightbox />
       <AddToGalleryHost />
