@@ -6,6 +6,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+## 1.11.0 - 2026-12-24
+
+### Added
+
+- Prompt to Image, Character Create and Image Workflow's Camera node: the subject's place in the frame, in the left third, the centre or the right third
+- A toast at the bottom right, shown for five seconds: adding an image to a gallery closes the dialog and says so there
+
+### Changed
+
+- Header: Workflow is a top menu of its own, first in line before Images, Audio and Video, since workflows are meant to chain every kind of tool; its word opens the tool straight away. Images, Audio and Video list their main tools first: Character Create, Audio Editor and Video Editor lead their menus
+- Camera, shared by Prompt to Image, Character Create and Image Workflow: every choice is a few named steps, since the models take the camera as words. The direction goes in steps of 45° (front, ¾, profile, ¾ back and back), the height is Ground, Low, Eye, High or Top with the camera always pointing at the subject, and the lens is Wide 24 mm, Natural 50 mm or Tele 85 mm. The words name the camera's place by the body, with no cm or degrees. A camera saved the old way is read into the nearest steps, and a new camera starts as a fashion model shot: front, eye level, 85 mm, full body
+- AI image tools: the price and the Create button are at the bottom of the right panel, which is no taller than the screen and scrolls its settings. Prompts, extra details and descriptions get taller text areas. Fashion Item Extraction gives the height a row of its own
+- Character Create: Pose, Expression and Description come before Framing, the framing starts on Full body, and the camera is laid out in two columns
+- Prompt to Image and the Size node of Image Workflow: the image size is a shape (9:16, 16:9, 1:1, 3:4 or 4:3) and a resolution (1K, HD or 2K, the default), each resolution with its pixels and price for the picked shape. Changing the shape keeps the resolution
+- Add to gallery: the preview is on the left, the gallery and the category on the right, and a new category is typed above the tree
+- Character Create and its Image Workflow node: an outfit photo is held closer. Its shoes, bag, belt, hat, glasses and jewellery are named and copied, each in the same place; a logo or print on a garment, shoe or bag stays, and only a mannequin, a hanger and a watermark or text laid over the photo are left out. Hair shown with the outfit (a wig on the mannequin, with its hairpins, ribbons, flowers, crown or veil) replaces the person's own, while a bald or headless mannequin or a flat lay leaves the person's own hair as it is. An outfit shown barefoot stays barefoot, and what the photo does not show is continued plainly, with nothing new invented. The outfit is said again at the end of the prompt, and a Refine is told which image is the outfit and which is the place
+- Home page: the AI slide's demo character is Jason Tuấn
+
+### Removed
+
+- Camera: the height in cm on a pole beside a mannequin, the tilt and pan with the mouse, and the 35 mm lens. The named steps replace them
+
 ## 1.10.0 - 2026-12-23
 
 ### Added

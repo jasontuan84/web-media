@@ -7,7 +7,7 @@
 **Audio, video and image tools for creators, running 100% in the browser with WebAssembly.**
 Your files never leave your device.
 
-[![Version](https://img.shields.io/badge/version-1.10.0-8b5cf6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.11.0-8b5cf6)](CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%E2%89%A524-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-required-F69220?logo=pnpm&logoColor=white)](https://pnpm.io)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
@@ -48,7 +48,7 @@ Your files never leave your device.
 
 |              |                                                                                             |
 | ------------ | ------------------------------------------------------------------------------------------- |
-| Version      | **1.10.0** ([CHANGELOG](CHANGELOG.md))                                                       |
+| Version      | **1.11.0** ([CHANGELOG](CHANGELOG.md))                                                       |
 | Demo         | [web-media.tuanquynh.com](https://web-media.tuanquynh.com/)                                 |
 | Author       | Jason Tuan · [tuanquynh.com](https://tuanquynh.com) · jasontuan.dev@gmail.com               |
 | Requirements | Node 24+, pnpm, a browser with WebAssembly support (recent Chrome, Edge, Firefox or Safari) |
@@ -451,7 +451,7 @@ The images you keep (`src/gallery/`, page `src/pages/gallery/GalleryPage.tsx`). 
 
 - **Categories**, two levels deep, of their own in each gallery: a category of Pose is never seen in Outfit. Make, rename, move (under another top category, or to the top) and delete them; deleting one asks whether to delete its images too or keep them (they move up a level). Names are unique among siblings. The rules are pure and unit tested (`model.ts`).
 - **Images**: upload (button, or drop files on the grid) into the category shown, view, select many, download, move (to another category or gallery) and delete. All images, or only those in no category, can be listed too.
-- **Add to gallery** on every result of the AI image tools (the folder button on each image, and in the viewer, also for the outputs of Image Workflow): a dialog picks the gallery and the category, with a new category made on the spot. The tool decides the gallery picked first (`galleryForTool`): Clone Pose goes to Pose, Clone Expression to Expression, Fashion Item Extraction to Outfit, the others to Photos. The last category used in each gallery is remembered for the visit.
+- **Add to gallery** on every result of the AI image tools (the folder button on each image, and in the viewer, also for the outputs of Image Workflow): a dialog shows the image on the left and picks the gallery and the category on the right, with a new category typed above the tree. Adding closes the dialog and says so in a toast at the bottom right, for five seconds. The tool decides the gallery picked first (`galleryForTool`): Clone Pose goes to Pose, Clone Expression to Expression, Fashion Item Extraction to Outfit, the others to Photos. The last category used in each gallery is remembered for the visit.
 - **How it is saved**: IndexedDB database `webmedia-gallery` (`categories`, `items` indexed by gallery), each image a file in the site's private folder under `gallery/`, named after its SHA-256 like the projects' files; files no item points to are swept.
 
 **Results of the AI tools are not saved.** Since 1.6 only Image Workflow keeps projects. The other AI image tools keep their runs for the visit (they survive moving to another page, not a reload): add the images to keep to the Gallery, or download them. Leaving or reloading a tool with work in it (a typed form, a picked file, results, an unsaved workflow canvas) asks first (`LeaveGuard`, `useLeaveWarning`). Projects of the other tools saved by earlier versions are deleted the first time the app opens.
