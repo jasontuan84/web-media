@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+## 1.8.0 - 2026-12-23
+
 ### Added
 
 - Character Create and the Pose node of Image Workflow: five new pose sheets for women, 15 poses each, each sent with its words: Chinese dance (classical Chinese dance: arm frames, balances, a leap, seated and kneeling poses), Sword dance (a straight jian with a red tassel: salute, thrusts, guards, a split leap), Spear dance (a long spear with a red tassel: guards, thrusts, sweeps, a jump), Flowers (photo poses with a bouquet, a single rose or a peony: standing, walking, seated, kneeling, reclining) and Dreamy portrait (waist-up poses gazing upward: hands at the heart, the chin, the throat, over the head). They follow Dance and Dresses in the women's pose grid
