@@ -7,7 +7,7 @@
 **Audio, video and image tools for creators, running 100% in the browser with WebAssembly.**
 Your files never leave your device.
 
-[![Version](https://img.shields.io/badge/version-1.11.0-8b5cf6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.12.0-8b5cf6)](CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%E2%89%A524-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-required-F69220?logo=pnpm&logoColor=white)](https://pnpm.io)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
@@ -48,7 +48,7 @@ Your files never leave your device.
 
 |              |                                                                                             |
 | ------------ | ------------------------------------------------------------------------------------------- |
-| Version      | **1.11.0** ([CHANGELOG](CHANGELOG.md))                                                       |
+| Version      | **1.12.0** ([CHANGELOG](CHANGELOG.md))                                                       |
 | Demo         | [web-media.tuanquynh.com](https://web-media.tuanquynh.com/)                                 |
 | Author       | Jason Tuan · [tuanquynh.com](https://tuanquynh.com) · jasontuan.dev@gmail.com               |
 | Requirements | Node 24+, pnpm, a browser with WebAssembly support (recent Chrome, Edge, Firefox or Safari) |
@@ -243,7 +243,7 @@ Pure logic lives in `src/tools/image/convert/formats.ts`, `heif.ts` and `gif.ts`
 
 ### Prompt to Image
 
-`/tools/prompt-to-image`, in the Images category. Hidden until fal.ai is connected in Settings; the URL shows a "Connect fal.ai" screen until then.
+`/tools/prompt-to-image`, in the Images category. Hidden until an AI service (fal.ai or OpenRouter) is connected in Settings; the URL shows a connect screen until then.
 
 - **Prompt** with example prompts, a character count and Ctrl/⌘+Enter to generate.
 - **Reference images**: attach up to 4 images to edit, restyle or combine them ("put the cat from image 2 on the sofa in image 1"). Add them with the Add tile, by dropping them on the prompt card or by pasting into the prompt; a counter with four dots shows how many more fit (`2/4 · 2 more`, then `limit reached`), and extra files are left out with a notice. Each image is decoded in the image worker (HEIC and AVIF too), turned upright, scaled to 2048 px at most and re-encoded as JPEG (PNG when transparent), so EXIF, camera details and GPS location are not sent. With references, the run goes to the model's edit endpoint (`…/edit`) with the images as `image_urls` (data URIs), and each result can be attached again to keep editing. fal documents a limit of 4 for FLUX.2 Turbo and Standard edit; Pro states none, and the tool uses 4 for all.
@@ -259,11 +259,17 @@ Pure logic lives in `src/tools/image/convert/formats.ts`, `heif.ts` and `gif.ts`
 
 Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, request bodies for both services, crop, file names); the clients are in `src/ai/fal/` and `src/ai/openrouter/`, the saved keys and the default service in `src/ai/connections.ts`, and `src/tools/image/ai/prompt/run.ts` sends one image to whichever service a run is on. All are unit tested, the clients with a mocked `fetch`.
 
-**Two services.** With fal.ai and OpenRouter both connected, a "Run on" switch above the model list picks the service for this tool; Settings picks the default for all. OpenRouter runs go to its Images API (`POST /api/v1/images`) as one request with no queue: there is no cancel call, so a stopped run may still be billed, and there is no estimator, so prices are OpenRouter's list prices (read from its public model list, cached six hours) and the exact cost comes back with the result. A model on promotion shows "Free now" or "% off" in the list on either service.
+**Two services.** With fal.ai and OpenRouter both connected, a small switch beside the "Model" label picks the service for this tool; Settings picks the default for all. OpenRouter runs go to its Images API (`POST /api/v1/images`) as one request with no queue: there is no cancel call, so a stopped run may still be billed, and there is no estimator, so prices are OpenRouter's list prices and the exact cost comes back with the result.
+
+**The model block.** Three lines, the same in every AI image tool and in Image Workflow: the label with the service switch and an info button, the list, and one line about the picked model (a "Free now", "% off" or "Recommended" mark, its hint, its price). The list holds only the models the service runs for this user: one fal.ai has retired, one OpenRouter has dropped or the account's privacy settings leave out, and the models of a maker OpenRouter refused for the region are left out. The info button opens on click, and on hover with a mouse (a bottom sheet on a phone): free runs and offers, the models left out and why, a note on the price, when it was last checked and **Refresh**. A green dot on it marks an offer, an amber one a model left out.
+
+**Keeping it current** (`prompt/catalog.ts`). Supported models, prices and offers come from one catalog shared by all tools: shown at once from `localStorage` (`webmedia:ai-catalog`), read again in the background, in the browser's idle time, once older than an hour, when a tool opens and when the tab is looked at again. One request a service (OpenRouter's public image model list; fal.ai's records of the endpoints the app uses), plus one for the key's own OpenRouter list; requests in flight are shared, nothing polls on a timer, and a read that fails keeps what was known.
+
+**The run block.** What a run makes and what it costs share one row above the button; until the run can start, the button itself says what is missing ("Add a photo of a person to start"). Under it, one line says where the run goes, with what is sent and how it is billed behind "What is sent".
 
 ### Photo Remix
 
-`/tools/photo-remix`, shown only once fal.ai is connected. It recreates a template photo and swaps in only what you give it:
+`/tools/photo-remix`, shown only once an AI service is connected. It recreates a template photo and swaps in only what you give it:
 
 - **1. Template photo** (required): the photo to recreate. Its composition, camera angle, lens, light, pose, gesture, gaze, facial expression and mood are always kept.
 - **2. Swap in** (each optional): **Person** (face, hair, skin tone and body shape), **Outfit** (clothes, shoes, accessories) and **Setting** (background and location). What is not swapped comes from the template. Each slot takes a click, a drop or a paste while focused.
@@ -284,7 +290,7 @@ Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, reque
 
 ### Character Create
 
-`/tools/character-create`, shown only once fal.ai is connected. It makes a person true to their height, age and gender, on a grey studio backdrop or in a setting of your own:
+`/tools/character-create`, shown only once an AI service is connected. It makes a person true to their height, age and gender, on a grey studio backdrop or in a setting of your own:
 
 - Every image slot here and in the other AI image tools takes a click, a drop, a paste, or **From saved images** under it (see [Saved images](#saved-images)).
 - **1. Character** and **2. Outfit** (each optional): the face and hair to keep, and the clothes to wear. Without an outfit photo the person wears the QT studio set (white T-shirt with a big red "QT", white shorts, white sneakers with a red "QT"; regular fit and knee-length under 18). An outfit photo is copied garment by garment and worn as designed, with its shoes, bag, belt, hat, glasses and jewellery; a logo or print on a garment or shoe stays, and only a mannequin, a hanger and a watermark or text laid over the photo are left out. When the head in the photo has hair (a wig on the mannequin, with its hairpins, ribbons, flowers, crown or veil), that hair is part of the outfit and replaces the person's own, colour, length, style and ornaments; a bald or headless mannequin or a flat lay leaves the person's own hair as it is. An outfit shown barefoot stays barefoot. What the photo does not show (the back, the shoes of a waist-up photo) is continued plainly, with nothing new invented, so a full-body picture is truest from a full-body outfit photo. The outfit is said again at the end of the prompt, and a Refine is told which image it is.
@@ -305,7 +311,7 @@ Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, reque
 
 ### Fashion Item Extraction
 
-`/tools/fashion-extract`, shown only once fal.ai is connected. One photo of a person in, their whole outfit out, worn by a white mannequin or laid out flat:
+`/tools/fashion-extract`, shown only once an AI service is connected. One photo of a person in, their whole outfit out, worn by a white mannequin or laid out flat:
 
 - **1. Photo** (required): someone in the outfit; a full-body photo shows the shoes too.
 - **2. Show the outfit**: **On a mannequin** (the default) or **Flat lay**.
@@ -318,7 +324,7 @@ Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, reque
 
 ### Clone Pose
 
-`/tools/clone-pose`, shown only once fal.ai is connected. Any photo of a person in, the same pose on a glossy white mannequin out, as a pose reference:
+`/tools/clone-pose`, shown only once an AI service is connected. Any photo of a person in, the same pose on a glossy white mannequin out, as a pose reference:
 
 - **1. Photo with the pose** (required) and **2. Clone onto**: the female or the male mannequin (the picker shows the two studio photos in `src/tools/image/ai/pose/assets/`), and its **height**, as in Fashion Item Extraction: 175 cm for Female and 192 cm for Male to start, each kept on its own (number field, − and +, slider from 140 to 210 cm, Reset). The mannequin sent as image 2, for the look only, is drawn at the proportions of an adult that tall (`renderGuide`, as Fashion Extract's), and the prompt says the height as head lengths and leg length; the crop and the figure's size in the frame still follow the photo. A run keeps its height for Reuse, and the note on each image ends with it. The Clone Pose node of Image Workflow has the same height.
 - **The result**: the mannequin in exactly the pose, camera angle, crop and size in the frame of the photo, on a plain medium grey backdrop, darker than the mannequin so the pose stands out. What the person holds or sits, leans or rests on (a cup, a table, a sofa back) stays as a clean white 3D prop; everything else is removed: hair, clothes, jewellery, scenery, other furniture, text and watermarks. The result keeps the photo's shape.
@@ -329,7 +335,7 @@ Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, reque
 
 ### Clone Expression
 
-`/tools/clone-expression`, shown only once fal.ai is connected. Any photo of a face in, the same facial expression on a white mannequin head out, as an expression reference:
+`/tools/clone-expression`, shown only once an AI service is connected. Any photo of a face in, the same facial expression on a white mannequin head out, as an expression reference:
 
 - **1. Photo with the face** (required) and **2. Clone onto**: female or male. The expression is sculpted into the faceless glossy mannequin of Clone Pose (`src/tools/image/ai/pose/assets/mannequin-<gender>.webp`, from `docs/mannequin`); the picker shows the Neutral face of each gender's first expression sheet, as a result looks.
 - **The result**: always 1K (928×1024, the sheets' 462×514 shape), a glossy white bald mannequin head with sculpted features and no eyeballs, facing the camera, framed head, neck and top of the shoulders on a dark charcoal grey backdrop, like every face of Character Create's expression sheets. Only the expression comes from the photo: not the identity, hair, make-up, head angle, hands or background.
@@ -345,7 +351,7 @@ Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, reque
 
 ### Image Workflow
 
-`/tools/image-workflow`, shown only once fal.ai is connected, as Workflow in the header: a top menu of its own, first in line before Images, Audio and Video, because workflows are meant to chain every kind of tool. The AI image tools as nodes on a canvas, so one tool's result can feed the next:
+`/tools/image-workflow`, shown only once an AI service is connected, as Workflow in the header: a top menu of its own, first in line before Images, Audio and Video, because workflows are meant to chain every kind of tool. The AI image tools as nodes on a canvas, so one tool's result can feed the next:
 
 - **Nodes**: Image (upload, or pick from [Saved images](#saved-images) or [your characters](#personalization-characters)) and Text feed the tool nodes Prompt to Image, Photo Remix, Fashion Extract, Clone Pose, Clone Expression and Character Create, which write the prompt for free. Size and Camera set the picture. **Pose** and **Expression** give Character Create its pose and face: a pick from the reference sheets or your own, words, or an image wired in such as the picked result of a Clone Pose (its name and what it rests on come along); they follow the gender of the Character Create they feed. **Generate** renders a recipe with its own model, images per run, format and seed: the only node that costs money. **Output** keeps every run, newest first, marked when made with older settings, until you delete it; click an image for the viewer, tick one to send it on. Preview shows a prompt, Note is for yourself, Group frames nodes.
 - **Run** on a Generate card or in its settings renders that Generate only. A node that stops the run (an Image node without an image, a missing input) is marked in red, selected and brought into view, and the Generate says where it stopped.
@@ -439,17 +445,17 @@ When logic is needed that ffmpeg does not offer (for example silence detection),
 The gear in the header opens `/settings`:
 
 - **Appearance**: Light, Dark or System theme, with previews. The choice is shared app-wide (`useTheme` is one store) and System follows the device live.
-- **AI Connect** (`/settings#ai`): paste a fal.ai key, then **Save and test**. The key is saved only once fal accepts it: the test lists one model (`GET https://api.fal.ai/v1/models?limit=1`), which is free. Once connected, the page shows the masked key, the balance and the tools it unlocks, with Test connection, Replace key and Remove key.
+- **AI Connect** (`/settings#ai`): two services, fal.ai and OpenRouter, each with its own card. Paste a key, then **Save and test**; OpenRouter can also be connected by signing in at openrouter.ai (OAuth PKCE), with nothing to copy. A key is saved only once the service accepts it; the test is free (`GET https://api.fal.ai/v1/models?limit=1`, `GET https://openrouter.ai/api/v1/key`). Once connected, a card shows the masked key and the balance, with Test connection, Replace key and Remove key. With both connected, **Default service** picks the one image generation runs on; each tool can still be switched on its own.
 
-**Where the key goes.** It is kept in `localStorage` (`webmedia:fal`) in this browser only. WebMedia has no server: the key is sent only to fal.ai, from the browser, over HTTPS, as `Authorization: Key …`, when testing, pricing, reading the balance or generating. The page says so above the field. Anyone with access to the browser profile can read `localStorage`, so the page also advises removing the key on shared computers.
+**Where the keys go.** They are kept in `localStorage` (`webmedia:fal`, `webmedia:openrouter`) in this browser only and are never synced. WebMedia has no server: a key is sent only to its own service, from the browser, over HTTPS, when testing, pricing, reading the balance or generating. Anyone with access to the browser profile can read `localStorage`, so the page also advises removing the keys on shared computers.
 
-**Balance.** The header shows fal's logo and credit next to the gear, so each provider's credit stays recognisable once more are added (providers, with their logos and links, live in `src/ai/providers.tsx`) (`GET /v1/account/billing?expand=credits`), refreshed after each run and when the tab regains focus. Reading it needs a key with fal's `billing:usage:read` permission; with a key that can only run models, the chip shows "fal.ai" and Settings explains why. Prices work with any key.
+**Balance.** The header shows one pill with the logo and credit of every connected service, the default one ringed (only the default on a phone), refreshed after each run and when the tab regains focus (fal.ai: `GET /v1/account/billing?expand=credits`, which needs a key with the `billing:usage:read` permission; OpenRouter: `GET /api/v1/credits`, else the key's remaining limit). Providers, with their logos and links, live in `src/ai/providers.tsx`. Prices work with any key.
 
-**Unlocking.** Tools with `requires: 'fal'` in the registry are hidden from the header's menus until a key passes the test; they do not appear in the Images menu at all. The home page's AI slide leads to Settings until then. Settings lists what connecting unlocks. fal sends CORS headers on `api.fal.ai`, `queue.fal.run` and `fal.media`, so these calls work under the page's COEP policy.
+**Unlocking.** Tools with `requires: 'fal'` in the registry are hidden from the header's menus until one of the services passes the test. The home page's AI slide leads to Settings until then. Settings lists what connecting unlocks. Both services send CORS headers, so these calls work under the page's COEP policy.
 
 ## Gallery
 
-The images you keep (`src/gallery/`, page `src/pages/gallery/GalleryPage.tsx`). Shown, like the AI tools, once fal.ai is connected: **Gallery** in the top menu opens one of five galleries, **Location**, **Pose**, **Expression**, **Outfit** and **Photos** (`/gallery/<kind>`).
+The images you keep (`src/gallery/`, page `src/pages/gallery/GalleryPage.tsx`). Shown, like the AI tools, once an AI service is connected: **Gallery** in the top menu opens one of five galleries, **Location**, **Pose**, **Expression**, **Outfit** and **Photos** (`/gallery/<kind>`).
 
 - **Categories**, two levels deep, of their own in each gallery: a category of Pose is never seen in Outfit. Make, rename, move (under another top category, or to the top) and delete them; deleting one asks whether to delete its images too or keep them (they move up a level). Names are unique among siblings. The rules are pure and unit tested (`model.ts`).
 - **Images**: upload (button, or drop files on the grid) into the category shown, view, select many, download, move (to another category or gallery) and delete. All images, or only those in no category, can be listed too.
@@ -462,7 +468,7 @@ The images you keep (`src/gallery/`, page `src/pages/gallery/GalleryPage.tsx`). 
 
 Optional, for one person on several devices (`src/sync/`, Settings › Sync). Without signing in, everything stays on the device as before.
 
-- **What syncs**: the Gallery (categories and images), saved workflows with their runs, Characters, custom poses and expressions, workflow templates and the Video Editor's saved looks, text styles and colours (`scopes.ts`, an explicit list). **Never synced**: the fal.ai key (typed on each device; a test guards it), sync's own sign-in, caches and each device's options and layout.
+- **What syncs**: the Gallery (categories and images), saved workflows with their runs, Characters, custom poses and expressions, workflow templates and the Video Editor's saved looks, text styles and colours (`scopes.ts`, an explicit list). **Never synced**: the fal.ai and OpenRouter keys (typed on each device; a test guards it), sync's own sign-in, caches and each device's options and layout.
 - **Where**: the app's hidden folder in your Google Drive (scope `drive.appdata`; nothing else of the Drive is read). Each scope is one manifest file, `m-<scope>.json`; each image is one file, `f-<sha256>.<ext>`, sent once.
 - **How**: the data in the browser stays the working copy (offline too); Drive is where devices meet. A pass compares, for every record, the version of the last pass on this device, the one here and the one in Drive (`merge.ts`, unit tested), with revision numbers, not clocks. Deletes travel as tombstones. A record changed on two devices since they last synced keeps Drive's version and a copy of this device's, marked "(conflict)"; saved lists (templates, looks) are merged by id. Files go before the manifest that names them, both ways, so a pass cut off anywhere is safe. Passes run on sign-in, when the tab comes back, every minute while shown and a few seconds after something is saved; one at a time across tabs. **Auto sync** can be turned off per device (Settings › Sync): then only Sync now (or the header's cloud, which counts what waits) runs a pass. Stores read their data again when sync or another tab changes it (`src/lib/changes.ts`).
 - **Where things stand**: Gallery images and categories, workflows and Characters carry a small mark: synced (in Drive as here), waiting (changed since the last pass) or only on this device. The mark compares each record's fingerprint with the one of the last pass, so it is exact. Settings › Sync shows, for each kind of data, how many records are in each state and what the last pass moved, and while a pass runs, which kind of data and which step (images counted).
@@ -492,7 +498,7 @@ A picker of every image this browser keeps, to use one again as an input without
 
 ## Characters
 
-**Characters** (`/tools/characters`) sits in the header's **Gallery** menu, shown only once fal.ai is connected in Settings, like the AI tools. Characters are people you describe once and pick again in the AI image tools, so every picture keeps the same person without filling the same inputs each time.
+**Characters** (`/tools/characters`) sits in the header's **Gallery** menu, shown only once an AI service is connected in Settings, like the AI tools. Characters are people you describe once and pick again in the AI image tools, so every picture keeps the same person without filling the same inputs each time.
 
 - **A character** is one photo (prepared like any reference: upright, scaled to 1536 px at most, without metadata), a name, gender, age, height in cm and free notes (what the photo does not show: marks, style, what they always wear). The photo can be chosen, dropped, pasted or picked from [Saved images](#saved-images). One photo keeps the tools' logic as it is: it is sent exactly as a photo chosen in the tool would be.
 - **The library** is a gallery of portrait cards, newest first (searchable past six), with an editor for each: the photo on the left, the details on the right, the usual height range for the age as a hint, and a warning before leaving unsaved changes.
@@ -557,7 +563,9 @@ src/
     image/ai/camera/      Camera settings, shot words, contradiction check and panel, shared by the workflow and tools
     image/ai/assets/      Saved images: results, photos used, poses and expressions, and their picker
     personal/characters/  Characters: the user's people (photo, body, notes), library, editor and picker
-  ai/fal/                 fal.ai client (test, queue, media, balance, price estimate), key store
+  ai/                     Connections (keys, default service, a tool's pick), balances, providers, shared errors
+  ai/fal/                 fal.ai client (test, queue, media, balance, price estimate)
+  ai/openrouter/          OpenRouter client (key test, sign-in, images, vision, balance)
   ai/projects/            Saved projects of the AI tools: IndexedDB, store, zip export and import
   sw.ts                   Service worker: precache, runtime cache, COOP/COEP, share target
   pwa/                    Install prompt, update and offline notices, opened and shared files

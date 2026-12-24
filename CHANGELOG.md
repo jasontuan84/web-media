@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+## 1.12.0 - 2026-12-24
+
 ### Added
 
 - OpenRouter as a second AI service next to fal.ai. Settings, AI Connect lists both: connect OpenRouter by signing in at openrouter.ai (nothing to copy) or by pasting a key, and see each service's key, balance and test. With both connected, "Default for image generation" picks the one new runs start on
