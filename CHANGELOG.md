@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Added
+
+- Google Gemini as a third AI service, with a Google AI Studio key (Settings, AI Connect). Images are made by Google's own Gemini API, at its own prices: Nano Banana 3, 2.1, Pro, 2, 2 Lite and the first Nano Banana, three of which only Google runs. Reading a pose, an expression or an outfit goes to Gemini Flash under the same key
+- Gemini's prices come from Google's token rates, and each run shows its actual cost, worked out from the tokens Google counted. Image models have no free tier there: a run on a key without billing is refused, costs nothing, and says how to set billing up. Google reports no balance, so the header shows the service without an amount
+- The model list on Gemini holds only the models the key can call, read from Google's model list
+
+### Changed
+
+- The service switch beside the "Model" label names only the picked service once three are connected; the others show as their logo
+
 ## 1.12.0 - 2026-12-24
 
 ### Added

@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { ServiceId } from '@/ai/connections'
+import { listModels } from '@/ai/gemini/client'
 import { type ModelId, models, modelsOn } from './options'
 
 /**
@@ -12,7 +13,8 @@ import { type ModelId, models, modelsOn } from './options'
  * - Read again in the background, when the browser is idle, once it is older
  *   than an hour: when a tool opens, and when the tab is looked at again.
  * - One request per service (OpenRouter's image model list; fal.ai's records
- *   of the endpoints the app uses), plus one for the key's own model list.
+ *   of the endpoints the app uses; Google's list of the models a key can call),
+ *   plus one for the key's own OpenRouter list.
  *   Requests in flight are shared, and there is no timer polling.
  * - A read that fails keeps what was known and is tried again next time.
  * - "Refresh" in the model list's info reads it all again on demand.
@@ -165,6 +167,13 @@ async function readAccount(key: string) {
   emit()
 }
 
+/** The models a Gemini API key can call: the list is the key's own, so it is kept by key. */
+async function readGemini(key: string) {
+  const ids = await listModels(key)
+  if (ids.length) accounts.set(`gemini:${key}`, { at: Date.now(), ids })
+  emit()
+}
+
 /** One read at a time per source; a failure keeps what was known. */
 function once(name: string, read: () => Promise<void>): Promise<void> {
   let running = inflight.get(name)
@@ -187,6 +196,10 @@ const stale = (at: number | undefined) => !at || Date.now() - at > FRESH
 export function refreshCatalog(service: ServiceId, key?: string, force = false): Promise<unknown> {
   if (service === 'fal')
     return force || stale(catalog.fal?.at) ? once('fal', readFal) : Promise.resolve()
+  if (service === 'gemini')
+    return key && (force || stale(accounts.get(`gemini:${key}`)?.at))
+      ? once(`gemini:${key}`, () => readGemini(key))
+      : Promise.resolve()
   return Promise.all([
     force || stale(catalog.openrouter?.at) ? once('openrouter', readOpenRouter) : undefined,
     key && (force || stale(accounts.get(key)?.at))
@@ -217,21 +230,32 @@ export interface CatalogView {
   fal?: FalCatalog
   /** The ids of the key's own OpenRouter list, when it has been read. */
   accountIds?: string[]
+  /** The ids of the models the Gemini API key can call, when they have been read. */
+  geminiIds?: string[]
   /** When this service's catalog was last read (ms since epoch). */
   updatedAt?: number
   refreshing: boolean
 }
 
 export function catalogView(service: ServiceId, key?: string): CatalogView {
+  const gemini = key ? accounts.get(`gemini:${key}`) : undefined
   return {
     openrouter: catalog.openrouter,
     fal: catalog.fal,
     accountIds: key ? accounts.get(key)?.ids : undefined,
-    updatedAt: service === 'fal' ? catalog.fal?.at : catalog.openrouter?.at,
+    geminiIds: gemini?.ids,
+    updatedAt:
+      service === 'fal'
+        ? catalog.fal?.at
+        : service === 'gemini'
+          ? gemini?.at
+          : catalog.openrouter?.at,
     refreshing:
       service === 'fal'
         ? inflight.has('fal')
-        : inflight.has('openrouter') || (!!key && inflight.has(`account:${key}`)),
+        : service === 'gemini'
+          ? !!key && inflight.has(`gemini:${key}`)
+          : inflight.has('openrouter') || (!!key && inflight.has(`account:${key}`)),
   }
 }
 

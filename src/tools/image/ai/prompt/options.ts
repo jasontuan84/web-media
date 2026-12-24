@@ -227,6 +227,9 @@ export type ModelId =
   | 'nano-banana-3'
   | 'seedream'
   | 'gpt-image-2'
+  | 'nano-banana-2.1'
+  | 'nano-banana-2'
+  | 'nano-banana-2-lite'
 
 export type ModelFamily = 'FLUX.2' | 'Nano Banana' | 'Seedream' | 'GPT Image'
 
@@ -264,6 +267,39 @@ export interface OpenRouterModel {
 }
 
 /**
+ * A model on Google's own Gemini API: its id there, what it takes, and how it
+ * is billed. Everything is tokens: an image going in or coming out is a fixed
+ * number of them, and thinking is billed as output text. From Google's price
+ * list and image guide, December 2026. There is no free tier for image models.
+ */
+export interface GeminiModel {
+  id: string
+  /** How many reference images it takes. */
+  maxImages: number
+  /** The resolutions it takes; without any, it makes about a megapixel and takes none. */
+  sizes?: ('1K' | '2K' | '4K')[]
+  /** USD per token: text and images in, text and thinking out, image out. */
+  rates: { input: number; text: number; image: number }
+  /** Output tokens of one image of this size. */
+  imageTokens: (size: { width: number; height: number }) => number
+  /** Input tokens of one reference image. */
+  inputTokens: number
+  /** Thinking tokens of one image at the model's default level, an estimate. */
+  thinkingTokens: number
+}
+
+/** The resolution asked of a Gemini model for a size: the smallest it has that covers it. */
+export function geminiSize(remote: GeminiModel, width: number, height: number) {
+  if (!remote.sizes) return undefined
+  const wanted = nanoResolution(width, height)
+  const order = ['1K', '2K', '4K'] as const
+  return (
+    remote.sizes.find((size) => order.indexOf(size) >= order.indexOf(wanted)) ??
+    remote.sizes[remote.sizes.length - 1]
+  )
+}
+
+/**
  * How a model takes the size: FLUX.2 and Seedream take width and height;
  * Nano Banana takes an aspect ratio (and Pro and 3 a 1K, 2K or 4K resolution).
  */
@@ -283,6 +319,8 @@ export interface ModelInfo {
   editEndpoint: string
   /** The same model on OpenRouter, when it is offered there. */
   openrouter?: OpenRouterModel
+  /** The same model on Google's Gemini API, when it is offered there. */
+  gemini?: GeminiModel
   /**
    * How many images its edit endpoint takes. fal documents 4 for FLUX.2
    * Turbo and Standard, 10 for Seedream 4.5 and 14 references for Nano Banana
@@ -337,6 +375,12 @@ const COMMON_RATIOS = ['21:9', '16:9', '3:2', '4:3', '5:4', '1:1', '4:5', '3:4',
 
 /** Output tokens of one Nano Banana Pro image on Google's own pricing: 1,120 up to 2K, 2,000 at 4K. */
 const NANO_PRO_IMAGE_TOKENS = { '1K': 1120, '2K': 1120, '4K': 2000 } as const
+
+/** Output tokens of one Nano Banana 2 or 2.1 image on Google's pricing. */
+const NANO2_IMAGE_TOKENS = { '1K': 1120, '2K': 1680, '4K': 2520 } as const
+
+const resolutionOf = (size: { width: number; height: number }) =>
+  nanoResolution(size.width, size.height)
 
 export const models: Record<ModelId, ModelInfo> = {
   turbo: {
@@ -412,6 +456,14 @@ export const models: Record<ModelId, ModelInfo> = {
       listed: 0.00003,
       units: () => 1290,
     },
+    gemini: {
+      id: 'gemini-2.5-flash-image',
+      maxImages: 3,
+      rates: { input: 0.3e-6, text: 2.5e-6, image: 30e-6 },
+      imageTokens: () => 1290,
+      inputTokens: 258,
+      thinkingTokens: 0,
+    },
   },
   'nano-banana-pro': {
     id: 'nano-banana-pro',
@@ -435,6 +487,15 @@ export const models: Record<ModelId, ModelInfo> = {
       rate: 120e-6,
       listed: 0.00012,
       units: (size) => NANO_PRO_IMAGE_TOKENS[nanoResolution(size.width, size.height)],
+    },
+    gemini: {
+      id: 'gemini-3-pro-image',
+      maxImages: 14,
+      sizes: ['1K', '2K', '4K'],
+      rates: { input: 2e-6, text: 12e-6, image: 120e-6 },
+      imageTokens: (size) => NANO_PRO_IMAGE_TOKENS[resolutionOf(size)],
+      inputTokens: 560,
+      thinkingTokens: 0,
     },
   },
   'nano-banana-3': {
@@ -462,6 +523,15 @@ export const models: Record<ModelId, ModelInfo> = {
       rate: 30e-6,
       listed: 0.00003,
       units: (size) => NANO3_IMAGE_TOKENS[nanoResolution(size.width, size.height)],
+    },
+    gemini: {
+      id: 'gemini-nano-banana-3',
+      maxImages: 14,
+      sizes: ['1K', '2K', '4K'],
+      rates: { input: 1.5e-6, text: 7.5e-6, image: 30e-6 },
+      imageTokens: (size) => NANO3_IMAGE_TOKENS[resolutionOf(size)],
+      inputTokens: NANO3_INPUT_TOKENS.image,
+      thinkingTokens: NANO3_THINKING_TOKENS,
     },
   },
   seedream: {
@@ -517,11 +587,84 @@ export const models: Record<ModelId, ModelInfo> = {
       units: (size) => (size.width === size.height ? 1056 : 1584),
     },
   },
+  // On Google's Gemini API only.
+  'nano-banana-2.1': {
+    id: 'nano-banana-2.1',
+    family: 'Nano Banana',
+    label: '2.1',
+    name: 'Nano Banana 2.1',
+    hint: 'Fast and consistent, the same price as 3',
+    endpoint: '',
+    editEndpoint: '',
+    maxImages: 14,
+    sizing: 'ratio',
+    inputRate: 0,
+    tokens: true,
+    price: () => Number.NaN,
+    gemini: {
+      id: 'gemini-nano-banana-2.1',
+      maxImages: 14,
+      sizes: ['1K', '2K', '4K'],
+      rates: { input: 1.5e-6, text: 7.5e-6, image: 30e-6 },
+      imageTokens: (size) => NANO2_IMAGE_TOKENS[resolutionOf(size)],
+      inputTokens: 1120,
+      thinkingTokens: NANO3_THINKING_TOKENS,
+    },
+  },
+  'nano-banana-2': {
+    id: 'nano-banana-2',
+    family: 'Nano Banana',
+    label: '2',
+    name: 'Nano Banana 2',
+    hint: 'The generation before: quick, costs more than 3',
+    endpoint: '',
+    editEndpoint: '',
+    maxImages: 14,
+    sizing: 'ratio',
+    inputRate: 0,
+    tokens: true,
+    price: () => Number.NaN,
+    gemini: {
+      id: 'gemini-3.1-flash-image',
+      maxImages: 14,
+      sizes: ['1K', '2K', '4K'],
+      rates: { input: 0.5e-6, text: 3e-6, image: 60e-6 },
+      imageTokens: (size) => NANO2_IMAGE_TOKENS[resolutionOf(size)],
+      inputTokens: 1120,
+      thinkingTokens: 0,
+    },
+  },
+  'nano-banana-2-lite': {
+    id: 'nano-banana-2-lite',
+    family: 'Nano Banana',
+    label: '2 Lite',
+    name: 'Nano Banana 2 Lite',
+    hint: 'Fastest and cheapest, 1K, best with one photo',
+    endpoint: '',
+    editEndpoint: '',
+    maxImages: 3,
+    sizing: 'ratio',
+    inputRate: 0,
+    tokens: true,
+    price: () => Number.NaN,
+    gemini: {
+      id: 'gemini-3.1-flash-lite-image',
+      maxImages: 3,
+      sizes: ['1K'],
+      rates: { input: 0.25e-6, text: 1.5e-6, image: 30e-6 },
+      imageTokens: () => 1120,
+      inputTokens: 1120,
+      thinkingTokens: 0,
+    },
+  },
 }
 
 export const modelOrder: ModelId[] = [
   'nano-banana-3',
+  'nano-banana-2.1',
   'nano-banana-pro',
+  'nano-banana-2',
+  'nano-banana-2-lite',
   'nano-banana',
   'pro',
   'dev',
@@ -532,7 +675,8 @@ export const modelOrder: ModelId[] = [
 
 /** Whether a service runs a model. */
 export function runsOn(service: ServiceId, model: ModelId): boolean {
-  return service === 'fal' ? models[model].endpoint !== '' : !!models[model].openrouter
+  if (service === 'fal') return models[model].endpoint !== ''
+  return service === 'gemini' ? !!models[model].gemini : !!models[model].openrouter
 }
 
 /** The models a service runs, in the picker's order. */
@@ -548,7 +692,9 @@ export function modelOn(service: ServiceId, model: ModelId): ModelId {
 /** How many reference images a model takes on a service. */
 export function maxImagesOn(service: ServiceId, model: ModelId): number {
   return (
-    (service === 'openrouter' && models[model].openrouter?.maxImages) || models[model].maxImages
+    (service === 'openrouter' && models[model].openrouter?.maxImages) ||
+    (service === 'gemini' && models[model].gemini?.maxImages) ||
+    models[model].maxImages
   )
 }
 
@@ -564,6 +710,13 @@ export function listPriceOn(
 ): number {
   const remote = models[model].openrouter
   if (service === 'openrouter' && remote) return (rate ?? remote.rate) * remote.units(size)
+  const google = models[model].gemini
+  if (service === 'gemini' && google)
+    return (
+      google.imageTokens(size) * google.rates.image +
+      google.thinkingTokens * google.rates.text +
+      NANO3_INPUT_TOKENS.prompt * google.rates.input
+    )
   return models[model].price(size)
 }
 
@@ -669,6 +822,20 @@ export function openrouterInput(model: ModelId, request: ImageRequest): Record<s
   }
 }
 
+/** One image asked of the Gemini API: only the settings the model takes. */
+export function geminiInput(model: ModelId, request: ImageRequest) {
+  const remote = models[model].gemini
+  if (!remote) throw new Error(`${models[model].name} is not on the Gemini API.`)
+  const { prompt, width, height, imageUrls = [] } = request
+  return {
+    model: remote.id,
+    prompt,
+    images: imageUrls.slice(0, remote.maxImages),
+    aspectRatio: nearestRatio(width, height),
+    imageSize: geminiSize(remote, width, height),
+  }
+}
+
 export type OutputFormat = 'png' | 'jpeg'
 
 export interface PromptOptions {
@@ -709,7 +876,9 @@ export const MAX_PROMPT = 2000
 export function sanitizeOptions(value: unknown): PromptOptions {
   const v = (value && typeof value === 'object' ? value : {}) as Partial<PromptOptions>
   return {
-    ...(v.service === 'fal' || v.service === 'openrouter' ? { service: v.service } : {}),
+    ...(v.service === 'fal' || v.service === 'openrouter' || v.service === 'gemini'
+      ? { service: v.service }
+      : {}),
     size: v.size && v.size in sizes ? v.size : defaultOptions.size,
     model: savedModel(v),
     count: [1, 2, 3, 4].includes(v.count as number) ? (v.count as PromptOptions['count']) : 1,
@@ -787,6 +956,10 @@ export function referencesCost(
 ) {
   // OpenRouter bills input images by tokens, a fraction of a cent each, or not at all.
   if (service === 'openrouter') return 0
+  // Google bills each input image as a fixed number of tokens, whatever its size.
+  const google = models[model].gemini
+  if (service === 'gemini')
+    return google ? references.length * google.inputTokens * google.rates.input : 0
   // Nano Banana 3 bills each image as input tokens, whatever its size.
   if (model === 'nano-banana-3')
     return references.length * NANO3_INPUT_TOKENS.image * NANO3_RATES.input

@@ -36,9 +36,29 @@ function OpenRouterLogo({ className }: { className?: string }) {
   )
 }
 
+/** A four-point spark for Google Gemini on a light tile: drawn here, not Google's own artwork. */
+function GeminiLogo({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      role="img"
+      aria-label="Google Gemini"
+      className={cn('shrink-0', className)}
+    >
+      <rect width="64" height="64" rx="15" fill="#eef3fe" />
+      <path
+        fill="#3b6ff5"
+        d="M32 10c1.6 11.6 10.4 20.4 22 22-11.6 1.6-20.4 10.4-22 22-1.6-11.6-10.4-20.4-22-22 11.6-1.6 20.4-10.4 22-22Z"
+      />
+    </svg>
+  )
+}
+
 export interface AiProvider {
   id: ServiceId
   name: string
+  /** A shorter name where room is tight. */
+  short?: string
   Logo: ComponentType<{ className?: string }>
   /** One line under the name in Settings. */
   description: string
@@ -50,6 +70,8 @@ export interface AiProvider {
   billingUrl: string
   billingLabel: string
   keyPlaceholder: string
+  /** The service reports no balance: where to look instead is `billingUrl`. */
+  noBalance?: true
 }
 
 /**
@@ -80,5 +102,20 @@ export const providers: Record<ServiceId, AiProvider> = {
     billingUrl: 'https://openrouter.ai/settings/credits',
     billingLabel: 'openrouter.ai/settings/credits',
     keyPlaceholder: 'sk-or-v1-…',
+  },
+  gemini: {
+    id: 'gemini',
+    name: 'Google Gemini',
+    short: 'Gemini',
+    Logo: GeminiLogo,
+    description:
+      'Nano Banana straight from Google, at its own prices. Images need a paid project; reading photos is free.',
+    tagline: 'Nano Banana at Google’s own price',
+    keysUrl: 'https://aistudio.google.com/api-keys',
+    keysLabel: 'aistudio.google.com/api-keys',
+    billingUrl: 'https://aistudio.google.com/billing',
+    billingLabel: 'aistudio.google.com/billing',
+    keyPlaceholder: 'Paste your Gemini API key',
+    noBalance: true,
   },
 }

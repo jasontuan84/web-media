@@ -65,7 +65,7 @@ describe('OpenRouter client', () => {
 
 describe('the default service', () => {
   const key = { key: 'k', verifiedAt: 1 }
-  const none = { fal: null, openrouter: null, preferred: null, picks: {} }
+  const none = { fal: null, openrouter: null, gemini: null, preferred: null, picks: {} }
 
   it('is the picked one only while it is connected', () => {
     expect(defaultServiceOf(none)).toBeNull()

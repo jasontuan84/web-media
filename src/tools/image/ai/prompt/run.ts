@@ -1,9 +1,11 @@
 import { getConnection, type ServiceId } from '@/ai/connections'
 import { AiError } from '@/ai/errors'
 import { fetchMedia, type QueueState, runQueued } from '@/ai/fal/client'
+import { describe as geminiDescribe, generateImage as geminiImage } from '@/ai/gemini/client'
 import { describe, generateImage } from '@/ai/openrouter/client'
 import { isRegionError, markRegionBlocked } from './availability'
 import {
+  geminiInput,
   type ImageRequest,
   type ModelId,
   modelInput,
@@ -39,8 +41,8 @@ interface FalImages {
 
 /**
  * Makes one image on the run's service, whatever the model: fal.ai through
- * its queue (the edit endpoint as soon as images are attached), OpenRouter in
- * one request. A model the service does not run gives way to the recommended one.
+ * its queue (the edit endpoint as soon as images are attached), OpenRouter
+ * and Google's Gemini API in one request. A model the service does not run gives way to the recommended one.
  */
 export async function runImage(
   model: ModelId,
@@ -64,6 +66,14 @@ export async function runImage(
         403,
       )
     }
+  }
+  if (service === 'gemini') {
+    // One request, no queue. Google returns PNG or JPEG as it sees fit.
+    onState?.({ status: 'IN_PROGRESS' })
+    const remote = models[picked].gemini
+    if (!remote) throw new AiError('input', `${models[picked].name} is not on the Gemini API.`)
+    const result = await geminiImage(key, geminiInput(picked, request), remote.rates, signal)
+    return { blob: result.blob, seed: undefined, flagged: false, cost: result.cost }
   }
   const info = models[picked]
   const result = await runQueued<FalImages>(
@@ -104,6 +114,13 @@ export async function describeImages(
   { service, key, signal }: { service: ServiceId; key: string; signal?: AbortSignal },
 ): Promise<string> {
   if (service === 'openrouter') return describe(key, request, signal)
+  if (service === 'gemini')
+    // The same models under Google's own names: "google/gemini-3.8-flash" is "gemini-3.8-flash".
+    return geminiDescribe(
+      key,
+      { ...request, model: request.model.replace(/^google\//, '') },
+      signal,
+    )
   const result = await runQueued<{ output?: string }>(
     DESCRIBE_ENDPOINT,
     {

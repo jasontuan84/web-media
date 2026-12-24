@@ -36,7 +36,7 @@ const heading =
 
 /**
  * The service and model of an AI tool, in three lines: the label with the
- * service switch (shown with two services connected) and an info button, the
+ * service switch (shown with more than one service connected) and an info button, the
  * list of the models that service runs for this user, each with its price,
  * and one line about the picked model. Offers, models left out and why, and
  * when it was all last read sit behind the info button.
@@ -106,8 +106,10 @@ export function ModelSelect({ value, onChange, priceOf, run, disabled, note }: P
             <legend className="sr-only">Run on</legend>
             <div className="flex rounded-lg bg-zinc-900/[0.05] p-0.5 dark:bg-white/[0.06]">
               {run.choices.map((choice) => {
-                const { name, Logo } = providers[choice]
+                const { name, short, Logo } = providers[choice]
                 const checked = choice === service
+                // With three services only the picked one is named: the others are their logo.
+                const named = checked || run.choices.length < 3
                 return (
                   <label
                     key={choice}
@@ -127,7 +129,7 @@ export function ModelSelect({ value, onChange, priceOf, run, disabled, note }: P
                       onChange={() => run.setService(choice)}
                     />
                     <Logo className="size-3.5 rounded-[4px]" />
-                    {name}
+                    <span className={cn(!named && 'sr-only')}>{short ?? name}</span>
                   </label>
                 )
               })}
@@ -225,6 +227,17 @@ export function ModelSelect({ value, onChange, priceOf, run, disabled, note }: P
                   List them again to retry
                 </button>
               )}
+            </div>
+          )}
+
+          {service === 'gemini' && (
+            <div className="space-y-1">
+              <p className={heading}>On Google’s Gemini API</p>
+              <p>
+                Image models have no free tier: the key’s project needs billing set up. Billed by
+                tokens, and each run shows its actual cost. Every image carries an invisible SynthID
+                watermark.
+              </p>
             </div>
           )}
 

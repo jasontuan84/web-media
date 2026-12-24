@@ -20,6 +20,8 @@ function describe(service: ServiceId, state: BalanceState, isDefault: boolean): 
   const { name, billingLabel } = providers[service]
   const balance = shown(state)
   const tail = isDefault ? ' (default)' : ''
+  if (providers[service].noBalance)
+    return `${name}${tail}: connected. Google shows the balance only at ${billingLabel}`
   if (state.status === 'forbidden') return `${name}${tail}: this key cannot read the balance`
   if (state.status === 'error') return `${name}${tail}: ${state.message}`
   if (!balance) return `${name}${tail}`
@@ -47,7 +49,7 @@ function Part({
       <Logo
         className={cn(
           'size-6 rounded-full',
-          // With two services, a ring marks the default one.
+          // With several services, a ring marks the default one.
           !only && isDefault && 'ring-2 ring-purple-500 ring-offset-1 ring-offset-transparent',
         )}
       />
@@ -85,6 +87,7 @@ export function AiBalance() {
   const states: Record<ServiceId, BalanceState> = {
     fal: useBalance('fal'),
     openrouter: useBalance('openrouter'),
+    gemini: useBalance('gemini'),
   }
   const connected = serviceIds.filter((id) => connections[id])
   if (!connected.length) return null

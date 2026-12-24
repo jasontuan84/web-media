@@ -11,6 +11,7 @@ import { type ModelId, modelOrder, models, modelsOn, RECOMMENDED_MODEL } from '.
  * - OpenRouter's public image model list: a model that is gone or past its end date.
  * - OpenRouter's list for this key: a model the account's privacy settings or
  *   guardrails leave out.
+ * - Google's list of the models a Gemini API key can call: a model that is not on it.
  * - OpenRouter's refusals: providers do not serve every country, and
  *   OpenRouter only says so when a run is refused ("not available in your
  *   region"). The provider is remembered and its models leave the list.
@@ -80,6 +81,13 @@ export function hiddenOn(service: ServiceId, view: Partial<CatalogView> = {}): H
   const hidden: Hidden = {}
   if (service === 'fal') {
     for (const model of view.fal?.retired ?? []) hidden[model] = 'retired'
+    return hidden
+  }
+  if (service === 'gemini') {
+    for (const model of modelsOn('gemini')) {
+      const id = models[model].gemini?.id
+      if (id && view.geminiIds && !view.geminiIds.includes(id)) hidden[model] = 'retired'
+    }
     return hidden
   }
   for (const model of modelsOn('openrouter')) {

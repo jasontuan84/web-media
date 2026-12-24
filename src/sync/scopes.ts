@@ -109,6 +109,7 @@ export const SYNCED_LOCAL_KEYS = [
 const NEVER_SYNCED = [
   'webmedia:fal',
   'webmedia:openrouter',
+  'webmedia:gemini',
   'webmedia:sync-account',
   'webmedia:sync-auto',
   'webmedia:sync-device',

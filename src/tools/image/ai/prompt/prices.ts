@@ -16,6 +16,15 @@ import {
 
 export type PriceSource = 'account' | 'public' | 'list' | 'tokens' | 'openrouter'
 
+/** Every source has the same words on a service that has one way of pricing. */
+const same = (text: string): Record<PriceSource, string> => ({
+  account: text,
+  public: text,
+  list: text,
+  tokens: text,
+  openrouter: text,
+})
+
 /** A model that costs less than its list price right now, or nothing. */
 export type Deal = { kind: 'free' } | { kind: 'sale'; percent: number }
 
@@ -165,6 +174,17 @@ export function usePrices(service: ServiceId | null, key: string | undefined): P
       ),
     }
   }
+  if (service === 'gemini') {
+    // Google has no estimator and no promotions to read: its list prices, by tokens.
+    const priceAt: Prices['priceAt'] = (model, size) => listPriceOn('gemini', model, size)
+    return {
+      price: (model, size) => priceAt(model, sizes[size]),
+      priceAt,
+      sourceOf: () => 'tokens',
+      dealOf: () => undefined,
+      freeElsewhere: [],
+    }
+  }
   const prices = table && table.key === key ? table : null
   return {
     price: (model, size) => prices?.prices[`${model}:${size}`] ?? listPrice(model, size),
@@ -203,4 +223,7 @@ export const sourceLabel: Record<ServiceId, Record<PriceSource, string>> = {
       'Estimate from OpenRouter’s token prices: the actual cost depends on the image and is reported after the run',
     openrouter: 'OpenRouter’s list price, read from openrouter.ai',
   },
+  gemini: same(
+    'Estimate from Google’s token prices (image, thinking and prompt): the actual cost is worked out from the tokens Google counts and shown after the run. Billed to your Gemini API project',
+  ),
 }

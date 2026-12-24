@@ -29,6 +29,7 @@ import {
 } from '@/ai/connections'
 import { AiError } from '@/ai/errors'
 import { verifyKey as verifyFal } from '@/ai/fal/client'
+import { verifyKey as verifyGemini } from '@/ai/gemini/client'
 import {
   canSignIn,
   finishSignIn,
@@ -47,6 +48,7 @@ type Check =
 const verify: Record<ServiceId, (key: string, signal?: AbortSignal) => Promise<unknown>> = {
   fal: verifyFal,
   openrouter: verifyOpenRouter,
+  gemini: verifyGemini,
 }
 
 function timeAgo(ms: number): string {
@@ -71,7 +73,11 @@ const usedCodes = new Set<string>()
 /** Which service new runs start on: a pick between the connected ones. */
 function DefaultPicker() {
   const connections = useConnections()
-  const balances = { fal: useBalance('fal'), openrouter: useBalance('openrouter') }
+  const balances = {
+    fal: useBalance('fal'),
+    openrouter: useBalance('openrouter'),
+    gemini: useBalance('gemini'),
+  }
   const connected = serviceIds.filter((id) => connections[id])
   const current = defaultServiceOf(connections)
   if (!connected.length) return null
@@ -84,7 +90,7 @@ function DefaultPicker() {
           {connected.length} of {serviceIds.length} connected
         </span>
       </div>
-      <div className="clear-both grid gap-3 sm:grid-cols-2">
+      <div className="clear-both grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {serviceIds.map((id) => {
           const { name, Logo, tagline } = providers[id]
           const balance = balances[id]
@@ -319,6 +325,16 @@ function ServiceCard({ service }: { service: ServiceId }) {
                     <ExternalLink className="size-3" aria-hidden="true" />
                   </a>
                 </>
+              ) : provider.noBalance ? (
+                <a
+                  href={provider.billingUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-purple-600 hover:underline dark:text-purple-300"
+                >
+                  Balance and billing at {provider.billingLabel}
+                  <ExternalLink className="size-3" aria-hidden="true" />
+                </a>
               ) : balance.status === 'forbidden' ? (
                 <span className="text-xs text-zinc-600 dark:text-zinc-300">
                   Balance hidden for this key
@@ -335,7 +351,27 @@ function ServiceCard({ service }: { service: ServiceId }) {
               )}
             </span>
           </div>
-          {balance.status === 'forbidden' && (
+          {service === 'gemini' && (
+            <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-zinc-600 marker:text-zinc-400 dark:text-zinc-300">
+              <li>
+                <strong className="font-semibold">Making images needs a paid project.</strong>{' '}
+                Google’s image models have no free tier: set up billing in AI Studio and add a
+                prepaid credit (usually from $5). A run on a free key is refused and costs nothing.
+              </li>
+              <li>
+                <strong className="font-semibold">Reading photos is free</strong> on a free key
+                (pose, expression and outfit are read by Gemini Flash), within Google’s daily
+                limits. On the free tier Google may use what is sent to improve its products; on a
+                paid project it does not.
+              </li>
+              <li>
+                Billed by tokens: a 1K image of Nano Banana 3 is about $0.034, 2K $0.050, 4K $0.113,
+                plus a little for thinking. Each run shows its actual cost.
+              </li>
+              <li>Every image Google makes carries an invisible SynthID watermark.</li>
+            </ul>
+          )}
+          {balance.status === 'forbidden' && !provider.noBalance && (
             <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
               {service === 'fal' ? (
                 <>
