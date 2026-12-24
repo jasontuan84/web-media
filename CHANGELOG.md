@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+## 1.13.0 - 2026-12-24
+
 ### Added
 
 - Google Gemini as a third AI service, with a Google AI Studio key (Settings, AI Connect). Images are made by Google's own Gemini API, at its own prices: Nano Banana 3, 2.1, Pro, 2, 2 Lite and the first Nano Banana, three of which only Google runs. Reading a pose, an expression or an outfit goes to Gemini Flash under the same key
