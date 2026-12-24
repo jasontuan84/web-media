@@ -5,22 +5,13 @@
  * COEP policy.
  */
 
+import { AiError as FalError } from '../errors'
+
 const API = 'https://api.fal.ai'
 const QUEUE = 'https://queue.fal.run'
 
-export type FalErrorKind = 'auth' | 'balance' | 'input' | 'network' | 'server' | 'cancelled'
-
-export class FalError extends Error {
-  readonly kind: FalErrorKind
-  readonly status?: number
-
-  constructor(kind: FalErrorKind, message: string, status?: number) {
-    super(message)
-    this.name = 'FalError'
-    this.kind = kind
-    this.status = status
-  }
-}
+/** fal's errors are the shared AiError; the old name is kept for the code written against it. */
+export { AiError as FalError, type AiErrorKind as FalErrorKind } from '../errors'
 
 const headers = (key: string, json = false): HeadersInit => ({
   Authorization: `Key ${key}`,
@@ -216,6 +207,8 @@ export async function getBalance(key: string, signal?: AbortSignal): Promise<Bal
 export interface Estimate {
   /** USD for each request, in order; NaN when fal could not price one. */
   items: number[]
+  /** The same before any discount (fal's list price), to tell a promotion. */
+  list: number[]
   /** Priced at this account's own prices and discounts, not the list price. */
   account: boolean
 }
@@ -249,5 +242,9 @@ export async function estimate(
     const value = item?.cost_total ?? item?.cost_subtotal
     return value == null ? Number.NaN : Number(value)
   })
-  return { items, account: body.pricing === 'account' }
+  const list = requests.map((_, i) => {
+    const value = body.items?.[i]?.cost_subtotal
+    return value == null ? Number.NaN : Number(value)
+  })
+  return { items, list, account: body.pricing === 'account' }
 }

@@ -214,7 +214,8 @@ const types: NodeType[] = [
     type: 'camera',
     name: 'Camera',
     group: 'setting',
-    description: 'Shot direction, camera height, lens and position in the frame, added to the prompt.',
+    description:
+      'Shot direction, camera height, lens and position in the frame, added to the prompt.',
     inputs: [],
     outputs: [{ key: 'camera', type: 'Camera' }],
     width: 228,

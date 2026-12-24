@@ -1,7 +1,7 @@
 import { ChevronDown, Download, GalleryVerticalEnd, Menu, Settings, X } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router'
-import { useFalConnection } from '@/ai/fal/connection'
+import { useAiConnected } from '@/ai/connections'
 import { accent } from '@/components/ui/accent'
 import { galleries, galleryOrder } from '@/gallery/model'
 import { cn } from '@/lib/cn'
@@ -9,7 +9,7 @@ import { promptInstall, useCanInstall } from '@/pwa/install'
 import { categories, visibleCategories } from '@/tools/categories'
 import { getTool, toolsIn } from '@/tools/registry'
 import type { CategoryId, ToolDefinition } from '@/tools/types'
-import { FalBalance } from './FalBalance'
+import { AiBalance } from './AiBalance'
 import { Logo } from './Logo'
 import { SyncBadge } from './SyncBadge'
 
@@ -18,7 +18,7 @@ const CHARACTERS = '/tools/characters'
 /** `wide` lines the header up with the home page's slider. */
 export function Header({ wide }: { wide?: boolean }) {
   const canInstall = useCanInstall()
-  const aiConnected = !!useFalConnection()
+  const aiConnected = useAiConnected()
 
   return (
     <header className="dark:bg-night-950/50 sticky top-0 z-40 shrink-0 border-b border-white/40 bg-white/50 backdrop-blur-2xl dark:border-white/[0.06]">
@@ -55,7 +55,7 @@ export function Header({ wide }: { wide?: boolean }) {
               <span className="max-sm:sr-only">Install app</span>
             </button>
           )}
-          <FalBalance />
+          <AiBalance />
           <SyncBadge />
           {aiConnected && (
             <NavLink

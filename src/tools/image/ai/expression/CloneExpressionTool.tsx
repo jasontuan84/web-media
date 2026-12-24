@@ -4,7 +4,6 @@ import {
   ChevronDown,
   CircleAlert,
   CircleCheck,
-  Cloud,
   Dices,
   LoaderCircle,
   Lock,
@@ -14,8 +13,8 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { formatMoney, useFalBalance } from '@/ai/fal/balance'
-import { useFalConnection } from '@/ai/fal/connection'
+import { formatMoney, useBalance } from '@/ai/balance'
+import { useToolService } from '@/ai/connections'
 import { providers } from '@/ai/providers'
 import { useLeaveWarning } from '@/components/tool/LeaveGuard'
 import { Button } from '@/components/ui/Button'
@@ -47,6 +46,7 @@ import {
   savedModel,
 } from '../prompt/options'
 import { formatPrice } from '../prompt/prices'
+import { RunsOn } from '../prompt/RunsOn'
 import { prepareReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
 import { ImageSlot, useSlot } from '../remix/ImageSlot'
@@ -194,8 +194,10 @@ function HeadPicker({ value, onChange }: { value: Gender; onChange: (gender: Gen
 }
 
 export default function CloneExpressionTool() {
-  const connection = useFalConnection()
-  const balance = useFalBalance()
+  const run = useToolService(TOOL)
+  const service = run.service ?? 'fal'
+  const provider = providers[service]
+  const balance = useBalance(service)
   const generations = useGenerations(TOOL)
   // Results live only in this page: leaving or reloading asks first.
   useLeaveWarning(generations.length > 0)
@@ -225,20 +227,19 @@ export default function CloneExpressionTool() {
 
   const image = photo.state.status === 'ready' ? photo.state.prepared : undefined
   const trimmed = details.trim()
-  const priceOf = (model: ModelId) =>
-    image ? cloneExpressionCost(model, SIZE, image) : cloneExpressionCost(model, SIZE, SIZE)
+  const priceOf = (model: ModelId) => cloneExpressionCost(model, SIZE, image ?? SIZE, service)
   const each = priceOf(options.model)
   const total = each * options.count
   const short = balance.status === 'ok' && !!image && balance.balance.amount < total
 
   const preparing = photo.state.status === 'preparing'
   const failed = photo.state.status === 'error'
-  const canGenerate = !!connection && !!image && !preparing && !locked
+  const canGenerate = !!run.key && !!image && !preparing && !locked
 
   const title = `${genders[options.gender].label} expression`
 
   function start() {
-    if (!connection || !canGenerate || !image) return
+    if (!run.key || !canGenerate || !image) return
     const meta: CloneMeta = {
       details: trimmed,
       gender: options.gender,
@@ -260,8 +261,8 @@ export default function CloneExpressionTool() {
     setActiveId(
       generate(
         name,
-        { ...promptDefaults, ...options, size: promptDefaults.size },
-        connection.key,
+        { ...promptDefaults, ...options, size: promptDefaults.size, service },
+        run.key,
         [{ ...image, role: 'Expression' }],
         { tool: TOOL, title: name, size: SIZE, meta, runner },
       ),
@@ -340,9 +341,9 @@ export default function CloneExpressionTool() {
           REMIX_REFERENCE_SIDE,
         )
         // The expression in words, as the sheets' faces have it: read from the mannequin.
-        const read = connection
-          ? await describeRef('expression', prepared.dataUrl, connection.key)
-          : { problem: 'no fal key connected' }
+        const read = run.key
+          ? await describeRef('expression', prepared.dataUrl, { service, key: run.key })
+          : { problem: 'no AI service connected' }
         const detail = read.detail
         await addCustomRef('expression', gender, prepared, label, id, undefined, detail)
         setNotice({
@@ -445,6 +446,7 @@ export default function CloneExpressionTool() {
         <div className="lg:-mr-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-3">
           <fieldset disabled={locked} className="min-w-0 space-y-6">
             <ModelSelect
+              run={run}
               value={options.model}
               onChange={(model) => setOptions({ model })}
               priceOf={priceOf}
@@ -500,7 +502,9 @@ export default function CloneExpressionTool() {
                         className="h-10 min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white/70 px-3 text-sm tabular-nums outline-none focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:opacity-60 dark:border-white/10 dark:bg-black/20"
                       />
                       <Button
-                        onClick={() => setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })}
+                        onClick={() =>
+                          setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })
+                        }
                         title="Pick a random seed"
                       >
                         <Dices className="size-4" aria-hidden="true" />
@@ -515,10 +519,11 @@ export default function CloneExpressionTool() {
         </div>
         {/* The run: what it makes, what it costs, and the button. Always in view. */}
         <div className="shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/70 pt-4 dark:border-white/10">
-            <div className="flex min-w-0 items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-3 border-t border-zinc-200/70 pt-4 dark:border-white/10">
+            {/* What it makes and what it costs share one row: the words give way, the price never wraps. */}
+            <div className="flex min-w-0 flex-1 basis-0 items-center gap-3">
               <AspectFrame size={SIZE} box={36} active />
-              <p className="min-w-0 text-xs leading-snug text-zinc-500 dark:text-zinc-400">
+              <p className="min-w-0 truncate text-xs leading-snug text-zinc-500 dark:text-zinc-400">
                 <span className="font-medium text-zinc-800 dark:text-zinc-100">
                   {options.count} × 1K head
                 </span>{' '}
@@ -526,18 +531,18 @@ export default function CloneExpressionTool() {
                   {SIZE.width}×{SIZE.height}
                 </span>
                 <br />
-                <span className="inline-flex items-center gap-1" title="Runs on fal.ai">
-                  <providers.fal.Logo className="size-3.5 rounded-[4px]" />
+                <span className="inline-flex items-center gap-1" title={`Runs on ${provider.name}`}>
+                  <provider.Logo className="size-3.5 rounded-[4px]" />
                   {models[options.model].name} Edit · 3 steps
                 </span>
               </p>
             </div>
             <div
-              className="ml-auto text-right"
+              className="shrink-0 text-right"
               title={
                 models[options.model].tokens
-                  ? 'An estimate from fal’s token prices: Nano Banana 3 bills its thinking, the image and the two images sent to it by tokens, so the actual cost varies a little; the note on each result shows what fal billed for it. Finding and reading the face and mouth first cost a fraction of a cent more. fal bills the actual cost to your account.'
-                  : 'fal’s list price for the chosen model (FLUX.2 also bills the two images sent to it, per megapixel). Finding and reading the face and mouth first cost a fraction of a cent more, billed by tokens. An estimate: fal bills the actual cost to your account.'
+                  ? `An estimate from ${provider.name}’s token prices: the model bills its thinking, the image and the two images sent to it by tokens, so the actual cost varies a little; the note on each result shows what was billed for it. Finding and reading the face and mouth first cost a fraction of a cent more. The actual cost is billed to your account.`
+                  : `${provider.name}’s list price for the chosen model (on fal.ai, FLUX.2 also bills the two images sent to it, per megapixel). Finding and reading the face and mouth first cost a fraction of a cent more, billed by tokens. An estimate: the actual cost is billed to your account.`
               }
             >
               <p className="text-lg leading-tight font-bold tabular-nums">
@@ -562,7 +567,8 @@ export default function CloneExpressionTool() {
               {preparing || locked ? (
                 <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />
               ) : (
-                <Sparkles className="size-5" aria-hidden="true" />
+                // Nothing to run yet: the button says what is missing instead.
+                !!image && <Sparkles className="size-5" aria-hidden="true" />
               )}
               {locked
                 ? sending
@@ -572,15 +578,11 @@ export default function CloneExpressionTool() {
                   ? 'Preparing photo…'
                   : failed
                     ? 'Remove the unreadable image'
-                    : `Clone expression${options.count > 1 ? ` × ${options.count}` : ''}`}
+                    : !image
+                      ? 'Add a photo of a face to start'
+                      : `Clone expression${options.count > 1 ? ` × ${options.count}` : ''}`}
             </Button>
           </div>
-
-          {!image && !preparing && !failed && !locked && (
-            <p className="mt-3 text-right text-xs text-zinc-500 dark:text-zinc-400">
-              Add a photo of a face to start.
-            </p>
-          )}
 
           {locked && (
             <p
@@ -589,8 +591,9 @@ export default function CloneExpressionTool() {
             >
               <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
               <span>
-                {sending ? 'Sending to fal.ai.' : 'fal.ai is working on it.'} The form is locked
-                until this run finishes; to change something, press Stop on the run below.
+                {sending ? `Sending to ${provider.name}.` : `${provider.name} is working on it.`}{' '}
+                The form is locked until this run finishes; to change something, press Stop on the
+                run below.
               </span>
             </p>
           )}
@@ -604,33 +607,27 @@ export default function CloneExpressionTool() {
               <span>
                 Your balance ({formatMoney(balance.balance)}) may not cover this run. Top up at{' '}
                 <a
-                  href="https://fal.ai/dashboard/billing"
+                  href={provider.billingUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="font-medium underline"
                 >
-                  fal.ai/dashboard/billing
+                  {provider.billingLabel}
                 </a>
                 .
               </span>
             </p>
           )}
 
-          <p className="mt-3 flex items-start gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-            <Cloud className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              Runs on fal.ai: a vision model (Gemini, through fal’s OpenRouter) finds the face and
-              the mouth, describes the expression area by area (forehead, eyebrows, eyes and cheeks,
-              nose, mouth, chin) from a close crop and reads the mouth from its own closer crop; the
-              image model then sculpts that expression into the faceless mannequin. A photo with no
-              face stops after the first step. The photo (scaled to 1536 px at most, without
-              location or camera data), the crops, the mannequin and your details are sent with your
-              key and billed to your fal account.{' '}
-              <Link to="/settings#ai" className="underline decoration-dotted hover:text-purple-600">
-                AI settings
-              </Link>
-            </span>
-          </p>
+          <RunsOn provider={provider}>
+            Runs on {provider.name}: a vision model (Gemini) finds the face and the mouth, describes
+            the expression area by area (forehead, eyebrows, eyes and cheeks, nose, mouth, chin)
+            from a close crop and reads the mouth from its own closer crop; the image model then
+            sculpts that expression into the faceless mannequin. A photo with no face stops after
+            the first step. The photo (scaled to 1536 px at most, without location or camera data),
+            the crops, the mannequin and your details are sent with your key and billed to your
+            account there.
+          </RunsOn>
         </div>
       </aside>
 

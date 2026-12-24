@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { useFalConnection } from '@/ai/fal/connection'
+import { useToolService } from '@/ai/connections'
 import { createProject, currentProjectId, subscribeProjects } from '@/ai/projects/store'
 import { useLeaveWarning } from '@/components/tool/LeaveGuard'
 import { FULLSCREEN_CLASS, useFullscreen } from '@/hooks/useFullscreen'
@@ -87,7 +87,7 @@ const newId = () => Math.random().toString(36).slice(2, 10)
  * text into a tool, the tool into Generate, and press Run on Generate.
  */
 export default function WorkflowTool() {
-  const connection = useFalConnection()
+  const service = useToolService(TOOL)
   const generations = useGenerations(TOOL)
   // A saved workflow saves itself; nodes on an unsaved canvas are lost on leaving.
   const savedId = useSyncExternalStore(subscribeProjects, () => currentProjectId(TOOL))
@@ -368,15 +368,18 @@ export default function WorkflowTool() {
   }
 
   async function run(node: WorkflowNode) {
-    if (!connection) {
-      toast('Connect fal.ai in Settings first.')
+    if (!service.service || !service.key) {
+      toast('Connect an AI service in Settings first.')
       return
     }
     setProblems({})
     try {
       // A first run keeps the workflow too, under a name to change later.
       if (!currentProjectId(TOOL)) createProject(TOOL, 'Untitled workflow')
-      await runGenerate(live, node, generations, connection.key)
+      await runGenerate(live, node, generations, {
+        service: service.service,
+        key: service.key,
+      })
       // The new result goes on: an older pick lets go, its run stays to pick again.
       const fed = new Set(live.edges.filter((e) => e.from.node === node.id).map((e) => e.to.node))
       setWorkflow((w) => ({

@@ -1,8 +1,10 @@
-import { FalError, fetchMedia, runQueued } from '@/ai/fal/client'
+import { AiError as FalError } from '@/ai/errors'
+import { fetchMedia, runQueued } from '@/ai/fal/client'
 import { installParsing, keepTemplate, parsingModel } from '@/wasm/parsing/client'
 import type { SlotContext, SlotRunner } from '../prompt/generations'
-import { coverCrop, type ModelId, modelInput, models, type OutputFormat } from '../prompt/options'
+import { coverCrop, type ModelId, type OutputFormat } from '../prompt/options'
 import { type PreparedReference, toDataUrl } from '../prompt/references'
+import { falKeyFor, runImage } from '../prompt/run'
 import {
   buildBlendPrompt,
   buildRemixPrompt,
@@ -35,12 +37,6 @@ export interface RemixPlan {
 
 interface FalImage {
   url: string
-}
-
-interface EditResult {
-  images: FalImage[]
-  seed?: number
-  has_nsfw_concepts?: boolean[]
 }
 
 function swapsOf(plan: RemixPlan): Set<SwapRole> {
@@ -81,23 +77,21 @@ async function edit(
   context: SlotContext,
   prompt: string,
   imageUrls: string[],
-): Promise<{ url: string; seed?: number; flagged: boolean }> {
+): Promise<{ blob: Blob; seed?: number; flagged: boolean }> {
   const seed = plan.seed === '' ? undefined : Number(plan.seed) + context.index
-  const result = await runQueued<EditResult>(
-    models[plan.model].editEndpoint,
-    modelInput(plan.model, {
+  const result = await runImage(
+    plan.model,
+    {
       prompt,
       imageUrls,
       width: plan.width,
       height: plan.height,
       format: plan.format,
       seed,
-    }),
-    { key: context.key, signal: context.signal, onState: context.onState },
+    },
+    context,
   )
-  const image = result.images?.[0]
-  if (!image) throw new FalError('server', 'fal.ai returned no image.')
-  return { url: image.url, seed: result.seed, flagged: result.has_nsfw_concepts?.[0] === true }
+  return { blob: result.blob, seed: result.seed, flagged: result.flagged }
 }
 
 /**
@@ -140,7 +134,7 @@ export function remixRunner(plan: RemixPlan): SlotRunner {
       : stepLabel[step]
 
   return async (context) => {
-    let current: { url: string; seed?: number; flagged: boolean } | undefined
+    let current: { blob: Blob; seed?: number; flagged: boolean } | undefined
     const swaps = swapsOf(plan)
 
     if (steps.includes('swap')) {
@@ -160,7 +154,7 @@ export function remixRunner(plan: RemixPlan): SlotRunner {
     if (steps.includes('keep') && plan.original && current) {
       const keepLabel = label('keep')
       context.step(keepLabel)
-      const swapped = await fetchMedia(current.url, context.signal)
+      const swapped = current.blob
       await readyParsing(context, keepLabel)
       context.step(keepLabel)
       const { original } = plan
@@ -183,14 +177,14 @@ export function remixRunner(plan: RemixPlan): SlotRunner {
       const cut = await runQueued<{ image?: FalImage }>(
         CUTOUT_ENDPOINT,
         {
-          // A swap result is already on fal's CDN: no need to upload it again.
-          image_url: current?.url ?? plan.template.dataUrl,
+          image_url: current ? await toDataUrl(current.blob) : plan.template.dataUrl,
           model: 'General Use (Heavy)',
           operating_resolution: '2048x2048',
           output_format: 'png',
           refine_foreground: true,
         },
-        { key: context.key, signal: context.signal, onState: context.onState },
+        // Only fal.ai cuts people out: its key, whatever service the run is on.
+        { key: falKeyFor(context), signal: context.signal, onState: context.onState },
       )
       if (!cut.image?.url) throw new FalError('server', 'fal.ai returned no cut-out.')
       const cutout = await fetchMedia(cut.image.url, context.signal)
@@ -204,7 +198,6 @@ export function remixRunner(plan: RemixPlan): SlotRunner {
     }
 
     if (!current) throw new FalError('input', 'Nothing to remix.')
-    const blob = await fetchMedia(current.url, context.signal)
-    return { blob, seed: current.seed, flagged: current.flagged }
+    return current
   }
 }

@@ -1,7 +1,6 @@
 import {
   ChevronDown,
   CircleAlert,
-  Cloud,
   Dices,
   LoaderCircle,
   Lock,
@@ -10,9 +9,8 @@ import {
   UserRound,
 } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router'
-import { formatMoney, useFalBalance } from '@/ai/fal/balance'
-import { useFalConnection } from '@/ai/fal/connection'
+import { formatMoney, useBalance } from '@/ai/balance'
+import { useToolService } from '@/ai/connections'
 import { providers } from '@/ai/providers'
 import { useLeaveWarning } from '@/components/tool/LeaveGuard'
 import { Button } from '@/components/ui/Button'
@@ -33,6 +31,7 @@ import {
 } from '../prompt/generations'
 import { ModelSelect } from '../prompt/ModelSelect'
 import {
+  listPriceOn,
   MODEL_CATALOG,
   type ModelId,
   models,
@@ -43,6 +42,7 @@ import {
   savedModel,
 } from '../prompt/options'
 import { formatPrice } from '../prompt/prices'
+import { RunsOn } from '../prompt/RunsOn'
 import { AspectFrame } from '../prompt/SizePicker'
 import { ImageSlot, useSlot } from '../remix/ImageSlot'
 import { MannequinHeight } from './MannequinHeight'
@@ -163,8 +163,10 @@ function StepTitle({ n, children, aside }: { n: number; children: string; aside?
 }
 
 export default function FashionExtractTool() {
-  const connection = useFalConnection()
-  const balance = useFalBalance()
+  const run = useToolService(TOOL)
+  const service = run.service ?? 'fal'
+  const provider = providers[service]
+  const balance = useBalance(service)
   const generations = useGenerations(TOOL)
   // Results live only in this page: leaving or reloading asks first.
   useLeaveWarning(generations.length > 0)
@@ -193,17 +195,19 @@ export default function FashionExtractTool() {
   const trimmed = details.trim()
   // Before a photo is in, the list compares one image at this size.
   const priceOf = (model: ModelId) =>
-    image ? extractCost(options.mode, model, size, image) : models[model].price(size)
+    image
+      ? extractCost(options.mode, model, size, image, service)
+      : listPriceOn(service, model, size)
   const each = priceOf(options.model)
   const total = each * options.count
   const short = balance.status === 'ok' && !!image && balance.balance.amount < total
 
   const preparing = photo.state.status === 'preparing'
   const failed = photo.state.status === 'error'
-  const canGenerate = !!connection && !!image && !preparing && !locked
+  const canGenerate = !!run.key && !!image && !preparing && !locked
 
   function start() {
-    if (!connection || !canGenerate || !image) return
+    if (!run.key || !canGenerate || !image) return
     const meta: ExtractMeta = {
       mode: options.mode,
       gender: options.gender,
@@ -228,8 +232,8 @@ export default function FashionExtractTool() {
     setActiveId(
       generate(
         trimmed ? `${title}: ${trimmed}` : title,
-        { ...promptDefaults, ...options, size: promptDefaults.size },
-        connection.key,
+        { ...promptDefaults, ...options, size: promptDefaults.size, service },
+        run.key,
         [{ ...image, role: 'Photo' }],
         { tool: TOOL, title: trimmed || title, size, meta, runner },
       ),
@@ -414,6 +418,7 @@ export default function FashionExtractTool() {
         <div className="lg:-mr-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-3">
           <fieldset disabled={locked} className="min-w-0 space-y-6">
             <ModelSelect
+              run={run}
               value={options.model}
               onChange={(model) => setOptions({ model })}
               priceOf={priceOf}
@@ -506,10 +511,11 @@ export default function FashionExtractTool() {
         </div>
         {/* The run: what it makes, what it costs, and the button. Always in view. */}
         <div className="shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/70 pt-4 dark:border-white/10">
-            <div className="flex min-w-0 items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-3 border-t border-zinc-200/70 pt-4 dark:border-white/10">
+            {/* What it makes and what it costs share one row: the words give way, the price never wraps. */}
+            <div className="flex min-w-0 flex-1 basis-0 items-center gap-3">
               <AspectFrame size={size} box={36} active />
-              <p className="min-w-0 text-xs leading-snug text-zinc-500 dark:text-zinc-400">
+              <p className="min-w-0 truncate text-xs leading-snug text-zinc-500 dark:text-zinc-400">
                 <span className="font-medium text-zinc-800 dark:text-zinc-100">
                   {options.count} × {size.label}
                 </span>{' '}
@@ -517,16 +523,16 @@ export default function FashionExtractTool() {
                   {size.width}×{size.height}
                 </span>
                 <br />
-                <span className="inline-flex items-center gap-1" title="Runs on fal.ai">
-                  <providers.fal.Logo className="size-3.5 rounded-[4px]" />
+                <span className="inline-flex items-center gap-1" title={`Runs on ${provider.name}`}>
+                  <provider.Logo className="size-3.5 rounded-[4px]" />
                   {mannequin ? 'Vision + ' : ''}
                   {models[options.model].name} Edit
                 </span>
               </p>
             </div>
             <div
-              className="ml-auto text-right"
-              title="fal’s list price for the chosen model (FLUX.2 also bills the photo sent to it, per megapixel). An estimate: fal bills the actual cost to your account."
+              className="shrink-0 text-right"
+              title={`${provider.name}’s list price for the chosen model (on fal.ai, FLUX.2 also bills the photo sent to it, per megapixel). An estimate: the actual cost is billed to your account.`}
             >
               <p className="text-lg leading-tight font-bold tabular-nums">
                 ≈ {formatPrice(each)}
@@ -550,7 +556,8 @@ export default function FashionExtractTool() {
               {preparing || locked ? (
                 <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />
               ) : (
-                <Sparkles className="size-5" aria-hidden="true" />
+                // Nothing to run yet: the button says what is missing instead.
+                !!image && <Sparkles className="size-5" aria-hidden="true" />
               )}
               {locked
                 ? sending
@@ -560,15 +567,11 @@ export default function FashionExtractTool() {
                   ? 'Preparing photo…'
                   : failed
                     ? 'Remove the unreadable image'
-                    : `Extract outfit${options.count > 1 ? ` × ${options.count}` : ''}`}
+                    : !image
+                      ? 'Add a photo of a person to start'
+                      : `Extract outfit${options.count > 1 ? ` × ${options.count}` : ''}`}
             </Button>
           </div>
-
-          {!image && !preparing && !failed && !locked && (
-            <p className="mt-3 text-right text-xs text-zinc-500 dark:text-zinc-400">
-              Add a photo of a person to start.
-            </p>
-          )}
 
           {locked && (
             <p
@@ -577,8 +580,9 @@ export default function FashionExtractTool() {
             >
               <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
               <span>
-                {sending ? 'Sending to fal.ai.' : 'fal.ai is working on it.'} The form is locked
-                until this run finishes; to change something, press Stop on the run below.
+                {sending ? `Sending to ${provider.name}.` : `${provider.name} is working on it.`}{' '}
+                The form is locked until this run finishes; to change something, press Stop on the
+                run below.
               </span>
             </p>
           )}
@@ -592,33 +596,27 @@ export default function FashionExtractTool() {
               <span>
                 Your balance ({formatMoney(balance.balance)}) may not cover this run. Top up at{' '}
                 <a
-                  href="https://fal.ai/dashboard/billing"
+                  href={provider.billingUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="font-medium underline"
                 >
-                  fal.ai/dashboard/billing
+                  {provider.billingLabel}
                 </a>
                 .
               </span>
             </p>
           )}
 
-          <p className="mt-3 flex items-start gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-            <Cloud className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              Runs on fal.ai:{' '}
-              {mannequin
-                ? 'a vision model reads the outfit from the photo, then the image model dresses the mannequin. The photo'
-                : 'the photo'}{' '}
-              (scaled to 1536 px at most, without location or camera data)
-              {mannequin ? ', the mannequin image' : ''} and your details are sent with your key and
-              billed to your fal account. Only use photos of people who agreed to it.{' '}
-              <Link to="/settings#ai" className="underline decoration-dotted hover:text-purple-600">
-                AI settings
-              </Link>
-            </span>
-          </p>
+          <RunsOn provider={provider}>
+            Runs on {provider.name}:{' '}
+            {mannequin
+              ? 'a vision model reads the outfit from the photo, then the image model dresses the mannequin. The photo'
+              : 'the photo'}{' '}
+            (scaled to 1536 px at most, without location or camera data)
+            {mannequin ? ', the mannequin image' : ''} and your details are sent with your key and
+            billed to your account there. Only use photos of people who agreed to it.
+          </RunsOn>
         </div>
       </aside>
 

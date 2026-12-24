@@ -1,3 +1,4 @@
+import type { ServiceId } from '@/ai/connections'
 /**
  * Clone Pose: a photo of anyone in, a plain white mannequin in exactly the
  * same pose out, on a grey studio backdrop that makes the pose stand out.
@@ -13,7 +14,7 @@
  */
 
 import type { Seat } from '../character/refs'
-import { type ModelId, models, referencesCost } from '../prompt/options'
+import { listPriceOn, type ModelId, referencesCost } from '../prompt/options'
 import { bodyProportions, DEFAULT_HEIGHTS } from '../remix/body'
 
 export const MAX_DETAILS = 500
@@ -154,8 +155,11 @@ export function clonePoseCost(
   model: ModelId,
   output: { width: number; height: number },
   photo: { width: number; height: number },
+  service: ServiceId = 'fal',
 ): number {
-  return models[model].price(output) + referencesCost(model, [photo, MANNEQUIN_SIZE])
+  return (
+    listPriceOn(service, model, output) + referencesCost(model, [photo, MANNEQUIN_SIZE], service)
+  )
 }
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)

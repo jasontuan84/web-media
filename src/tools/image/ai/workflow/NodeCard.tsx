@@ -1,5 +1,6 @@
 import { Check, ImageIcon, LoaderCircle, Play, Square, Trash2 } from 'lucide-react'
 import { memo, useEffect, useState } from 'react'
+import { useToolService } from '@/ai/connections'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { addResultToGallery } from '@/gallery/AddToGallery'
 import { cn } from '@/lib/cn'
@@ -8,7 +9,7 @@ import { describeShot } from '../camera/shot'
 import { refUrl } from '../character/refs'
 import { framings } from '../character/spec'
 import { type Generation, isRunning, remove } from '../prompt/generations'
-import { models, type SizeId, sizes } from '../prompt/options'
+import { listPriceOn, modelOn, models, type SizeId, sizes } from '../prompt/options'
 import { formatPrice } from '../prompt/prices'
 import type { PreparedReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
@@ -34,6 +35,7 @@ import {
   runsOf,
   signatureOf,
   sourceOf,
+  TOOL,
 } from './run'
 import { groupColor, HEADER_H, portColor, ROW_H, useObjectUrl } from './ui'
 
@@ -496,7 +498,8 @@ function GenerateBody({
 }) {
   const settings = generateSettings(node)
   const size = wiredSize(workflow, node)
-  const each = models[settings.model].price(size ?? sizes['2k_portrait'])
+  const on = useToolService(TOOL).service ?? 'fal'
+  const each = listPriceOn(on, modelOn(on, settings.model), size ?? sizes['2k_portrait'])
   const step = gen?.running ? gen.run?.slots.find((s) => s.step)?.step : undefined
   return (
     <div className="flex items-center gap-2 rounded-lg bg-purple-500/10 py-1.5 pr-1.5 pl-2.5">

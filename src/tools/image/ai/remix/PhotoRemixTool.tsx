@@ -2,7 +2,6 @@ import {
   ArrowLeft,
   ChevronDown,
   CircleAlert,
-  Cloud,
   Dices,
   Image as ImageIcon,
   LoaderCircle,
@@ -15,9 +14,8 @@ import {
   UserRound,
 } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router'
-import { formatMoney, useFalBalance } from '@/ai/fal/balance'
-import { useFalConnection } from '@/ai/fal/connection'
+import { formatMoney, useBalance } from '@/ai/balance'
+import { useToolService } from '@/ai/connections'
 import { providers } from '@/ai/providers'
 import { useLeaveWarning } from '@/components/tool/LeaveGuard'
 import { Button } from '@/components/ui/Button'
@@ -38,6 +36,7 @@ import {
 } from '../prompt/generations'
 import { ModelSelect } from '../prompt/ModelSelect'
 import {
+  listPriceOn,
   MODEL_CATALOG,
   type ModelId,
   models,
@@ -48,6 +47,7 @@ import {
   savedModel,
 } from '../prompt/options'
 import { formatPrice } from '../prompt/prices'
+import { RunsOn } from '../prompt/RunsOn'
 import type { PreparedReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
 import { bodyProportions, parseHeight } from './body'
@@ -188,8 +188,10 @@ function StepTitle({ n, children, aside }: { n: number; children: string; aside?
 }
 
 export default function PhotoRemixTool() {
-  const connection = useFalConnection()
-  const balance = useFalBalance()
+  const run = useToolService(TOOL)
+  const service = run.service ?? 'fal'
+  const provider = providers[service]
+  const balance = useBalance(service)
   const generations = useGenerations(TOOL)
   // Results live only in this page: leaving or reloading asks first.
   useLeaveWarning(generations.length > 0)
@@ -246,11 +248,11 @@ export default function PhotoRemixTool() {
     s.state.prepared ? [s.state.prepared] : [],
   )
   const priceOf = (model: ModelId) =>
-    size && steps.length ? remixCost(model, steps, size, swapInputs) : undefined
+    size && steps.length ? remixCost(model, steps, size, swapInputs, service) : undefined
   // Before the form is filled, the list shows one AI step at this resolution, for comparing.
   const side = resolutions[options.resolution].side
   const listPriceOf = (model: ModelId) =>
-    priceOf(model) ?? models[model].price({ width: (side * 3) / 4, height: side })
+    priceOf(model) ?? listPriceOn(service, model, { width: (side * 3) / 4, height: side })
   const each = priceOf(options.model)
   const total = each === undefined ? undefined : each * options.count
   const short = balance.status === 'ok' && total !== undefined && balance.balance.amount < total
@@ -260,12 +262,12 @@ export default function PhotoRemixTool() {
   const missing = !templateImage
     ? 'Add a template photo to start.'
     : !swaps.size && !trimmed
-      ? 'Add a person, an outfit or a setting, or describe a change.'
+      ? 'Add or describe a change to start.'
       : null
-  const canGenerate = !!connection && !missing && !preparing && !failed && !locked
+  const canGenerate = !!run.key && !missing && !preparing && !failed && !locked
 
   function start() {
-    if (!connection || !canGenerate || !templateImage || !size || !finalSize) return
+    if (!run.key || !canGenerate || !templateImage || !size || !finalSize) return
     const roles: RemixMeta['roles'] = ['template', ...swapOrder.filter((r) => swaps.has(r))]
     const references = roles.map((role) => {
       const prepared = (
@@ -301,8 +303,8 @@ export default function PhotoRemixTool() {
       generate(
         // Kept for the record and the file name; the runner writes each step's prompt.
         remixTitle(swaps, trimmed),
-        { ...promptDefaults, ...options, size: promptDefaults.size },
-        connection.key,
+        { ...promptDefaults, ...options, size: promptDefaults.size, service },
+        run.key,
         references,
         { tool: TOOL, title: remixTitle(swaps, trimmed), size: finalSize, meta, runner },
       ),
@@ -523,6 +525,7 @@ export default function PhotoRemixTool() {
         <div className="lg:-mr-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-3">
           <fieldset disabled={locked} className="min-w-0 space-y-6">
             <ModelSelect
+              run={run}
               value={options.model}
               onChange={(model) => setOptions({ model })}
               priceOf={listPriceOf}
@@ -601,7 +604,9 @@ export default function PhotoRemixTool() {
                         className="h-10 min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white/70 px-3 text-sm tabular-nums outline-none focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:opacity-60 dark:border-white/10 dark:bg-black/20"
                       />
                       <Button
-                        onClick={() => setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })}
+                        onClick={() =>
+                          setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })
+                        }
                         title="Pick a random seed"
                       >
                         <Dices className="size-4" aria-hidden="true" />
@@ -616,14 +621,15 @@ export default function PhotoRemixTool() {
         </div>
         {/* The run: what it makes, what it costs, and the button. Always in view. */}
         <div className="shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/70 pt-4 dark:border-white/10">
-            <div className="flex min-w-0 items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-3 border-t border-zinc-200/70 pt-4 dark:border-white/10">
+            {/* What it makes and what it costs share one row: the words give way, the price never wraps. */}
+            <div className="flex min-w-0 flex-1 basis-0 items-center gap-3">
               {finalSize ? (
                 <AspectFrame size={finalSize} box={36} active />
               ) : (
                 <span className="size-9 rounded-lg border-2 border-dashed border-zinc-300 dark:border-white/15" />
               )}
-              <p className="min-w-0 text-xs leading-snug text-zinc-500 dark:text-zinc-400">
+              <p className="min-w-0 truncate text-xs leading-snug text-zinc-500 dark:text-zinc-400">
                 <span className="font-medium text-zinc-800 dark:text-zinc-100">
                   {options.count} ×{' '}
                   {finalSize ? finalSize.label : resolutions[options.resolution].label}
@@ -634,16 +640,16 @@ export default function PhotoRemixTool() {
                   </span>
                 )}
                 <br />
-                <span className="inline-flex items-center gap-1" title="Runs on fal.ai">
-                  <providers.fal.Logo className="size-3.5 rounded-[4px]" />
+                <span className="inline-flex items-center gap-1" title={`Runs on ${provider.name}`}>
+                  <provider.Logo className="size-3.5 rounded-[4px]" />
                   {models[options.model].name} Edit
                   {steps.length > 1 ? ` · ${steps.length} steps` : ''}
                 </span>
               </p>
             </div>
             <div
-              className="ml-auto text-right"
-              title="fal’s list price for the chosen model: each AI step bills its result (FLUX.2 also the images sent to it, per megapixel); the cut-out costs a fraction of a cent. An estimate: fal bills the actual cost to your account."
+              className="shrink-0 text-right"
+              title={`${provider.name}’s list price for the chosen model: each AI step bills its result (on fal.ai, FLUX.2 also the images sent to it, per megapixel); the cut-out costs a fraction of a cent. An estimate: the actual cost is billed to your account.`}
             >
               <p className="text-lg leading-tight font-bold tabular-nums">
                 {each === undefined ? '–' : `≈ ${formatPrice(each)}`}
@@ -670,7 +676,8 @@ export default function PhotoRemixTool() {
               {preparing || locked ? (
                 <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />
               ) : (
-                <Sparkles className="size-5" aria-hidden="true" />
+                // Nothing to run yet: the button says what is missing instead.
+                !missing && <Sparkles className="size-5" aria-hidden="true" />
               )}
               {locked
                 ? sending
@@ -680,13 +687,11 @@ export default function PhotoRemixTool() {
                   ? 'Preparing images…'
                   : failed
                     ? 'Remove the unreadable image'
-                    : `Remix ${options.count > 1 ? `${options.count} photos` : 'photo'}`}
+                    : missing
+                      ? missing.replace(/\.$/, '')
+                      : `Remix ${options.count > 1 ? `${options.count} photos` : 'photo'}`}
             </Button>
           </div>
-
-          {missing && !locked && (
-            <p className="mt-3 text-right text-xs text-zinc-500 dark:text-zinc-400">{missing}</p>
-          )}
 
           {locked && (
             <p
@@ -695,8 +700,9 @@ export default function PhotoRemixTool() {
             >
               <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
               <span>
-                {sending ? 'Sending to fal.ai.' : 'fal.ai is working on it.'} The form is locked
-                until this run finishes; to change something, press Stop on the run below.
+                {sending ? `Sending to ${provider.name}.` : `${provider.name} is working on it.`}{' '}
+                The form is locked until this run finishes; to change something, press Stop on the
+                run below.
               </span>
             </p>
           )}
@@ -710,30 +716,24 @@ export default function PhotoRemixTool() {
               <span>
                 Your balance ({formatMoney(balance.balance)}) may not cover this run. Top up at{' '}
                 <a
-                  href="https://fal.ai/dashboard/billing"
+                  href={provider.billingUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="font-medium underline"
                 >
-                  fal.ai/dashboard/billing
+                  {provider.billingLabel}
                 </a>
                 .
               </span>
             </p>
           )}
 
-          <p className="mt-3 flex items-start gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-            <Cloud className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              Runs on fal.ai: the images (scaled to 1536 px at most, without location or camera
-              data) and your details are sent with your key and billed to your fal account. A new
-              setting is laid in behind the person here in your browser; only that picture is sent,
-              not the setting photo itself. Only use photos of people who agreed to it.{' '}
-              <Link to="/settings#ai" className="underline decoration-dotted hover:text-purple-600">
-                AI settings
-              </Link>
-            </span>
-          </p>
+          <RunsOn provider={provider}>
+            Runs on {provider.name}: the images (scaled to 1536 px at most, without location or
+            camera data) and your details are sent with your key and billed to your account there. A
+            new setting is laid in behind the person here in your browser; only that picture is
+            sent, not the setting photo itself. Only use photos of people who agreed to it.
+          </RunsOn>
         </div>
       </aside>
 

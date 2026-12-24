@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import { cn } from '@/lib/cn'
+import type { ServiceId } from './connections'
 
 /** fal's mark (from fal.ai's own logo), on its pink app-icon tile. */
 function FalLogo({ className }: { className?: string }) {
@@ -15,27 +16,69 @@ function FalLogo({ className }: { className?: string }) {
   )
 }
 
-export type ProviderId = 'fal'
+/** A routing mark for OpenRouter on a light tile: drawn here, not OpenRouter's own artwork. */
+function OpenRouterLogo({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      role="img"
+      aria-label="OpenRouter"
+      className={cn('shrink-0', className)}
+    >
+      <rect width="64" height="64" rx="15" fill="#f4f4f5" />
+      <g fill="none" stroke="#18181b" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 32h10c8 0 10-10 20-10h6" />
+        <path d="M22 32c8 0 10 10 20 10h6" />
+        <path d="M43 15l8 7-8 7" />
+        <path d="M43 35l8 7-8 7" />
+      </g>
+    </svg>
+  )
+}
 
 export interface AiProvider {
-  id: ProviderId
+  id: ServiceId
   name: string
   Logo: ComponentType<{ className?: string }>
+  /** One line under the name in Settings. */
+  description: string
+  /** Shown on the default picker's card. */
+  tagline: string
   keysUrl: string
+  /** The same address without the scheme, as link text. */
+  keysLabel: string
   billingUrl: string
+  billingLabel: string
+  keyPlaceholder: string
 }
 
 /**
  * The AI services WebMedia can connect to. Each shows its own logo next to
- * its balance in the header, so it stays clear whose credit is whose once
- * there are several.
+ * its balance in the header, so it stays clear whose credit is whose.
  */
-export const providers: Record<ProviderId, AiProvider> = {
+export const providers: Record<ServiceId, AiProvider> = {
   fal: {
     id: 'fal',
     name: 'fal.ai',
     Logo: FalLogo,
+    description: 'FLUX.2, Nano Banana, Seedream. Pay as you go on your own fal account.',
+    tagline: 'All tools and every step',
     keysUrl: 'https://fal.ai/dashboard/keys',
+    keysLabel: 'fal.ai/dashboard/keys',
     billingUrl: 'https://fal.ai/dashboard/billing',
+    billingLabel: 'fal.ai/dashboard/billing',
+    keyPlaceholder: 'Paste your fal.ai key',
+  },
+  openrouter: {
+    id: 'openrouter',
+    name: 'OpenRouter',
+    Logo: OpenRouterLogo,
+    description: 'Nano Banana, GPT Image, FLUX.2, Seedream on one key. Pay as you go.',
+    tagline: 'One key, many model makers',
+    keysUrl: 'https://openrouter.ai/settings/keys',
+    keysLabel: 'openrouter.ai/settings/keys',
+    billingUrl: 'https://openrouter.ai/settings/credits',
+    billingLabel: 'openrouter.ai/settings/credits',
+    keyPlaceholder: 'sk-or-v1-…',
   },
 }

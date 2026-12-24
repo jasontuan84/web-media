@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { lazy, Suspense, useMemo } from 'react'
 import { Link, useParams } from 'react-router'
-import { useFalConnection } from '@/ai/fal/connection'
+import { useAiConnected } from '@/ai/connections'
 import { AiGate } from '@/components/tool/AiGate'
 import { LeaveGuard } from '@/components/tool/LeaveGuard'
 import { accent } from '@/components/ui/accent'
@@ -13,7 +13,7 @@ import { NotFoundPage } from '../NotFoundPage'
 export function ToolPage() {
   const { slug = '' } = useParams()
   const tool = getTool(slug)
-  const connection = useFalConnection()
+  const connection = useAiConnected()
   const ToolComponent = useMemo(() => (tool ? lazy(tool.load) : null), [tool])
 
   if (!tool || !ToolComponent) return <NotFoundPage />

@@ -1,10 +1,11 @@
+import type { ServiceId } from '@/ai/connections'
 /**
  * Photo Remix: a template photo, plus a person, an outfit and a setting to
  * swap into it. Everything here is free of React and network code, so the
  * prompt the tool writes can be tested.
  */
 
-import { type ModelId, models, referencesCost, type SizePreset } from '../prompt/options'
+import { listPriceOn, type ModelId, referencesCost, type SizePreset } from '../prompt/options'
 import { type HeightSpec, parseHeight, proportionsPrompt } from './body'
 
 /** A height and gender given apart from the details: those of a picked character. */
@@ -240,11 +241,13 @@ export function remixCost(
   steps: RemixStep[],
   output: { width: number; height: number },
   swapInputs: { width: number; height: number }[],
+  service: ServiceId = 'fal',
 ): number {
   let cost = 0
   if (steps.includes('swap'))
-    cost += models[model].price(output) + referencesCost(model, swapInputs)
-  if (steps.includes('blend')) cost += models[model].price(output) + referencesCost(model, [output])
+    cost += listPriceOn(service, model, output) + referencesCost(model, swapInputs, service)
+  if (steps.includes('blend'))
+    cost += listPriceOn(service, model, output) + referencesCost(model, [output], service)
   return cost
 }
 

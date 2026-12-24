@@ -6,6 +6,8 @@
  * side of 2048, the most fal takes a side for the FLUX.2 models.
  */
 
+import type { ServiceId } from '@/ai/connections'
+
 export type SizeId =
   | 'full_hd'
   | 'full_hd_portrait'
@@ -217,9 +219,49 @@ export function sizeCell(id: SizeId): { shape: Shape; resolution: SizeResolution
 }
 
 export type ModelId =
-  'turbo' | 'dev' | 'pro' | 'nano-banana' | 'nano-banana-pro' | 'nano-banana-3' | 'seedream'
+  | 'turbo'
+  | 'dev'
+  | 'pro'
+  | 'nano-banana'
+  | 'nano-banana-pro'
+  | 'nano-banana-3'
+  | 'seedream'
+  | 'gpt-image-2'
 
-export type ModelFamily = 'FLUX.2' | 'Nano Banana' | 'Seedream'
+export type ModelFamily = 'FLUX.2' | 'Nano Banana' | 'Seedream' | 'GPT Image'
+
+/**
+ * A model as OpenRouter offers it (its Images API): what it is called there,
+ * which settings it takes, and how it is billed. Read from OpenRouter's model
+ * list in December 2026.
+ */
+export interface OpenRouterModel {
+  id: string
+  /** How many reference images it takes. */
+  maxImages: number
+  /** The aspect ratios it takes: the nearest to the size asked for is sent. */
+  ratios: string[]
+  /** Takes a 1K, 2K or 4K resolution; without it the model picks about a megapixel. */
+  resolution?: boolean
+  /** The smallest resolution worth asking for. */
+  minResolution?: '2K'
+  /** Takes an output format. */
+  format?: boolean
+  /** Takes a seed. */
+  seed?: boolean
+  /** Sent as the quality, for models that have one: it fixes the cost. */
+  quality?: 'medium'
+  /** What an output image is billed by, and OpenRouter's list price in USD for one unit. */
+  unit: 'token' | 'megapixel' | 'image'
+  rate: number
+  /**
+   * The price of an output image in OpenRouter's model list when `rate` was
+   * read (the list's own unit): a lower one there today is a promotion.
+   */
+  listed: number
+  /** How many units one image of this size is. */
+  units: (size: { width: number; height: number }) => number
+}
 
 /**
  * How a model takes the size: FLUX.2 and Seedream take width and height;
@@ -235,9 +277,12 @@ export interface ModelInfo {
   /** Full name, e.g. "Nano Banana Pro". */
   name: string
   hint: string
+  /** fal.ai's endpoint, or empty when fal.ai does not run this model here. */
   endpoint: string
   /** The same model taking reference images. */
   editEndpoint: string
+  /** The same model on OpenRouter, when it is offered there. */
+  openrouter?: OpenRouterModel
   /**
    * How many images its edit endpoint takes. fal documents 4 for FLUX.2
    * Turbo and Standard, 10 for Seedream 4.5 and 14 references for Nano Banana
@@ -287,6 +332,12 @@ export function nanoResolution(width: number, height: number): '1K' | '2K' | '4K
   return side <= 1024 ? '1K' : side <= 2048 ? '2K' : '4K'
 }
 
+/** The ratios Google's and most other image models take. */
+const COMMON_RATIOS = ['21:9', '16:9', '3:2', '4:3', '5:4', '1:1', '4:5', '3:4', '2:3', '9:16']
+
+/** Output tokens of one Nano Banana Pro image on Google's own pricing: 1,120 up to 2K, 2,000 at 4K. */
+const NANO_PRO_IMAGE_TOKENS = { '1K': 1120, '2K': 1120, '4K': 2000 } as const
+
 export const models: Record<ModelId, ModelInfo> = {
   turbo: {
     id: 'turbo',
@@ -327,6 +378,18 @@ export const models: Record<ModelId, ModelInfo> = {
     inputRate: 0.015,
     // $0.03 for the first megapixel, $0.015 for each further one, rounded up.
     price: (size) => 0.03 + 0.015 * Math.max(0, Math.ceil(mpOf(size)) - 1),
+    // OpenRouter takes only a ratio: the image is about a megapixel, scaled up after.
+    openrouter: {
+      id: 'black-forest-labs/flux.2-pro',
+      maxImages: 8,
+      ratios: COMMON_RATIOS.filter((ratio) => ratio !== '5:4'),
+      format: true,
+      seed: true,
+      unit: 'megapixel',
+      rate: 0.03,
+      listed: 0.00000732421875,
+      units: () => 1,
+    },
   },
   'nano-banana': {
     id: 'nano-banana',
@@ -340,6 +403,15 @@ export const models: Record<ModelId, ModelInfo> = {
     sizing: 'ratio',
     inputRate: 0,
     price: () => 0.0398,
+    openrouter: {
+      id: 'google/gemini-2.5-flash-image',
+      maxImages: 3,
+      ratios: COMMON_RATIOS,
+      unit: 'token',
+      rate: 30e-6,
+      listed: 0.00003,
+      units: () => 1290,
+    },
   },
   'nano-banana-pro': {
     id: 'nano-banana-pro',
@@ -354,6 +426,16 @@ export const models: Record<ModelId, ModelInfo> = {
     inputRate: 0,
     // $0.15 an image; 4K is billed double.
     price: (size) => (nanoResolution(size.width, size.height) === '4K' ? 0.3 : 0.15),
+    openrouter: {
+      id: 'google/gemini-3-pro-image',
+      maxImages: 14,
+      ratios: COMMON_RATIOS,
+      resolution: true,
+      unit: 'token',
+      rate: 120e-6,
+      listed: 0.00012,
+      units: (size) => NANO_PRO_IMAGE_TOKENS[nanoResolution(size.width, size.height)],
+    },
   },
   'nano-banana-3': {
     id: 'nano-banana-3',
@@ -371,6 +453,16 @@ export const models: Record<ModelId, ModelInfo> = {
       NANO3_IMAGE_TOKENS[nanoResolution(size.width, size.height)] * NANO3_RATES.image +
       NANO3_THINKING_TOKENS * NANO3_RATES.text +
       NANO3_INPUT_TOKENS.prompt * NANO3_RATES.input,
+    openrouter: {
+      id: 'google/gemini-nano-banana-3',
+      maxImages: 14,
+      ratios: COMMON_RATIOS,
+      resolution: true,
+      unit: 'token',
+      rate: 30e-6,
+      listed: 0.00003,
+      units: (size) => NANO3_IMAGE_TOKENS[nanoResolution(size.width, size.height)],
+    },
   },
   seedream: {
     id: 'seedream',
@@ -385,6 +477,45 @@ export const models: Record<ModelId, ModelInfo> = {
     minPixels: 2560 * 1440,
     inputRate: 0,
     price: () => 0.04,
+    openrouter: {
+      id: 'bytedance-seed/seedream-4.5',
+      maxImages: 14,
+      ratios: COMMON_RATIOS,
+      resolution: true,
+      minResolution: '2K',
+      seed: true,
+      unit: 'image',
+      rate: 0.04,
+      listed: 0.00000958083832335329,
+      units: () => 1,
+    },
+  },
+  // On OpenRouter only. Billed by tokens: the counts are OpenAI's for medium
+  // quality (about 1,056 for a square, 1,584 for the other shapes), an estimate.
+  'gpt-image-2': {
+    id: 'gpt-image-2',
+    family: 'GPT Image',
+    label: '2',
+    name: 'GPT Image 2',
+    hint: 'OpenAI’s model: strong with text and layouts',
+    endpoint: '',
+    editEndpoint: '',
+    maxImages: 16,
+    sizing: 'ratio',
+    inputRate: 0,
+    tokens: true,
+    price: () => Number.NaN,
+    openrouter: {
+      id: 'openai/gpt-image-2',
+      maxImages: 16,
+      ratios: [...COMMON_RATIOS, '2:1', '1:2'],
+      format: true,
+      quality: 'medium',
+      unit: 'token',
+      rate: 30e-6,
+      listed: 0.00003,
+      units: (size) => (size.width === size.height ? 1056 : 1584),
+    },
   },
 }
 
@@ -396,20 +527,55 @@ export const modelOrder: ModelId[] = [
   'dev',
   'turbo',
   'seedream',
+  'gpt-image-2',
 ]
+
+/** Whether a service runs a model. */
+export function runsOn(service: ServiceId, model: ModelId): boolean {
+  return service === 'fal' ? models[model].endpoint !== '' : !!models[model].openrouter
+}
+
+/** The models a service runs, in the picker's order. */
+export function modelsOn(service: ServiceId): ModelId[] {
+  return modelOrder.filter((model) => runsOn(service, model))
+}
+
+/** A model choice made for one service, moved to another: kept when it runs there, else the recommended model. */
+export function modelOn(service: ServiceId, model: ModelId): ModelId {
+  return runsOn(service, model) ? model : RECOMMENDED_MODEL
+}
+
+/** How many reference images a model takes on a service. */
+export function maxImagesOn(service: ServiceId, model: ModelId): number {
+  return (
+    (service === 'openrouter' && models[model].openrouter?.maxImages) || models[model].maxImages
+  )
+}
+
+/**
+ * The service's list price in USD for one image of this size. `rate` is
+ * OpenRouter's current price for one unit, when it has been read live.
+ */
+export function listPriceOn(
+  service: ServiceId,
+  model: ModelId,
+  size: { width: number; height: number },
+  rate?: number,
+): number {
+  const remote = models[model].openrouter
+  if (service === 'openrouter' && remote) return (rate ?? remote.rate) * remote.units(size)
+  return models[model].price(size)
+}
 
 /** The model each AI tool starts with: the best result, not the cheapest. */
 export const RECOMMENDED_MODEL: ModelId = 'nano-banana-3'
 
-/** Aspect ratios Nano Banana takes. */
-const NANO_RATIOS = ['21:9', '16:9', '3:2', '4:3', '5:4', '1:1', '4:5', '3:4', '2:3', '9:16']
-
-/** The Nano Banana ratio nearest to a size's shape. */
-export function nearestRatio(width: number, height: number): string {
+/** The ratio nearest to a size's shape, of those a model takes (Nano Banana's by default). */
+export function nearestRatio(width: number, height: number, ratios = COMMON_RATIOS): string {
   const target = Math.log(width / height)
   let best = '1:1'
   let gap = Number.POSITIVE_INFINITY
-  for (const ratio of NANO_RATIOS) {
+  for (const ratio of ratios) {
     const [w, h] = ratio.split(':').map(Number)
     const d = Math.abs(Math.log(w / h) - target)
     if (d < gap) {
@@ -473,9 +639,41 @@ export function modelInput(model: ModelId, request: ImageRequest): Record<string
   }
 }
 
+/** The request body of one image for OpenRouter's Images API: only the settings the model takes. */
+export function openrouterInput(model: ModelId, request: ImageRequest): Record<string, unknown> {
+  const remote = models[model].openrouter
+  if (!remote) throw new Error(`${models[model].name} is not on OpenRouter.`)
+  const { prompt, width, height, format, seed, imageUrls = [] } = request
+  const resolution = nanoResolution(width, height)
+  return {
+    model: remote.id,
+    prompt,
+    n: 1,
+    aspect_ratio: nearestRatio(width, height, remote.ratios),
+    ...(remote.resolution
+      ? {
+          resolution:
+            remote.minResolution && resolution === '1K' ? remote.minResolution : resolution,
+        }
+      : {}),
+    ...(remote.format ? { output_format: format } : {}),
+    ...(remote.quality ? { quality: remote.quality } : {}),
+    ...(remote.seed && seed !== undefined ? { seed } : {}),
+    ...(imageUrls.length
+      ? {
+          input_references: imageUrls
+            .slice(0, remote.maxImages)
+            .map((url) => ({ type: 'image_url', image_url: { url } })),
+        }
+      : {}),
+  }
+}
+
 export type OutputFormat = 'png' | 'jpeg'
 
 export interface PromptOptions {
+  /** The service the run goes to; fal.ai when not set, as before there were two. */
+  service?: ServiceId
   size: SizeId
   model: ModelId
   count: 1 | 2 | 3 | 4
@@ -511,6 +709,7 @@ export const MAX_PROMPT = 2000
 export function sanitizeOptions(value: unknown): PromptOptions {
   const v = (value && typeof value === 'object' ? value : {}) as Partial<PromptOptions>
   return {
+    ...(v.service === 'fal' || v.service === 'openrouter' ? { service: v.service } : {}),
     size: v.size && v.size in sizes ? v.size : defaultOptions.size,
     model: savedModel(v),
     count: [1, 2, 3, 4].includes(v.count as number) ? (v.count as PromptOptions['count']) : 1,
@@ -581,7 +780,13 @@ export function referenceSize(width: number, height: number, max = REFERENCE_MAX
  * endpoints bill the megapixels of input images too, and every image of a
  * run sends them all.
  */
-export function referencesCost(model: ModelId, references: { width: number; height: number }[]) {
+export function referencesCost(
+  model: ModelId,
+  references: { width: number; height: number }[],
+  service: ServiceId = 'fal',
+) {
+  // OpenRouter bills input images by tokens, a fraction of a cent each, or not at all.
+  if (service === 'openrouter') return 0
   // Nano Banana 3 bills each image as input tokens, whatever its size.
   if (model === 'nano-banana-3')
     return references.length * NANO3_INPUT_TOKENS.image * NANO3_RATES.input

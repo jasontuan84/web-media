@@ -1,0 +1,133 @@
+import { getConnection, type ServiceId } from '@/ai/connections'
+import { AiError } from '@/ai/errors'
+import { fetchMedia, type QueueState, runQueued } from '@/ai/fal/client'
+import { describe, generateImage } from '@/ai/openrouter/client'
+import { isRegionError, markRegionBlocked } from './availability'
+import {
+  type ImageRequest,
+  type ModelId,
+  modelInput,
+  modelOn,
+  models,
+  openrouterInput,
+} from './options'
+
+export interface ImageRunContext {
+  /** The service the run goes to, and its key. */
+  service: ServiceId
+  key: string
+  signal: AbortSignal
+  /** Shows the queue position and progress. */
+  onState?: (state: QueueState) => void
+}
+
+export interface ImageRunResult {
+  blob: Blob
+  seed?: number
+  /** The service's safety filter blanked the image. */
+  flagged: boolean
+  /** What the request cost in USD, when the service says. */
+  cost?: number
+}
+
+interface FalImages {
+  images?: { url: string }[]
+  seed?: number
+  has_nsfw_concepts?: boolean[]
+  usage?: { cost?: number }
+}
+
+/**
+ * Makes one image on the run's service, whatever the model: fal.ai through
+ * its queue (the edit endpoint as soon as images are attached), OpenRouter in
+ * one request. A model the service does not run gives way to the recommended one.
+ */
+export async function runImage(
+  model: ModelId,
+  request: ImageRequest,
+  { service, key, signal, onState }: ImageRunContext,
+): Promise<ImageRunResult> {
+  const picked = modelOn(service, model)
+  if (service === 'openrouter') {
+    // No queue to report: the request is the wait.
+    onState?.({ status: 'IN_PROGRESS' })
+    try {
+      const result = await generateImage(key, openrouterInput(picked, request), signal)
+      return { blob: result.blob, seed: request.seed, flagged: false, cost: result.cost }
+    } catch (error) {
+      if (!isRegionError(error)) throw error
+      // The model's maker does not serve this region: its models leave the list.
+      markRegionBlocked(picked)
+      throw new AiError(
+        'input',
+        `${models[picked].name} is not available in your region on OpenRouter: its maker does not serve it. It has been taken off the model list; pick another model, or run on fal.ai.`,
+        403,
+      )
+    }
+  }
+  const info = models[picked]
+  const result = await runQueued<FalImages>(
+    request.imageUrls?.length ? info.editEndpoint : info.endpoint,
+    modelInput(picked, request),
+    { key, signal, onState },
+  )
+  const image = result.images?.[0]
+  if (!image) throw new AiError('server', 'fal.ai returned no image.')
+  return {
+    blob: await fetchMedia(image.url, signal),
+    seed: result.seed,
+    flagged: result.has_nsfw_concepts?.[0] === true,
+    cost: result.usage?.cost,
+  }
+}
+
+/** fal.ai's door to the same vision models OpenRouter runs, under the same names. */
+const DESCRIBE_ENDPOINT = 'openrouter/router/vision'
+
+export interface DescribeRequest {
+  /** An OpenRouter model name, e.g. "google/gemini-2.5-flash". */
+  model: string
+  prompt: string
+  /** Data URIs or URLs. */
+  images: string[]
+  temperature?: number
+  maxTokens?: number
+}
+
+/**
+ * Reads images into words with a vision model, on the run's service: the
+ * models are OpenRouter's either way, reached through fal.ai or directly.
+ * Billed by tokens, a fraction of a cent.
+ */
+export async function describeImages(
+  request: DescribeRequest,
+  { service, key, signal }: { service: ServiceId; key: string; signal?: AbortSignal },
+): Promise<string> {
+  if (service === 'openrouter') return describe(key, request, signal)
+  const result = await runQueued<{ output?: string }>(
+    DESCRIBE_ENDPOINT,
+    {
+      model: request.model,
+      prompt: request.prompt,
+      image_urls: request.images,
+      temperature: request.temperature,
+      max_tokens: request.maxTokens,
+    },
+    { key, signal },
+  )
+  return result.output ?? ''
+}
+
+/**
+ * The fal.ai key for a step only fal.ai offers (cutting a person out of a photo): the run's own key on fal.ai, else the saved fal.ai key.
+ */
+export function falKeyFor(context: { service: ServiceId; key: string }): string {
+  if (context.service === 'fal') return context.key
+  const key = getConnection('fal')?.key
+  if (!key)
+    throw new AiError(
+      'auth',
+      'Placing the person in a new setting cuts them out with a fal.ai model: connect fal.ai in Settings too, or switch the run to fal.ai.',
+    )
+  return key
+}

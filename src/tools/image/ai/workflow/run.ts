@@ -1,3 +1,4 @@
+import type { ServiceId } from '@/ai/connections'
 /**
  * What the nodes do: each AI tool node turns what is wired into it into a
  * Recipe, using the same prompt builders and pipelines as the tool on its
@@ -60,6 +61,7 @@ import {
   defaultOptions,
   MODEL_CATALOG,
   type ModelId,
+  modelOn,
   models,
   type OutputFormat,
   type PromptOptions,
@@ -633,7 +635,8 @@ export async function runGenerate(
   workflow: Workflow,
   node: WorkflowNode,
   generations: Generation[],
-  key: string,
+  /** The service the run goes to, and its key. */
+  on: { service: ServiceId; key: string },
 ): Promise<string> {
   const recipe = await recipeInto(workflow, node, generations)
   const { size: wiredSize, camera } = await renderInputs(workflow, node, generations)
@@ -648,15 +651,17 @@ export async function runGenerate(
   })
   const options: PromptOptions = {
     ...defaultOptions,
+    service: on.service,
     size: defaultOptions.size,
-    model: settings.model,
+    // A model the service does not run gives way to the recommended one.
+    model: modelOn(on.service, settings.model),
     count: settings.count,
     format: settings.format,
     seed: settings.seed,
     catalog: MODEL_CATALOG,
   }
   const meta: RunMeta = { nodeId: node.id, signature: signatureOf(workflow, node.id, generations) }
-  return generate(prompt, options, key, recipe.references, {
+  return generate(prompt, options, on.key, recipe.references, {
     tool: TOOL,
     title: `${titleOf(node)} · ${recipe.title}`,
     size,

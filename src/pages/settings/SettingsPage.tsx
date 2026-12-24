@@ -80,7 +80,7 @@ export function SettingsPage() {
           id="ai"
           icon={Sparkles}
           title="AI Connect"
-          description="Connect an AI service with your own API key to unlock the AI tools. They run in the cloud and are billed to your account."
+          description="Connect fal.ai, OpenRouter or both with your own API keys to unlock the AI tools. They run in the cloud and are billed to your account."
         >
           <AiConnectSettings />
         </Section>

@@ -1,14 +1,14 @@
-import { FalError, fetchMedia, runQueued } from '@/ai/fal/client'
+import { AiError as FalError } from '@/ai/errors'
 import { renderGuide } from '../character/figure'
 import type { SlotContext, SlotRunner } from '../prompt/generations'
-import { type ModelId, modelInput, models, type OutputFormat } from '../prompt/options'
+import type { ModelId, OutputFormat } from '../prompt/options'
 import { type PreparedReference, toDataUrl } from '../prompt/references'
+import { describeImages, runImage } from '../prompt/run'
 import { bodyProportions } from '../remix/body'
 import femaleUrl from './assets/mannequin-female.webp'
 import maleUrl from './assets/mannequin-male.webp'
 import {
   buildClonePosePrompt,
-  DESCRIBE_ENDPOINT,
   DESCRIBE_MODELS,
   DESCRIBE_PROMPT,
   type Gender,
@@ -38,12 +38,6 @@ export interface ClonePosePlan {
   height: number
 }
 
-interface EditResult {
-  images: { url: string }[]
-  seed?: number
-  has_nsfw_concepts?: boolean[]
-}
-
 /**
  * The pose and the photo's props, read by a vision model. With no usable
  * answer, the template gets plain defaults and the pose is left to the image.
@@ -51,20 +45,19 @@ interface EditResult {
 async function readPose(photo: PreparedReference, context: SlotContext): Promise<PoseReading> {
   for (const model of DESCRIBE_MODELS) {
     try {
-      const result = await runQueued<{ output?: string }>(
-        DESCRIBE_ENDPOINT,
+      const output = await describeImages(
         {
           model,
           prompt: DESCRIBE_PROMPT,
-          image_urls: [photo.dataUrl],
+          images: [photo.dataUrl],
           temperature: 0.2,
-          max_tokens: 1200,
+          maxTokens: 1200,
         },
-        { key: context.key, signal: context.signal },
+        context,
       )
-      const reading = parseReading(result.output ?? '')
+      const reading = parseReading(output)
       if (reading) return reading
-      console.warn(`Clone Pose: ${model} gave no usable reading`, result.output)
+      console.warn(`Clone Pose: ${model} gave no usable reading`, output)
     } catch (error) {
       // A wrong key, no balance or Stop end the run; anything else tries the next model.
       const ends = ['auth', 'balance', 'cancelled']
@@ -100,25 +93,22 @@ export function clonePoseRunner(plan: ClonePosePlan): SlotRunner {
 
     context.step('Step 2 of 2: posing the mannequin')
     const seed = plan.seed === '' ? undefined : Number(plan.seed) + context.index
-    const result = await runQueued<EditResult>(
-      models[plan.model].editEndpoint,
-      modelInput(plan.model, {
+    const result = await runImage(
+      plan.model,
+      {
         prompt: buildClonePosePrompt(plan.gender, plan.details, described, plan.cm),
         imageUrls: [plan.photo.dataUrl, mannequinData],
         width: plan.width,
         height: plan.height,
         format: plan.format,
         seed,
-      }),
-      { key: context.key, signal: context.signal, onState: context.onState },
+      },
+      context,
     )
-    const image = result.images?.[0]
-    if (!image) throw new FalError('server', 'fal.ai returned no image.')
-    const blob = await fetchMedia(image.url, context.signal)
     return {
-      blob,
+      blob: result.blob,
       seed: result.seed,
-      flagged: result.has_nsfw_concepts?.[0] === true,
+      flagged: result.flagged,
       note: noteOf(described, plan.cm),
     }
   }

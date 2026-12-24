@@ -270,3 +270,62 @@ describe('2K sizes', () => {
     }
   })
 })
+
+describe('models on OpenRouter', () => {
+  it('lists only what each service runs', async () => {
+    const { modelsOn, modelOn } = await import('./options')
+    expect(modelsOn('fal')).not.toContain('gpt-image-2')
+    expect(modelsOn('openrouter')).toContain('gpt-image-2')
+    expect(modelsOn('openrouter')).not.toContain('turbo')
+    expect(modelOn('openrouter', 'turbo')).toBe('nano-banana-3')
+    expect(modelOn('fal', 'gpt-image-2')).toBe('nano-banana-3')
+    expect(modelOn('openrouter', 'seedream')).toBe('seedream')
+  })
+
+  it('sends only the settings a model takes', async () => {
+    const { openrouterInput } = await import('./options')
+    const request = {
+      prompt: 'a fox',
+      width: 1152,
+      height: 2048,
+      format: 'jpeg' as const,
+      seed: 7,
+      imageUrls: ['data:a', 'data:b'],
+    }
+    expect(openrouterInput('nano-banana-3', request)).toEqual({
+      model: 'google/gemini-nano-banana-3',
+      prompt: 'a fox',
+      n: 1,
+      aspect_ratio: '9:16',
+      resolution: '2K',
+      input_references: [
+        { type: 'image_url', image_url: { url: 'data:a' } },
+        { type: 'image_url', image_url: { url: 'data:b' } },
+      ],
+    })
+    const flux = openrouterInput('pro', { ...request, imageUrls: [] })
+    expect(flux).toEqual({
+      model: 'black-forest-labs/flux.2-pro',
+      prompt: 'a fox',
+      n: 1,
+      aspect_ratio: '9:16',
+      output_format: 'jpeg',
+      seed: 7,
+    })
+    // Seedream makes nothing smaller than 2K.
+    expect(openrouterInput('seedream', { ...request, width: 768, height: 1024 }).resolution).toBe(
+      '2K',
+    )
+    expect(() => openrouterInput('turbo', request)).toThrow()
+  })
+
+  it('prices by the unit OpenRouter bills', async () => {
+    const { listPriceOn } = await import('./options')
+    const size = { width: 2048, height: 2048 }
+    expect(listPriceOn('openrouter', 'seedream', size)).toBe(0.04)
+    expect(listPriceOn('openrouter', 'nano-banana-3', size)).toBeCloseTo(1680 * 30e-6)
+    // A live rate of zero is a free run.
+    expect(listPriceOn('openrouter', 'seedream', size, 0)).toBe(0)
+    expect(listPriceOn('fal', 'seedream', size)).toBe(0.04)
+  })
+})

@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, useParams, useSearchParams } from 'react-router'
-import { useFalConnection } from '@/ai/fal/connection'
+import { useAiConnected } from '@/ai/connections'
 import { Button } from '@/components/ui/Button'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { Modal } from '@/components/ui/Modal'
@@ -68,7 +68,7 @@ const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}
  */
 export function GalleryPage() {
   const { kind = '' } = useParams()
-  const connected = !!useFalConnection()
+  const connected = useAiConnected()
   if (!isGalleryKind(kind)) return <Navigate to="/gallery/photos" replace />
   return (
     <div className="mx-auto max-w-[1400px] px-4 py-10 sm:px-6 sm:py-14">

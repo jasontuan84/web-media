@@ -56,7 +56,7 @@ Your files never leave your device.
 ## Features
 
 - **Private by design**: media tools process everything locally in the browser. Nothing is uploaded to a server.
-- **Optional cloud AI**: connect your own fal.ai key in Settings to unlock AI image tools (Prompt to Image, Photo Remix, Character Create, Fashion Item Extraction, Clone Pose, Clone Expression) and Image Workflow, which chains them as nodes on a canvas, plus Characters (in the Gallery menu), where you keep your own characters to reuse in those tools. They are the only tools that send anything out: the prompt and the images you attach, straight to fal.ai, billed to your fal account.
+- **Optional cloud AI**: connect your own fal.ai or OpenRouter key (or both, with one picked as the default) in Settings to unlock AI image tools (Prompt to Image, Photo Remix, Character Create, Fashion Item Extraction, Clone Pose, Clone Expression) and Image Workflow, which chains them as nodes on a canvas, plus Characters (in the Gallery menu), where you keep your own characters to reuse in those tools. They are the only tools that send anything out: the prompt and the images you attach, straight to the service the run is on, billed to your account there.
 - **Nothing to install**: open the page and start. The home page is one screen of four slides (Images, Audio, Video, AI); every tool is in the Images, Audio and Video menus of the header.
 - **Installable and offline**: install it as an app (PWA) from Chrome, Edge or Safari. It opens in its own window, works without a connection, and on desktop Chrome and Edge offers "Open with WebMedia" for media files.
 - **WebAssembly power**: ffmpeg.wasm for encoding and decoding, libheif and libavif for images, onnxruntime-web (WebGPU or WASM) for AI.
@@ -257,7 +257,9 @@ Pure logic lives in `src/tools/image/convert/formats.ts`, `heif.ts` and `gif.ts`
 - **Locked while running**: once Generate is pressed, the prompt, references and settings are locked until the run finishes, fails or is stopped. The button reads "Sending…" until fal has the request in its queue, then "Generating…"; a note under it says to press Stop to change something.
 - **Each image**: view, download (icon button), or open in the Image Converter (to JPEG, WebP, AVIF, HEIC, or resize). The model rounds sides to a multiple of 16, so the Full HD sizes are cropped back to exactly 1080×1920 or 1920×1080 in the browser.
 
-Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, request body, crop, file names); the fal client is in `src/ai/fal/`. Both are unit tested, the client with a mocked `fetch`.
+Pure logic lives in `src/tools/image/ai/prompt/options.ts` (sizes, models, request bodies for both services, crop, file names); the clients are in `src/ai/fal/` and `src/ai/openrouter/`, the saved keys and the default service in `src/ai/connections.ts`, and `src/tools/image/ai/prompt/run.ts` sends one image to whichever service a run is on. All are unit tested, the clients with a mocked `fetch`.
+
+**Two services.** With fal.ai and OpenRouter both connected, a "Run on" switch above the model list picks the service for this tool; Settings picks the default for all. OpenRouter runs go to its Images API (`POST /api/v1/images`) as one request with no queue: there is no cancel call, so a stopped run may still be billed, and there is no estimator, so prices are OpenRouter's list prices (read from its public model list, cached six hours) and the exact cost comes back with the result. A model on promotion shows "Free now" or "% off" in the list on either service.
 
 ### Photo Remix
 

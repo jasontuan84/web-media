@@ -1,6 +1,6 @@
 import { CircleAlert, LoaderCircle } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { useFalConnection } from '@/ai/fal/connection'
+import { useAiConnected } from '@/ai/connections'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { showToast } from '@/components/ui/Toast'
@@ -59,7 +59,7 @@ const lastCategory: Partial<Record<GalleryKind, string | null>> = {}
 export function AddToGalleryHost() {
   const current = useSyncExternalStore(subscribe, () => request)
   // The Gallery is part of the AI tools: shown only with an AI service connected.
-  const connected = !!useFalConnection()
+  const connected = useAiConnected()
   if (!current || !connected) return null
   return <AddDialog key={current.items[0].name + current.gallery} request={current} />
 }

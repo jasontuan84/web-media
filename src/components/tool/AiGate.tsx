@@ -2,7 +2,7 @@ import { LockKeyhole, ShieldCheck, Sparkles } from 'lucide-react'
 import { Link } from 'react-router'
 import type { ToolDefinition } from '@/tools/types'
 
-/** Shown instead of an AI tool until fal.ai is connected in Settings. */
+/** Shown instead of an AI tool until an AI service is connected in Settings. */
 export function AiGate({ tool }: { tool: ToolDefinition }) {
   return (
     <div className="glass mx-auto flex max-w-xl flex-col items-center rounded-3xl px-6 py-12 text-center">
@@ -13,11 +13,11 @@ export function AiGate({ tool }: { tool: ToolDefinition }) {
         </span>
       </span>
       <h2 className="mt-6 text-xl font-semibold tracking-tight">
-        Connect fal.ai to use {tool.name}
+        Connect an AI service to use {tool.name}
       </h2>
       <p className="mt-2 text-zinc-600 dark:text-zinc-300">
-        This tool runs on fal.ai’s cloud with your own API key, billed to your fal account. Add the
-        key once in Settings; it takes a minute.
+        This tool runs in the cloud on fal.ai or OpenRouter with your own API key, billed to your
+        account there. Add a key once in Settings; it takes a minute.
       </p>
       <Link
         to="/settings#ai"

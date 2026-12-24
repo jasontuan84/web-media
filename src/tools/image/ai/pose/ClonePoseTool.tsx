@@ -4,7 +4,6 @@ import {
   ChevronDown,
   CircleAlert,
   CircleCheck,
-  Cloud,
   Dices,
   LoaderCircle,
   Lock,
@@ -14,8 +13,8 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { formatMoney, useFalBalance } from '@/ai/fal/balance'
-import { useFalConnection } from '@/ai/fal/connection'
+import { formatMoney, useBalance } from '@/ai/balance'
+import { useToolService } from '@/ai/connections'
 import { providers } from '@/ai/providers'
 import { useLeaveWarning } from '@/components/tool/LeaveGuard'
 import { Button } from '@/components/ui/Button'
@@ -39,6 +38,7 @@ import {
 } from '../prompt/generations'
 import { ModelSelect } from '../prompt/ModelSelect'
 import {
+  listPriceOn,
   MODEL_CATALOG,
   type ModelId,
   models,
@@ -49,6 +49,7 @@ import {
   savedModel,
 } from '../prompt/options'
 import { formatPrice } from '../prompt/prices'
+import { RunsOn } from '../prompt/RunsOn'
 import { prepareReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
 import { ImageSlot, useSlot } from '../remix/ImageSlot'
@@ -157,8 +158,10 @@ function StepTitle({ n, children, aside }: { n: number; children: string; aside?
 }
 
 export default function ClonePoseTool() {
-  const connection = useFalConnection()
-  const balance = useFalBalance()
+  const run = useToolService(TOOL)
+  const service = run.service ?? 'fal'
+  const provider = providers[service]
+  const balance = useBalance(service)
   const generations = useGenerations(TOOL)
   // Results live only in this page: leaving or reloading asks first.
   useLeaveWarning(generations.length > 0)
@@ -193,21 +196,21 @@ export default function ClonePoseTool() {
   const side = resolutions[options.resolution].side
   const priceOf = (model: ModelId) =>
     image && size
-      ? clonePoseCost(model, size, image)
-      : models[model].price({ width: (side * 3) / 4, height: side })
+      ? clonePoseCost(model, size, image, service)
+      : listPriceOn(service, model, { width: (side * 3) / 4, height: side })
   const each = priceOf(options.model)
   const total = each * options.count
   const short = balance.status === 'ok' && !!image && balance.balance.amount < total
 
   const preparing = photo.state.status === 'preparing'
   const failed = photo.state.status === 'error'
-  const canGenerate = !!connection && !!image && !preparing && !locked
+  const canGenerate = !!run.key && !!image && !preparing && !locked
 
   const cm = options.heights[options.gender]
   const title = `${genders[options.gender].label} mannequin · ${cm} cm`
 
   function start() {
-    if (!connection || !canGenerate || !image || !size) return
+    if (!run.key || !canGenerate || !image || !size) return
     const meta: CloneMeta = {
       details: trimmed,
       gender: options.gender,
@@ -229,8 +232,8 @@ export default function ClonePoseTool() {
     setActiveId(
       generate(
         trimmed ? `${title}: ${trimmed}` : title,
-        { ...promptDefaults, ...options, size: promptDefaults.size },
-        connection.key,
+        { ...promptDefaults, ...options, size: promptDefaults.size, service },
+        run.key,
         [{ ...image, role: 'Pose' }],
         { tool: TOOL, title: trimmed ? `${title}: ${trimmed}` : title, size, meta, runner },
       ),
@@ -275,9 +278,9 @@ export default function ClonePoseTool() {
           REMIX_REFERENCE_SIDE,
         )
         // The pose in words, as the sheets' poses have it: read from the mannequin.
-        const read = connection
-          ? await describeRef('pose', prepared.dataUrl, connection.key)
-          : { problem: 'no fal key connected' }
+        const read = run.key
+          ? await describeRef('pose', prepared.dataUrl, { service, key: run.key })
+          : { problem: 'no AI service connected' }
         const detail = read.detail
         await addCustomRef('pose', gender, prepared, label, id, seat, detail)
         setNotice({
@@ -429,6 +432,7 @@ export default function ClonePoseTool() {
         <div className="lg:-mr-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-3">
           <fieldset disabled={locked} className="min-w-0 space-y-6">
             <ModelSelect
+              run={run}
               value={options.model}
               onChange={(model) => setOptions({ model })}
               priceOf={priceOf}
@@ -503,7 +507,9 @@ export default function ClonePoseTool() {
                         className="h-10 min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white/70 px-3 text-sm tabular-nums outline-none focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:opacity-60 dark:border-white/10 dark:bg-black/20"
                       />
                       <Button
-                        onClick={() => setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })}
+                        onClick={() =>
+                          setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })
+                        }
                         title="Pick a random seed"
                       >
                         <Dices className="size-4" aria-hidden="true" />
@@ -518,14 +524,15 @@ export default function ClonePoseTool() {
         </div>
         {/* The run: what it makes, what it costs, and the button. Always in view. */}
         <div className="shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/70 pt-4 dark:border-white/10">
-            <div className="flex min-w-0 items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-3 border-t border-zinc-200/70 pt-4 dark:border-white/10">
+            {/* What it makes and what it costs share one row: the words give way, the price never wraps. */}
+            <div className="flex min-w-0 flex-1 basis-0 items-center gap-3">
               {size ? (
                 <AspectFrame size={size} box={36} active />
               ) : (
                 <span className="size-9 rounded-lg border-2 border-dashed border-zinc-300 dark:border-white/15" />
               )}
-              <p className="min-w-0 text-xs leading-snug text-zinc-500 dark:text-zinc-400">
+              <p className="min-w-0 truncate text-xs leading-snug text-zinc-500 dark:text-zinc-400">
                 <span className="font-medium text-zinc-800 dark:text-zinc-100">
                   {options.count} × {size ? size.label : resolutions[options.resolution].label}
                 </span>{' '}
@@ -535,15 +542,15 @@ export default function ClonePoseTool() {
                   </span>
                 )}
                 <br />
-                <span className="inline-flex items-center gap-1" title="Runs on fal.ai">
-                  <providers.fal.Logo className="size-3.5 rounded-[4px]" />
+                <span className="inline-flex items-center gap-1" title={`Runs on ${provider.name}`}>
+                  <provider.Logo className="size-3.5 rounded-[4px]" />
                   {models[options.model].name} Edit · 2 steps
                 </span>
               </p>
             </div>
             <div
-              className="ml-auto text-right"
-              title="fal’s list price for the chosen model (FLUX.2 also bills the two images sent to it, per megapixel). Reading the pose first costs a fraction of a cent more, billed by tokens. An estimate: fal bills the actual cost to your account."
+              className="shrink-0 text-right"
+              title={`${provider.name}’s list price for the chosen model (on fal.ai, FLUX.2 also bills the two images sent to it, per megapixel). Reading the pose first costs a fraction of a cent more, billed by tokens. An estimate: the actual cost is billed to your account.`}
             >
               <p className="text-lg leading-tight font-bold tabular-nums">
                 ≈ {formatPrice(each)}
@@ -567,7 +574,8 @@ export default function ClonePoseTool() {
               {preparing || locked ? (
                 <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />
               ) : (
-                <Sparkles className="size-5" aria-hidden="true" />
+                // Nothing to run yet: the button says what is missing instead.
+                !!image && <Sparkles className="size-5" aria-hidden="true" />
               )}
               {locked
                 ? sending
@@ -577,15 +585,11 @@ export default function ClonePoseTool() {
                   ? 'Preparing photo…'
                   : failed
                     ? 'Remove the unreadable image'
-                    : `Clone pose${options.count > 1 ? ` × ${options.count}` : ''}`}
+                    : !image
+                      ? 'Add a photo of a person to start'
+                      : `Clone pose${options.count > 1 ? ` × ${options.count}` : ''}`}
             </Button>
           </div>
-
-          {!image && !preparing && !failed && !locked && (
-            <p className="mt-3 text-right text-xs text-zinc-500 dark:text-zinc-400">
-              Add a photo of a person to start.
-            </p>
-          )}
 
           {locked && (
             <p
@@ -594,8 +598,9 @@ export default function ClonePoseTool() {
             >
               <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
               <span>
-                {sending ? 'Sending to fal.ai.' : 'fal.ai is working on it.'} The form is locked
-                until this run finishes; to change something, press Stop on the run below.
+                {sending ? `Sending to ${provider.name}.` : `${provider.name} is working on it.`}{' '}
+                The form is locked until this run finishes; to change something, press Stop on the
+                run below.
               </span>
             </p>
           )}
@@ -609,30 +614,24 @@ export default function ClonePoseTool() {
               <span>
                 Your balance ({formatMoney(balance.balance)}) may not cover this run. Top up at{' '}
                 <a
-                  href="https://fal.ai/dashboard/billing"
+                  href={provider.billingUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="font-medium underline"
                 >
-                  fal.ai/dashboard/billing
+                  {provider.billingLabel}
                 </a>
                 .
               </span>
             </p>
           )}
 
-          <p className="mt-3 flex items-start gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-            <Cloud className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              Runs on fal.ai in two steps: a vision model (Gemini, through fal’s OpenRouter) first
-              reads the pose from the photo, then the image model poses the mannequin. The photo
-              (scaled to 1536 px at most, without location or camera data), the mannequin image and
-              your details are sent with your key and billed to your fal account.{' '}
-              <Link to="/settings#ai" className="underline decoration-dotted hover:text-purple-600">
-                AI settings
-              </Link>
-            </span>
-          </p>
+          <RunsOn provider={provider}>
+            Runs on {provider.name} in two steps: a vision model (Gemini) first reads the pose from
+            the photo, then the image model poses the mannequin. The photo (scaled to 1536 px at
+            most, without location or camera data), the mannequin image and your details are sent
+            with your key and billed to your account there.
+          </RunsOn>
         </div>
       </aside>
 

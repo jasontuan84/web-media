@@ -9,7 +9,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { Link, useLocation } from 'react-router'
-import { useFalConnection } from '@/ai/fal/connection'
+import { useAiConnected } from '@/ai/connections'
 import { cn } from '@/lib/cn'
 import { getTool } from '@/tools/registry'
 import { type Slide, slides } from './slides'
@@ -246,7 +246,7 @@ function SlideView({
   position: number
   active: boolean
 }) {
-  const aiConnected = !!useFalConnection()
+  const aiConnected = useAiConnected()
   const Icon = slide.icon
   const { Visual } = slide
   // The AI tools stay locked until fal.ai is connected: the slide then leads to Settings.

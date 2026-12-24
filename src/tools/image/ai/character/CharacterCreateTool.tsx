@@ -2,7 +2,6 @@ import {
   ArrowLeft,
   ChevronDown,
   CircleAlert,
-  Cloud,
   Dices,
   LoaderCircle,
   Lock,
@@ -15,9 +14,8 @@ import {
   UserRound,
 } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router'
-import { formatMoney, useFalBalance } from '@/ai/fal/balance'
-import { useFalConnection } from '@/ai/fal/connection'
+import { formatMoney, useBalance } from '@/ai/balance'
+import { useToolService } from '@/ai/connections'
 import { providers } from '@/ai/providers'
 import { useLeaveWarning } from '@/components/tool/LeaveGuard'
 import { Button } from '@/components/ui/Button'
@@ -42,8 +40,10 @@ import {
 } from '../prompt/generations'
 import { ModelSelect } from '../prompt/ModelSelect'
 import {
+  listPriceOn,
   MODEL_CATALOG,
   type ModelId,
+  maxImagesOn,
   models,
   type OutputFormat,
   type PromptOptions,
@@ -53,6 +53,7 @@ import {
   savedModel,
 } from '../prompt/options'
 import { formatPrice } from '../prompt/prices'
+import { RunsOn } from '../prompt/RunsOn'
 import { prepareReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
 import {
@@ -233,8 +234,10 @@ const numberOf = (text: string) => {
 }
 
 export default function CharacterCreateTool() {
-  const connection = useFalConnection()
-  const balance = useFalBalance()
+  const run = useToolService(TOOL)
+  const service = run.service ?? 'fal'
+  const provider = providers[service]
+  const balance = useBalance(service)
   const generations = useGenerations(TOOL)
   // Results live only in this page: leaving or reloading asks first.
   useLeaveWarning(generations.length > 0)
@@ -353,7 +356,8 @@ export default function CharacterCreateTool() {
       ? [{ width: size.width * guideScale, height: size.height * guideScale }]
       : []),
   ]
-  const priceOf = (model: ModelId) => models[model].price(size) + referencesCost(model, inputs)
+  const priceOf = (model: ModelId) =>
+    listPriceOn(service, model, size) + referencesCost(model, inputs, service)
   const each = priceOf(options.model)
   const total = each * options.count
   const short = balance.status === 'ok' && balance.balance.amount < total
@@ -363,17 +367,17 @@ export default function CharacterCreateTool() {
   const failed = slots.some((s) => s.state.status === 'error') || objects.failed
   // Each model takes so many images; more would be dropped by fal without a word.
   const imageCount = formPlan.order.length
-  const maxImages = models[options.model].maxImages
+  const maxImages = maxImagesOn(service, options.model)
   const tooMany = imageCount > maxImages
   // The user's own pose and face images, kept with the run so Reuse has them.
   const customPose = posed?.custom && customPoses.find((i) => i.id === posed.custom?.id)
   const customFace = face?.custom && customFaces.find((i) => i.id === face.custom?.id)
   const customMissing = (!!posed?.custom && !customPose) || (!!face?.custom && !customFace)
   const canGenerate =
-    !!connection && !bodyMissing && !preparing && !failed && !locked && !tooMany && !customMissing
+    !!run.key && !bodyMissing && !preparing && !failed && !locked && !tooMany && !customMissing
 
   function start() {
-    if (!connection || !canGenerate) return
+    if (!run.key || !canGenerate) return
     const roles: CharacterMeta['roles'] = [
       ...(characterImage ? (['character'] as const) : []),
       ...(outfitImage ? (['outfit'] as const) : []),
@@ -414,8 +418,8 @@ export default function CharacterCreateTool() {
     setActiveId(
       generate(
         title,
-        { ...promptDefaults, ...options, size: promptDefaults.size },
-        connection.key,
+        { ...promptDefaults, ...options, size: promptDefaults.size, service },
+        run.key,
         references,
         { tool: TOOL, title, size, meta, runner },
       ),
@@ -534,7 +538,7 @@ export default function CharacterCreateTool() {
    * the run's proportions and the face pulled back to its character photo.
    */
   async function refine(blob: Blob, name: string, saved: Generation) {
-    if (!connection || locked || !saved.meta) return
+    if (!run.key || locked || !saved.meta) return
     // The character photo goes to fal again: a run read back needs it ready.
     const generation = await hydrate(saved)
     const meta = generation.meta as CharacterMeta
@@ -549,7 +553,7 @@ export default function CharacterCreateTool() {
     const references = [{ ...result, role: 'Result' }, ...generation.references]
     const runOptions = { ...generation.options, count: 1 as const, seed: '' }
     setActiveId(
-      generate(title, runOptions, connection.key, references, {
+      generate(title, { ...runOptions, service }, run.key, references, {
         tool: TOOL,
         title,
         size,
@@ -575,7 +579,7 @@ export default function CharacterCreateTool() {
 
   const refineAction: SlotAction = {
     label: 'Refine the body',
-    title: `Refine the body: the same picture, the proportions corrected and the face brought back to the character photo (one more run, ≈ ${formatPrice(models[options.model].price(size))})`,
+    title: `Refine the body: the same picture, the proportions corrected and the face brought back to the character photo (one more run, ≈ ${formatPrice(listPriceOn(service, options.model, size))})`,
     icon: <PersonStanding className="size-4" aria-hidden="true" />,
     onClick: (blob, name, generation) => {
       refine(blob, name, generation)
@@ -1132,6 +1136,7 @@ export default function CharacterCreateTool() {
         <div className="lg:-mr-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-3">
           <fieldset disabled={locked} className="min-w-0 space-y-6">
             <ModelSelect
+              run={run}
               value={options.model}
               onChange={(model) => setOptions({ model })}
               priceOf={priceOf}
@@ -1151,7 +1156,9 @@ export default function CharacterCreateTool() {
                 ) : (
                   <span
                     className="size-10 shrink-0 rounded-xl"
-                    style={{ background: 'radial-gradient(circle at 50% 35%, #b4b4b4, #858585 75%)' }}
+                    style={{
+                      background: 'radial-gradient(circle at 50% 35%, #b4b4b4, #858585 75%)',
+                    }}
                     aria-hidden="true"
                   />
                 )}
@@ -1235,7 +1242,9 @@ export default function CharacterCreateTool() {
                         className="h-10 min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white/70 px-3 text-sm tabular-nums outline-none focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:opacity-60 dark:border-white/10 dark:bg-black/20"
                       />
                       <Button
-                        onClick={() => setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })}
+                        onClick={() =>
+                          setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })
+                        }
                         title="Pick a random seed"
                       >
                         <Dices className="size-4" aria-hidden="true" />
@@ -1250,10 +1259,11 @@ export default function CharacterCreateTool() {
         </div>
         {/* The run: what it makes, what it costs, and the button. Always in view. */}
         <div className="shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/70 pt-4 dark:border-white/10">
-            <div className="flex min-w-0 items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-3 border-t border-zinc-200/70 pt-4 dark:border-white/10">
+            {/* What it makes and what it costs share one row: the words give way, the price never wraps. */}
+            <div className="flex min-w-0 flex-1 basis-0 items-center gap-3">
               <AspectFrame size={size} box={36} active />
-              <p className="min-w-0 text-xs leading-snug text-zinc-500 dark:text-zinc-400">
+              <p className="min-w-0 truncate text-xs leading-snug text-zinc-500 dark:text-zinc-400">
                 <span className="font-medium text-zinc-800 dark:text-zinc-100">
                   {options.count} × {size.label}
                 </span>{' '}
@@ -1261,16 +1271,16 @@ export default function CharacterCreateTool() {
                   {size.width}×{size.height}
                 </span>
                 <br />
-                <span className="inline-flex items-center gap-1" title="Runs on fal.ai">
-                  <providers.fal.Logo className="size-3.5 rounded-[4px]" />
+                <span className="inline-flex items-center gap-1" title={`Runs on ${provider.name}`}>
+                  <provider.Logo className="size-3.5 rounded-[4px]" />
                   {models[options.model].name}
                   {sendsImages ? ' Edit' : ''}
                 </span>
               </p>
             </div>
             <div
-              className="ml-auto text-right"
-              title="fal’s list price for the chosen model (FLUX.2 also bills the images sent to it, per megapixel). An estimate: fal bills the actual cost to your account."
+              className="shrink-0 text-right"
+              title={`${provider.name}’s list price for the chosen model (on fal.ai, FLUX.2 also bills the images sent to it, per megapixel). An estimate: the actual cost is billed to your account.`}
             >
               <p className="text-lg leading-tight font-bold tabular-nums">
                 ≈ {formatPrice(each)}
@@ -1295,7 +1305,8 @@ export default function CharacterCreateTool() {
               {preparing || locked ? (
                 <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />
               ) : (
-                <Sparkles className="size-5" aria-hidden="true" />
+                // Nothing to run yet: the button says what is missing instead.
+                !bodyMissing && <Sparkles className="size-5" aria-hidden="true" />
               )}
               {locked
                 ? sending
@@ -1305,15 +1316,11 @@ export default function CharacterCreateTool() {
                   ? 'Preparing images…'
                   : failed
                     ? 'Remove the unreadable image'
-                    : `Create ${options.count > 1 ? `${options.count} images` : 'character'}`}
+                    : bodyMissing
+                      ? bodyMissing.replace(/\.$/, '')
+                      : `Create ${options.count > 1 ? `${options.count} images` : 'character'}`}
             </Button>
           </div>
-
-          {bodyMissing && !locked && (
-            <p className="mt-3 text-right text-xs text-zinc-500 dark:text-zinc-400">
-              {bodyMissing}
-            </p>
-          )}
 
           {customMissing && !locked && (
             <p
@@ -1322,8 +1329,8 @@ export default function CharacterCreateTool() {
             >
               <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
               <span>
-                The custom {posed?.custom && !customPose ? 'pose' : 'expression'} picked here is
-                no longer in this browser. Pick another one, or clear it.
+                The custom {posed?.custom && !customPose ? 'pose' : 'expression'} picked here is no
+                longer in this browser. Pick another one, or clear it.
               </span>
             </p>
           )}
@@ -1337,9 +1344,9 @@ export default function CharacterCreateTool() {
               <span>
                 This run sends {imageCount} images
                 {usesGuide(spec) ? ' (with the mannequin guide)' : ''}, and{' '}
-                {models[options.model].name} takes {maxImages} at most. Remove some photos, or
-                pick Nano Banana 3 or Pro (up to {models['nano-banana-3'].maxImages}) or Seedream
-                4.5 (up to {models.seedream.maxImages}).
+                {models[options.model].name} takes {maxImages} at most. Remove some photos, or pick
+                Nano Banana 3 or Pro (up to {maxImagesOn(service, 'nano-banana-3')}) or Seedream 4.5
+                (up to {maxImagesOn(service, 'seedream')}).
               </span>
             </p>
           )}
@@ -1351,8 +1358,9 @@ export default function CharacterCreateTool() {
             >
               <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
               <span>
-                {sending ? 'Sending to fal.ai.' : 'fal.ai is working on it.'} The form is locked
-                until this run finishes; to change something, press Stop on the run below.
+                {sending ? `Sending to ${provider.name}.` : `${provider.name} is working on it.`}{' '}
+                The form is locked until this run finishes; to change something, press Stop on the
+                run below.
               </span>
             </p>
           )}
@@ -1366,33 +1374,24 @@ export default function CharacterCreateTool() {
               <span>
                 Your balance ({formatMoney(balance.balance)}) may not cover this run. Top up at{' '}
                 <a
-                  href="https://fal.ai/dashboard/billing"
+                  href={provider.billingUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="font-medium underline"
                 >
-                  fal.ai/dashboard/billing
+                  {provider.billingLabel}
                 </a>
                 .
               </span>
             </p>
           )}
 
-          <p className="mt-3 flex items-start gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-            <Cloud className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              Runs on fal.ai: your photos (scaled to 1536 px at most, without location or camera
-              data), a mannequin guide drawn here at the body’s proportions, and the text are sent
-              with your key and billed to your fal account. Only use photos of people who agreed
-              to it.{' '}
-              <Link
-                to="/settings#ai"
-                className="underline decoration-dotted hover:text-purple-600"
-              >
-                AI settings
-              </Link>
-            </span>
-          </p>
+          <RunsOn provider={provider}>
+            Runs on {provider.name}: your photos (scaled to 1536 px at most, without location or
+            camera data), a mannequin guide drawn here at the body’s proportions, and the text are
+            sent with your key and billed to your account there. Only use photos of people who
+            agreed to it.
+          </RunsOn>
         </div>
       </aside>
 

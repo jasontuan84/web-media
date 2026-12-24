@@ -108,6 +108,7 @@ export const SYNCED_LOCAL_KEYS = [
 /** Keys that must never leave the device, whatever the list above says. */
 const NEVER_SYNCED = [
   'webmedia:fal',
+  'webmedia:openrouter',
   'webmedia:sync-account',
   'webmedia:sync-auto',
   'webmedia:sync-device',

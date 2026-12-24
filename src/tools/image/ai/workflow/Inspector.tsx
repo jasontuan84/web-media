@@ -11,6 +11,7 @@ import {
   Ungroup,
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
+import { useToolService } from '@/ai/connections'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { Segmented } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
@@ -23,7 +24,7 @@ import { cameraPrompt } from '../camera/shot'
 import { MannequinHeight } from '../fashion/MannequinHeight'
 import type { Generation } from '../prompt/generations'
 import { ModelSelect } from '../prompt/ModelSelect'
-import { models, type SizeId, sizes } from '../prompt/options'
+import { listPriceOn, type SizeId, sizes } from '../prompt/options'
 import { formatPrice } from '../prompt/prices'
 import { type PreparedReference, referenceAccept } from '../prompt/references'
 import { SizePicker } from '../prompt/SizePicker'
@@ -34,7 +35,7 @@ import { generateState, useRecipePreview, wiredSize } from './NodeCard'
 import { cameraIgnored, groups, nodeTypes, titleOf } from './nodes'
 import { ExpressionSettings, PoseSettings } from './RefNodeSettings'
 import { characterGenderFor } from './refNodes'
-import { clonePoseParams, fashionParams, generateSettings, runsOf, wiredCamera } from './run'
+import { clonePoseParams, fashionParams, generateSettings, runsOf, TOOL, wiredCamera } from './run'
 import { groupColor, useObjectUrl } from './ui'
 
 interface Props {
@@ -570,7 +571,9 @@ function GenerateSettingsPanel({
   const size = wiredSize(workflow, node) ?? sizes['2k_portrait']
   const gen = generateState(workflow, node, generations)
   const runs = runsOf(generations, node.id)
-  const total = models[settings.model].price(size) * settings.count
+  const service = useToolService(TOOL)
+  const on = service.service ?? 'fal'
+  const total = listPriceOn(on, settings.model, size) * settings.count
   const camera = wiredCamera(workflow, node)
   const recipe = useRecipePreview(node, workflow, generations)
   const ignored = camera && recipe.tool ? cameraIgnored[recipe.tool] : undefined
@@ -625,7 +628,8 @@ function GenerateSettingsPanel({
       <ModelSelect
         value={settings.model}
         onChange={(model) => set({ model })}
-        priceOf={(model) => models[model].price(size)}
+        priceOf={(model) => listPriceOn(on, model, size)}
+        run={service}
         note={
           wiredSize(workflow, node) ? undefined : 'Priced at 2K portrait: no Size node is wired.'
         }

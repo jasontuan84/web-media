@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import { refreshBalance } from '@/ai/fal/balance'
-import { FalError, fetchMedia, type QueueState, runQueued } from '@/ai/fal/client'
+import { refreshBalance } from '@/ai/balance'
+import type { ServiceId } from '@/ai/connections'
+import { AiError } from '@/ai/errors'
+import type { QueueState } from '@/ai/fal/client'
 import * as db from '@/ai/projects/db'
 import {
   clearSaveError,
@@ -14,16 +16,9 @@ import {
   subscribeProjects,
 } from '@/ai/projects/store'
 import { mustReload } from '@/lib/changes'
-import {
-  buildInput,
-  coverCrop,
-  endpointFor,
-  fileNameFor,
-  type PromptOptions,
-  type SizePreset,
-  sizes,
-} from './options'
+import { coverCrop, fileNameFor, type PromptOptions, type SizePreset, sizes } from './options'
 import { type PreparedReference, toDataUrl } from './references'
+import { runImage } from './run'
 import { fillDataUrls, INTERRUPTED, stripDataUrls } from './saved'
 
 /** sending: the request (with any references) is on its way to fal and not yet in its queue. */
@@ -89,19 +84,6 @@ export interface Generation {
   slots: ImageSlot[]
   /** Images sent with the prompt, kept to show them and to reuse the run. */
   references: RunReference[]
-}
-
-interface FalImage {
-  url: string
-  width?: number
-  height?: number
-  content_type?: string
-}
-
-interface FalResult {
-  images: FalImage[]
-  seed?: number
-  has_nsfw_concepts?: boolean[]
 }
 
 /*
@@ -336,6 +318,8 @@ async function fitToSize(blob: Blob, size: SizePreset, type: string): Promise<Bl
 export interface SlotContext {
   /** Which image of the run: seeds count up from it. */
   index: number
+  /** The service the run goes to, and its key. */
+  service: ServiceId
   key: string
   signal: AbortSignal
   /** Pass to runQueued: shows the queue position and progress. */
@@ -354,6 +338,7 @@ export type SlotRunner = (context: SlotContext) => Promise<{
 
 async function runSlot(generation: Generation, index: number, key: string, signal: AbortSignal) {
   const { id, prompt, options, size, title } = generation
+  const service = options.service ?? 'fal'
   const onState = (state: QueueState) =>
     updateSlot(id, index, {
       status: state.status === 'IN_QUEUE' ? 'queued' : 'running',
@@ -364,6 +349,7 @@ async function runSlot(generation: Generation, index: number, key: string, signa
     if (generation.runner) {
       const result = await generation.runner({
         index,
+        service,
         key,
         signal,
         onState,
@@ -383,21 +369,22 @@ async function runSlot(generation: Generation, index: number, key: string, signa
       })
       return
     }
-    const result = await runQueued<FalResult>(
-      endpointFor(options.model, generation.references.length),
-      buildInput(
-        prompt,
-        options,
-        index,
-        generation.references.map((r) => r.dataUrl),
+    const seed = options.seed === '' ? undefined : Number(options.seed) + index
+    const result = await runImage(
+      options.model,
+      {
+        prompt: prompt.trim(),
         // The run's size, which a tool may set outside the presets.
-        size,
-      ),
-      { key, signal, onState },
+        width: size.width,
+        height: size.height,
+        preset: size.preset,
+        format: options.format,
+        seed,
+        imageUrls: generation.references.map((r) => r.dataUrl),
+      },
+      { service, key, signal, onState },
     )
-    const image = result.images?.[0]
-    if (!image) throw new FalError('server', 'fal.ai returned no image.')
-    const blob = await fitToSize(await fetchMedia(image.url, signal), size, type)
+    const blob = await fitToSize(result.blob, size, type)
     updateSlot(id, index, {
       status: 'done',
       position: undefined,
@@ -405,10 +392,10 @@ async function runSlot(generation: Generation, index: number, key: string, signa
       url: URL.createObjectURL(blob),
       seed: result.seed,
       name: fileNameFor(title ?? prompt, result.seed, options.format),
-      flagged: result.has_nsfw_concepts?.[0] === true,
+      flagged: result.flagged,
     })
   } catch (error) {
-    const cancelled = signal.aborted || (error instanceof FalError && error.kind === 'cancelled')
+    const cancelled = signal.aborted || (error instanceof AiError && error.kind === 'cancelled')
     updateSlot(id, index, {
       status: cancelled ? 'cancelled' : 'error',
       position: undefined,
@@ -471,7 +458,7 @@ export function generate(
   ).finally(() => {
     controllers.delete(id)
     // Show what the run cost in the header's balance.
-    void refreshBalance()
+    void refreshBalance(options.service ?? 'fal')
   })
   return id
 }

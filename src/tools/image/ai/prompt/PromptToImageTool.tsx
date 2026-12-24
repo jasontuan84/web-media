@@ -1,7 +1,6 @@
 import {
   ChevronDown,
   CircleAlert,
-  Cloud,
   Dices,
   LoaderCircle,
   Lock,
@@ -10,9 +9,8 @@ import {
   Wand2,
 } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { Link } from 'react-router'
-import { formatMoney, useFalBalance } from '@/ai/fal/balance'
-import { useFalConnection } from '@/ai/fal/connection'
+import { formatMoney, useBalance } from '@/ai/balance'
+import { useToolService } from '@/ai/connections'
 import { providers } from '@/ai/providers'
 import { useDropZone } from '@/components/tool/FileDropArea'
 import { useLeaveWarning } from '@/components/tool/LeaveGuard'
@@ -50,6 +48,7 @@ import {
 } from './options'
 import { formatPrice, sourceLabel, usePrices } from './prices'
 import { ReferencePicker, useReferences } from './ReferencePicker'
+import { RunsOn } from './RunsOn'
 import { AspectFrame, SizePicker } from './SizePicker'
 
 // v2: 2K became the default, as in the other AI image tools.
@@ -82,7 +81,9 @@ const formatOptions: SegmentOption<OutputFormat>[] = [
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 export default function PromptToImageTool() {
-  const connection = useFalConnection()
+  const run = useToolService('prompt-to-image')
+  const service = run.service ?? 'fal'
+  const provider = providers[service]
   const generations = useGenerations()
   // Results live only in this page: leaving or reloading asks first.
   useLeaveWarning(generations.length > 0)
@@ -100,8 +101,8 @@ export default function PromptToImageTool() {
     })
   }
 
-  const prices = usePrices(connection?.key)
-  const balance = useFalBalance()
+  const prices = usePrices(run.service, run.key)
+  const balance = useBalance(service)
   const references = useReferences()
   const refCount = references.items.length
   // The run started from this form locks it until it finishes, fails or is stopped.
@@ -113,25 +114,26 @@ export default function PromptToImageTool() {
   const size = sizes[options.size]
   // References are billed per megapixel on top, for every image of the run.
   const each =
-    prices.price(options.model, options.size) + referencesCost(options.model, references.ready)
+    prices.price(options.model, options.size) +
+    referencesCost(options.model, references.ready, service)
   const total = each * options.count
   const tokens = !!models[options.model].tokens
-  const priceSource = refCount && !tokens ? 'list' : prices.sourceOf(options.model, options.size)
+  const priceSource =
+    refCount && !tokens && service === 'fal' ? 'list' : prices.sourceOf(options.model, options.size)
   const short = balance.status === 'ok' && balance.balance.amount < total
   const priceOf = (model: ModelId) =>
-    prices.price(model, options.size) + referencesCost(model, references.ready)
+    prices.price(model, options.size) + referencesCost(model, references.ready, service)
   const trimmed = prompt.trim()
-  const canGenerate =
-    !!connection && trimmed.length > 0 && !references.preparing && !references.failed
+  const canGenerate = !!run.key && trimmed.length > 0 && !references.preparing && !references.failed
 
   function start() {
-    if (!connection || !canGenerate || locked) return
+    if (!run.key || !canGenerate || locked) return
     const meta: PromptMeta | undefined = camera && { prompt: trimmed, camera }
     setActiveId(
       generate(
         withCamera(trimmed, camera),
-        options,
-        connection.key,
+        { ...options, service },
+        run.key,
         references.ready,
         meta ? { title: trimmed, meta } : {},
       ),
@@ -269,6 +271,7 @@ export default function PromptToImageTool() {
               value={options.model}
               onChange={(model) => setOptions({ model })}
               priceOf={priceOf}
+              run={run}
               disabled={locked}
             />
             <Segmented
@@ -360,7 +363,9 @@ export default function PromptToImageTool() {
                         className="h-10 min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white/70 px-3 text-sm tabular-nums outline-none focus:border-purple-400 focus:ring-4 focus:ring-purple-500/15 disabled:opacity-60 dark:border-white/10 dark:bg-black/20"
                       />
                       <Button
-                        onClick={() => setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })}
+                        onClick={() =>
+                          setOptions({ seed: String(Math.floor(Math.random() * 1e9)) })
+                        }
                         title="Pick a random seed"
                       >
                         <Dices className="size-4" aria-hidden="true" />
@@ -378,10 +383,11 @@ export default function PromptToImageTool() {
         </div>
         {/* The run: what it makes, what it costs, and the button. Always in view. */}
         <div className="shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/70 pt-4 dark:border-white/10">
-            <div className="flex min-w-0 items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-3 border-t border-zinc-200/70 pt-4 dark:border-white/10">
+            {/* What it makes and what it costs share one row: the words give way, the price never wraps. */}
+            <div className="flex min-w-0 flex-1 basis-0 items-center gap-3">
               <AspectFrame size={size} box={36} active />
-              <p className="min-w-0 text-xs leading-snug text-zinc-500 dark:text-zinc-400">
+              <p className="min-w-0 truncate text-xs leading-snug text-zinc-500 dark:text-zinc-400">
                 <span className="font-medium text-zinc-800 dark:text-zinc-100">
                   {options.count} × {size.label}
                 </span>{' '}
@@ -389,16 +395,16 @@ export default function PromptToImageTool() {
                   {size.width}×{size.height}
                 </span>
                 <br />
-                <span className="inline-flex items-center gap-1" title="Runs on fal.ai">
-                  <providers.fal.Logo className="size-3.5 rounded-[4px]" />
+                <span className="inline-flex items-center gap-1" title={`Runs on ${provider.name}`}>
+                  <provider.Logo className="size-3.5 rounded-[4px]" />
                   {models[options.model].name}
                   {refCount ? ' Edit' : ''}
                 </span>
               </p>
             </div>
             <div
-              className="ml-auto text-right"
-              title={`${sourceLabel[priceSource]}${refCount && !tokens ? ', plus the attached images at fal’s list rate per megapixel' : ''}. An estimate: fal bills the actual cost to your account.`}
+              className="shrink-0 text-right"
+              title={`${sourceLabel[service][priceSource]}${refCount && !tokens && service === 'fal' ? ', plus the attached images at fal’s list rate per megapixel' : ''}. An estimate: ${provider.name} bills the actual cost to your account.`}
             >
               <p className="text-lg leading-tight font-bold tabular-nums">
                 ≈ {formatPrice(each)}
@@ -413,7 +419,9 @@ export default function PromptToImageTool() {
                   ? `with ${refCount} ${refCount === 1 ? 'image' : 'images'}`
                   : priceSource === 'account'
                     ? 'your fal price'
-                    : 'list price'}
+                    : priceSource === 'tokens'
+                      ? 'estimate'
+                      : 'list price'}
               </p>
             </div>
             <Button
@@ -456,8 +464,9 @@ export default function PromptToImageTool() {
             >
               <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
               <span>
-                {sending ? 'Sending to fal.ai.' : 'fal.ai is working on it.'} The form is locked
-                until this run finishes; to change something, press Stop on the run below.
+                {sending ? `Sending to ${provider.name}.` : `${provider.name} is working on it.`}{' '}
+                The form is locked until this run finishes; to change something, press Stop on the
+                run below.
               </span>
             </p>
           )}
@@ -471,32 +480,26 @@ export default function PromptToImageTool() {
               <span>
                 Your balance ({formatMoney(balance.balance)}) may not cover this run. Top up at{' '}
                 <a
-                  href="https://fal.ai/dashboard/billing"
+                  href={provider.billingUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="font-medium underline"
                 >
-                  fal.ai/dashboard/billing
+                  {provider.billingLabel}
                 </a>
                 .
               </span>
             </p>
           )}
 
-          <p className="mt-3 flex items-start gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-            <Cloud className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              Runs on fal.ai, unlike the other tools: your prompt
-              {refCount
-                ? ` and the ${refCount === 1 ? 'attached image' : `${refCount} attached images`} (scaled to 2048 px at most, without location or camera data) are`
-                : ' is'}{' '}
-              sent to fal.ai with your key and billed to your fal account. Results come back to this
-              page.{' '}
-              <Link to="/settings#ai" className="underline decoration-dotted hover:text-purple-600">
-                AI settings
-              </Link>
-            </span>
-          </p>
+          <RunsOn provider={provider}>
+            Runs on {provider.name}, unlike the other tools: your prompt
+            {refCount
+              ? ` and the ${refCount === 1 ? 'attached image' : `${refCount} attached images`} (scaled to 2048 px at most, without location or camera data) are`
+              : ' is'}{' '}
+            sent to {provider.name} with your key and billed to your account there. Results come
+            back to this page.
+          </RunsOn>
         </div>
       </aside>
 

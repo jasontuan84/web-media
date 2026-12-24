@@ -1,3 +1,4 @@
+import type { ServiceId } from '@/ai/connections'
 /**
  * Clone Expression: a photo of anyone in, the same facial expression on a
  * white mannequin head out, framed, lit and backed like the faces of
@@ -28,7 +29,7 @@
 import { refUrl } from '../character/refs'
 import femaleMannequin from '../pose/assets/mannequin-female.webp'
 import maleMannequin from '../pose/assets/mannequin-male.webp'
-import { type ModelId, models, referencesCost } from '../prompt/options'
+import { listPriceOn, type ModelId, referencesCost } from '../prompt/options'
 import type { BodyGender } from '../remix/body'
 
 export const MAX_DETAILS = 500
@@ -460,8 +461,11 @@ export function cloneExpressionCost(
   model: ModelId,
   output: { width: number; height: number },
   photo: { width: number; height: number },
+  service: ServiceId = 'fal',
 ): number {
-  return models[model].price(output) + referencesCost(model, [photo, MANNEQUIN_SIZE])
+  return (
+    listPriceOn(service, model, output) + referencesCost(model, [photo, MANNEQUIN_SIZE], service)
+  )
 }
 
 /**

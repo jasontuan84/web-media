@@ -1,7 +1,7 @@
-import { FalError, fetchMedia, runQueued } from '@/ai/fal/client'
 import type { SlotRunner } from '../prompt/generations'
-import { type ModelId, modelInput, models, type OutputFormat } from '../prompt/options'
+import type { ModelId, OutputFormat } from '../prompt/options'
 import { type PreparedReference, toDataUrl } from '../prompt/references'
+import { runImage } from '../prompt/run'
 import { customRefById, startCustomRefs } from './customRefs'
 import { renderGuide } from './figure'
 import { freshPick, type RefKind, type RefPick, refUrl } from './refs'
@@ -48,12 +48,6 @@ async function refBlob(kind: RefKind, pick: RefPick, signal: AbortSignal): Promi
   const response = await fetch(url, { signal })
   if (!response.ok) throw new Error(`The ${kind} image could not be loaded (${response.status}).`)
   return response.blob()
-}
-
-interface EditResult {
-  images: { url: string }[]
-  seed?: number
-  has_nsfw_concepts?: boolean[]
 }
 
 /** One character image: the guide is drawn here, then one request to the model. */
@@ -113,23 +107,19 @@ export function characterRunner(input: CharacterPlan): SlotRunner {
     }
     const imageUrls = await Promise.all(order.map(imageUrl))
     context.signal.throwIfAborted()
-    const info = models[plan.model]
     const seed = plan.seed === '' ? undefined : Number(plan.seed) + context.index
-    const result = await runQueued<EditResult>(
-      imageUrls.length ? info.editEndpoint : info.endpoint,
-      modelInput(plan.model, {
+    const result = await runImage(
+      plan.model,
+      {
         prompt,
         imageUrls,
         width: plan.width,
         height: plan.height,
         format: plan.format,
         seed,
-      }),
-      { key: context.key, signal: context.signal, onState: context.onState },
+      },
+      context,
     )
-    const image = result.images?.[0]
-    if (!image) throw new FalError('server', 'fal.ai returned no image.')
-    const blob = await fetchMedia(image.url, context.signal)
-    return { blob, seed: result.seed, flagged: result.has_nsfw_concepts?.[0] === true }
+    return { blob: result.blob, seed: result.seed, flagged: result.flagged }
   }
 }

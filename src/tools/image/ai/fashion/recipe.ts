@@ -1,3 +1,4 @@
+import type { ServiceId } from '@/ai/connections'
 /**
  * Fashion Item Extraction: a photo of a person in, their whole outfit out,
  * either laid out flat from above (a flat lay) or worn by a plain white
@@ -6,7 +7,7 @@
  */
 
 import { type Gender, genders, MANNEQUIN_SIZE } from '../pose/recipe'
-import { type ModelId, models, referencesCost, type SizePreset } from '../prompt/options'
+import { listPriceOn, type ModelId, referencesCost, type SizePreset } from '../prompt/options'
 import { bodyProportions, DEFAULT_HEIGHTS, type Proportions } from '../remix/body'
 
 export type { Gender } from '../pose/recipe'
@@ -119,8 +120,9 @@ export function flatLayCost(
   model: ModelId,
   output: { width: number; height: number },
   photo: { width: number; height: number },
+  service: ServiceId = 'fal',
 ): number {
-  return models[model].price(output) + referencesCost(model, [photo])
+  return listPriceOn(service, model, output) + referencesCost(model, [photo], service)
 }
 
 /** One request: the result at the model's price, plus the mannequin and the photo sent to it. */
@@ -129,9 +131,12 @@ export function extractCost(
   model: ModelId,
   output: { width: number; height: number },
   photo: { width: number; height: number },
+  service: ServiceId = 'fal',
 ): number {
   if (mode === 'flatlay') return flatLayCost(model, output, photo)
-  return models[model].price(output) + referencesCost(model, [MANNEQUIN_SIZE, photo])
+  return (
+    listPriceOn(service, model, output) + referencesCost(model, [MANNEQUIN_SIZE, photo], service)
+  )
 }
 
 /**

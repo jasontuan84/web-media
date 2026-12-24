@@ -1,12 +1,12 @@
-import { FalError, fetchMedia, runQueued } from '@/ai/fal/client'
+import { AiError as FalError } from '@/ai/errors'
 import type { SlotContext, SlotRunner } from '../prompt/generations'
-import { type ModelId, modelInput, models, type OutputFormat } from '../prompt/options'
+import type { ModelId, OutputFormat } from '../prompt/options'
 import { type PreparedReference, toDataUrl } from '../prompt/references'
+import { describeImages, runImage } from '../prompt/run'
 import {
   applyMouth,
   buildCloneExpressionPrompt,
   CROP_SIDE,
-  DESCRIBE_ENDPOINT,
   DESCRIBE_MODELS,
   DESCRIBE_PROMPT,
   type ExpressionReading,
@@ -38,14 +38,6 @@ export interface CloneExpressionPlan {
   height: number
 }
 
-interface EditResult {
-  images: { url: string }[]
-  seed?: number
-  has_nsfw_concepts?: boolean[]
-  /** Token-billed models (Nano Banana 3) say what the request cost. */
-  usage?: { cost?: number }
-}
-
 /**
  * Asks the vision models in turn until one answer parses. No face, a wrong
  * key, no balance or Stop end the run; any other failure tries the next model,
@@ -60,14 +52,13 @@ async function askVision<T>(
 ): Promise<T | undefined> {
   for (const model of DESCRIBE_MODELS) {
     try {
-      const result = await runQueued<{ output?: string }>(
-        DESCRIBE_ENDPOINT,
-        { model, prompt, image_urls: [image], temperature: 0.1, max_tokens: 1500 },
-        { key: context.key, signal: context.signal },
+      const output = await describeImages(
+        { model, prompt, images: [image], temperature: 0.1, maxTokens: 1500 },
+        context,
       )
-      const parsed = parse(result.output ?? '')
+      const parsed = parse(output)
       if (parsed !== undefined) return parsed
-      console.warn(`Clone Expression: ${model} gave no usable ${what}`, result.output)
+      console.warn(`Clone Expression: ${model} gave no usable ${what}`, output)
     } catch (error) {
       if (error instanceof NoFaceError) throw error
       const ends = ['auth', 'balance', 'cancelled']
@@ -157,25 +148,23 @@ async function edit(
   seed: number | undefined,
   context: SlotContext,
 ) {
-  const result = await runQueued<EditResult>(
-    models[plan.model].editEndpoint,
-    modelInput(plan.model, {
+  const result = await runImage(
+    plan.model,
+    {
       prompt,
       imageUrls,
       width: plan.width,
       height: plan.height,
       format: plan.format,
       seed,
-    }),
-    { key: context.key, signal: context.signal, onState: context.onState },
+    },
+    context,
   )
-  const output = result.images?.[0]
-  if (!output) throw new FalError('server', 'fal.ai returned no image.')
   return {
-    blob: await fetchMedia(output.url, context.signal),
+    blob: result.blob,
     seed: result.seed,
-    flagged: result.has_nsfw_concepts?.[0] === true,
-    cost: result.usage?.cost,
+    flagged: result.flagged,
+    cost: result.cost,
   }
 }
 

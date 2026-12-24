@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Added
+
+- OpenRouter as a second AI service next to fal.ai. Settings, AI Connect lists both: connect OpenRouter by signing in at openrouter.ai (nothing to copy) or by pasting a key, and see each service's key, balance and test. With both connected, "Default for image generation" picks the one new runs start on
+- AI image tools and Image Workflow: a "Run on" switch above the model list, shown with two services connected, moves that tool to the other service; changing the default in Settings moves every tool back. The model list holds what the service runs: OpenRouter adds GPT Image 2 and has Nano Banana 3, Pro and standard, FLUX.2 Pro and Seedream 4.5; FLUX.2 Standard and Turbo stay on fal.ai
+- Model list: a "Free now" or "% off" mark on a model the service is running a promotion on, and a line naming the other models on offer. fal.ai's come from its estimator (what it takes off the list price for this account), OpenRouter's from its public price list, read again every six hours; image models OpenRouter runs for free that the app does not list yet are named with a link
+- Header: one pill with the balance of every connected service, the default one ringed
+- Model list: only the models the picked service runs for this user. A model fal.ai has retired, one OpenRouter has dropped or the account's privacy settings leave out, and the models of a maker OpenRouter refuses for the region (it says so only when a run is refused: the maker is remembered from then on) are left out, named under the list with the reason; "Check again" brings the region ones back
+
+### Changed
+
+- AI image tools and Image Workflow: the model block takes three lines. The service switch sits beside the "Model" label, one line under the list says what stands out about the pick, and an info button (opens on click, and on hover with a mouse) holds the rest: free runs and offers, the models left out and why, the price note, when it was last checked and a Refresh button. A green dot on the button marks an offer, an amber one a model left out
+- AI image tools: the paragraph under the run button about what is sent and how it is billed is one line, "Runs on …, with your key", with the full text behind "What is sent"
+- AI image tools: what a run makes and what it costs share one row above the button. The line under the button about what is still missing is gone: the button itself says it ("Add a photo of a person to start") until the run can start
+- Supported models, prices and offers come from one shared catalog: shown at once from this browser's storage, read again in the background when older than an hour (as a tool opens, and when the tab is looked at again), in one request a service, never on a timer
+- Photo Remix on OpenRouter: placing the person in a new setting still cuts them out with a fal.ai model, so that step needs fal.ai connected too. Reading a pose or an expression runs on whichever service the tool is on
+
 ## 1.11.0 - 2026-12-24
 
 ### Added

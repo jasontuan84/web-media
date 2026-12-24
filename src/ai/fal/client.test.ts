@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { maskKey, parseConnection } from '../connections'
 import { errorMessage, estimate, FalError, getBalance, runQueued, verifyKey } from './client'
-import { maskKey, parseConnection } from './connection'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
