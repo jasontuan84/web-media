@@ -27,6 +27,9 @@ server of its own; this service only makes images, on the computer it runs on.
   about 17 GB on disk). The service does not download anything unless it is
   started with `--allow-download`.
 
+Installing the model itself, on macOS, Windows and Linux, is in
+[`docs/local-model-flux2-klein-9b.md`](../docs/local-model-flux2-klein-9b.md).
+
 FLUX.2 Klein 9B is published under Black Forest Labs' non-commercial licence.
 Read it before using the images in paid work.
 
@@ -93,10 +96,10 @@ such requests in the past; if it does, open the app from `pnpm dev`
 ## What the local model does not do
 
 It makes images; it cannot read a photo into words. The tools that first read a
-pose, an expression or an outfit do that step on Gemini, OpenRouter or fal.ai
-when one of them is connected in the app (reading is free on a Gemini key), and
-skip it when none is. Cutting a person out, in Photo Remix, is a fal.ai model
-and needs fal.ai connected.
+pose, an expression or an outfit skip that step on a local run: the app does
+not send the photo to a cloud service in its place, so the photos stay on the
+computer. The one exception is cutting a person out, in Photo Remix: it is a
+fal.ai model, so that step sends the photo to fal.ai and needs fal.ai connected.
 
 ## The API
 

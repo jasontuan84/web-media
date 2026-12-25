@@ -100,9 +100,6 @@ export async function runImage(
   }
 }
 
-/** Where a run on the local service reads its photos, in this order. */
-export const visionServices: ServiceId[] = ['gemini', 'openrouter', 'fal']
-
 /** fal.ai's door to the same vision models OpenRouter runs, under the same names. */
 const DESCRIBE_ENDPOINT = 'openrouter/router/vision'
 
@@ -121,24 +118,19 @@ export interface DescribeRequest {
  * models are OpenRouter's either way, reached through fal.ai or directly.
  * Billed by tokens, a fraction of a cent.
  *
- * The local service has no vision model: a run on it reads its photos on a
- * cloud service that is connected (Gemini first: reading is free there). With
- * none connected the reading is refused, and the tools go on without it.
+ * The local service has no vision model, and a run on it sends no photo to a
+ * cloud service in its place: a local run is picked so the photos stay on the
+ * computer. The reading is refused, and the tools go on without it.
  */
 export async function describeImages(
   request: DescribeRequest,
   { service, key, signal }: { service: ServiceId; key: string; signal?: AbortSignal },
 ): Promise<string> {
-  if (service === 'local') {
-    const other = visionServices.find((id) => getConnection(id))
-    const connection = other && getConnection(other)
-    if (!other || !connection)
-      throw new AiError(
-        'input',
-        'The local service cannot read photos. Connect Gemini (reading is free there), OpenRouter or fal.ai in Settings for that step.',
-      )
-    return describeImages(request, { service: other, key: connection.key, signal })
-  }
+  if (service === 'local')
+    throw new AiError(
+      'input',
+      'The local service cannot read photos into words, and a local run sends none to a cloud service: this step is skipped.',
+    )
   if (service === 'openrouter') return describe(key, request, signal)
   if (service === 'gemini')
     // The same models under Google's own names: "google/gemini-3.8-flash" is "gemini-3.8-flash".

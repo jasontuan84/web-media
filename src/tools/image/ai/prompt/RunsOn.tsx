@@ -39,10 +39,11 @@ export function RunsOn({ provider, children }: { provider: AiProvider; children:
               a time, and the first one after a pause also loads the model.
             </p>
             <p>
-              The local model cannot read a photo into words. A step that does (reading a pose, an
-              expression or an outfit) sends the photo to Gemini, OpenRouter or fal.ai when one of
-              them is connected, billed there by tokens, and is skipped when none is. A step only
-              fal.ai offers (cutting a person out) needs fal.ai connected.
+              The local model cannot read a photo into words, and a local run does not send the
+              photo to a cloud service to have it read: a step that does (reading a pose, an
+              expression or an outfit) is skipped. The one exception is cutting a person out, in
+              Photo Remix: only fal.ai offers it, so that step sends the photo to fal.ai and needs
+              fal.ai connected.
             </p>
           </>
         ) : (

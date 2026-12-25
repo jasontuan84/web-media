@@ -405,10 +405,11 @@ function ServiceCard({ service }: { service: ServiceId }) {
                 The model needs about 17 GB of memory: close other heavy apps first.
               </li>
               <li>
-                <strong className="font-semibold">Images never leave this computer.</strong> The
-                local model cannot read photos into words, so the steps that do (pose, expression
-                and outfit) use Gemini, OpenRouter or fal.ai when one is connected, and are skipped
-                otherwise.
+                <strong className="font-semibold">Photos stay on this computer.</strong> The local
+                model cannot read photos into words, and a local run does not send them to a cloud
+                service for that: the steps that read a pose, an expression or an outfit are
+                skipped. One exception: cutting a person out, in Photo Remix, is a fal.ai model and
+                sends the photo to fal.ai.
               </li>
               <li>
                 FLUX.2 Klein 9B is under Black Forest Labs’ non-commercial licence: check it before

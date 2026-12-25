@@ -36,6 +36,9 @@ describe('the local service address', () => {
     expect(normalizeUrl('http://localhost:8765/v1/health')).toBe('http://localhost:8765')
     expect(() => normalizeUrl('ftp://x')).toThrow(AiError)
     expect(() => normalizeUrl('not an address')).toThrow(AiError)
+    // Another machine is not "this computer": the prompt and photos would leave it.
+    expect(() => normalizeUrl('http://192.168.1.20:8765')).toThrow(/this computer/)
+    expect(() => normalizeUrl('https://example.com')).toThrow(/this computer/)
   })
 
   it('knows this computer from another', () => {

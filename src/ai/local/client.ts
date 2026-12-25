@@ -25,16 +25,24 @@ export function normalizeUrl(input: string): string {
   const text = input.trim()
   if (!text) return DEFAULT_URL
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`
+  let origin: string
   try {
     const url = new URL(withScheme)
     if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('scheme')
-    return url.origin
+    origin = url.origin
   } catch {
     throw new AiError('input', 'That is not an address. The usual one is http://127.0.0.1:8765.')
   }
+  // "Local" promises the prompt and photos stay on this computer: another machine is not that.
+  if (!isLoopback(origin))
+    throw new AiError(
+      'input',
+      'The local service runs on this computer: use 127.0.0.1 or localhost, as in http://127.0.0.1:8765.',
+    )
+  return origin
 }
 
-/** Whether an address is this computer: the only kind an HTTPS page may reach over plain HTTP. */
+/** Whether an address is this computer: the only kind the local service is reached at. */
 export function isLoopback(url: string): boolean {
   try {
     const { hostname } = new URL(url)
@@ -63,13 +71,9 @@ export function toError(status: number, body: unknown): AiError {
 
 /** What to say when the address does not answer at all. */
 export function unreachable(url: string): AiError {
-  const where =
-    typeof location !== 'undefined' && location.protocol === 'https:' && !isLoopback(url)
-      ? ' A page on HTTPS can only reach a service on this computer (127.0.0.1 or localhost).'
-      : ''
   return new AiError(
     'network',
-    `Could not reach the local service at ${url}. Start it on this computer (local_service/run.sh) and allow this page to reach the local network if the browser asks.${where}`,
+    `Could not reach the local service at ${url}. Start it on this computer (local_service/run.sh) and allow this page to reach the local network if the browser asks.`,
   )
 }
 
