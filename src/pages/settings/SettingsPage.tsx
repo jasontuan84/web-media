@@ -80,7 +80,7 @@ export function SettingsPage() {
           id="ai"
           icon={Sparkles}
           title="AI Connect"
-          description="Connect fal.ai, OpenRouter or Google Gemini with your own API keys to unlock the AI tools. They run in the cloud and are billed to your account."
+          description="Connect fal.ai, OpenRouter or Google Gemini with your own API keys to unlock the AI tools: they run in the cloud and are billed to your account. Or connect the local service to run a model on this computer for free."
         >
           <AiConnectSettings />
         </Section>

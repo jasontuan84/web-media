@@ -6,7 +6,7 @@
  * side of 2048, the most fal takes a side for the FLUX.2 models.
  */
 
-import type { ServiceId } from '@/ai/connections'
+import { isServiceId, type ServiceId } from '@/ai/connections'
 
 export type SizeId =
   | 'full_hd'
@@ -230,6 +230,7 @@ export type ModelId =
   | 'nano-banana-2.1'
   | 'nano-banana-2'
   | 'nano-banana-2-lite'
+  | 'klein-9b'
 
 export type ModelFamily = 'FLUX.2' | 'Nano Banana' | 'Seedream' | 'GPT Image'
 
@@ -288,6 +289,17 @@ export interface GeminiModel {
   thinkingTokens: number
 }
 
+/**
+ * A model served by the local service (the `local_service` folder): an open
+ * model running on this computer through mflux. Nothing is billed.
+ */
+export interface LocalModel {
+  /** The service's id for it, e.g. "flux2-klein-9b". */
+  id: string
+  /** How many reference images it takes. */
+  maxImages: number
+}
+
 /** The resolution asked of a Gemini model for a size: the smallest it has that covers it. */
 export function geminiSize(remote: GeminiModel, width: number, height: number) {
   if (!remote.sizes) return undefined
@@ -321,6 +333,8 @@ export interface ModelInfo {
   openrouter?: OpenRouterModel
   /** The same model on Google's Gemini API, when it is offered there. */
   gemini?: GeminiModel
+  /** The model on the local service, when that can serve it. */
+  local?: LocalModel
   /**
    * How many images its edit endpoint takes. fal documents 4 for FLUX.2
    * Turbo and Standard, 10 for Seedream 4.5 and 14 references for Nano Banana
@@ -657,6 +671,21 @@ export const models: Record<ModelId, ModelInfo> = {
       thinkingTokens: 0,
     },
   },
+  // On the local service only: the distilled 9B model, four steps, on this computer.
+  'klein-9b': {
+    id: 'klein-9b',
+    family: 'FLUX.2',
+    label: 'Klein 9B',
+    name: 'FLUX.2 Klein 9B',
+    hint: 'On this computer: free and private, a minute or more an image',
+    endpoint: '',
+    editEndpoint: '',
+    maxImages: 4,
+    sizing: 'pixels',
+    inputRate: 0,
+    price: () => Number.NaN,
+    local: { id: 'flux2-klein-9b', maxImages: 4 },
+  },
 }
 
 export const modelOrder: ModelId[] = [
@@ -671,11 +700,13 @@ export const modelOrder: ModelId[] = [
   'turbo',
   'seedream',
   'gpt-image-2',
+  'klein-9b',
 ]
 
 /** Whether a service runs a model. */
 export function runsOn(service: ServiceId, model: ModelId): boolean {
   if (service === 'fal') return models[model].endpoint !== ''
+  if (service === 'local') return !!models[model].local
   return service === 'gemini' ? !!models[model].gemini : !!models[model].openrouter
 }
 
@@ -684,9 +715,16 @@ export function modelsOn(service: ServiceId): ModelId[] {
   return modelOrder.filter((model) => runsOn(service, model))
 }
 
-/** A model choice made for one service, moved to another: kept when it runs there, else the recommended model. */
+/**
+ * A model choice made for one service, moved to another: kept when it runs
+ * there, else the recommended model, else the first the service runs (the
+ * local service runs none of the cloud models).
+ */
 export function modelOn(service: ServiceId, model: ModelId): ModelId {
-  return runsOn(service, model) ? model : RECOMMENDED_MODEL
+  if (runsOn(service, model)) return model
+  return runsOn(service, RECOMMENDED_MODEL)
+    ? RECOMMENDED_MODEL
+    : (modelsOn(service)[0] ?? RECOMMENDED_MODEL)
 }
 
 /** How many reference images a model takes on a service. */
@@ -694,6 +732,7 @@ export function maxImagesOn(service: ServiceId, model: ModelId): number {
   return (
     (service === 'openrouter' && models[model].openrouter?.maxImages) ||
     (service === 'gemini' && models[model].gemini?.maxImages) ||
+    (service === 'local' && models[model].local?.maxImages) ||
     models[model].maxImages
   )
 }
@@ -708,6 +747,8 @@ export function listPriceOn(
   size: { width: number; height: number },
   rate?: number,
 ): number {
+  // A model on this computer costs nothing to run.
+  if (service === 'local') return models[model].local ? 0 : Number.NaN
   const remote = models[model].openrouter
   if (service === 'openrouter' && remote) return (rate ?? remote.rate) * remote.units(size)
   const google = models[model].gemini
@@ -836,6 +877,22 @@ export function geminiInput(model: ModelId, request: ImageRequest) {
   }
 }
 
+/** One image asked of the local service: it takes the size in pixels, a seed and a format. */
+export function localInput(model: ModelId, request: ImageRequest) {
+  const remote = models[model].local
+  if (!remote) throw new Error(`${models[model].name} is not on the local service.`)
+  const { prompt, width, height, format, seed, imageUrls = [] } = request
+  return {
+    model: remote.id,
+    prompt,
+    width,
+    height,
+    format,
+    ...(seed === undefined ? {} : { seed }),
+    ...(imageUrls.length ? { images: imageUrls.slice(0, remote.maxImages) } : {}),
+  }
+}
+
 export type OutputFormat = 'png' | 'jpeg'
 
 export interface PromptOptions {
@@ -876,9 +933,7 @@ export const MAX_PROMPT = 2000
 export function sanitizeOptions(value: unknown): PromptOptions {
   const v = (value && typeof value === 'object' ? value : {}) as Partial<PromptOptions>
   return {
-    ...(v.service === 'fal' || v.service === 'openrouter' || v.service === 'gemini'
-      ? { service: v.service }
-      : {}),
+    ...(isServiceId(v.service) ? { service: v.service } : {}),
     size: v.size && v.size in sizes ? v.size : defaultOptions.size,
     model: savedModel(v),
     count: [1, 2, 3, 4].includes(v.count as number) ? (v.count as PromptOptions['count']) : 1,
@@ -954,8 +1009,9 @@ export function referencesCost(
   references: { width: number; height: number }[],
   service: ServiceId = 'fal',
 ) {
-  // OpenRouter bills input images by tokens, a fraction of a cent each, or not at all.
-  if (service === 'openrouter') return 0
+  // OpenRouter bills input images by tokens, a fraction of a cent each, or not at all;
+  // on this computer nothing is billed.
+  if (service === 'openrouter' || service === 'local') return 0
   // Google bills each input image as a fixed number of tokens, whatever its size.
   const google = models[model].gemini
   if (service === 'gemini')

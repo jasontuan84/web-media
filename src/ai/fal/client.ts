@@ -88,7 +88,10 @@ export async function verifyKey(key: string, signal?: AbortSignal): Promise<void
 }
 
 export type QueueState =
-  { status: 'IN_QUEUE'; position?: number } | { status: 'IN_PROGRESS' } | { status: 'COMPLETED' }
+  | { status: 'IN_QUEUE'; position?: number }
+  /** `note`: what a service that says so is doing, e.g. "Step 2 of 4". */
+  | { status: 'IN_PROGRESS'; note?: string }
+  | { status: 'COMPLETED' }
 
 interface Submitted {
   request_id: string

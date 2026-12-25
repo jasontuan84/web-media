@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { ServiceId } from '@/ai/connections'
 import { listModels } from '@/ai/gemini/client'
+import { listModels as listLocal } from '@/ai/local/client'
 import { type ModelId, models, modelsOn } from './options'
 
 /**
@@ -174,6 +175,13 @@ async function readGemini(key: string) {
   emit()
 }
 
+/** What the local service at an address serves: kept by address, like a key's own list. */
+async function readLocal(url: string) {
+  const ids = await listLocal(url)
+  accounts.set(`local:${url}`, { at: Date.now(), ids })
+  emit()
+}
+
 /** One read at a time per source; a failure keeps what was known. */
 function once(name: string, read: () => Promise<void>): Promise<void> {
   let running = inflight.get(name)
@@ -199,6 +207,10 @@ export function refreshCatalog(service: ServiceId, key?: string, force = false):
   if (service === 'gemini')
     return key && (force || stale(accounts.get(`gemini:${key}`)?.at))
       ? once(`gemini:${key}`, () => readGemini(key))
+      : Promise.resolve()
+  if (service === 'local')
+    return key && (force || stale(accounts.get(`local:${key}`)?.at))
+      ? once(`local:${key}`, () => readLocal(key))
       : Promise.resolve()
   return Promise.all([
     force || stale(catalog.openrouter?.at) ? once('openrouter', readOpenRouter) : undefined,
@@ -232,6 +244,8 @@ export interface CatalogView {
   accountIds?: string[]
   /** The ids of the models the Gemini API key can call, when they have been read. */
   geminiIds?: string[]
+  /** The ids of the models the local service serves, when it has answered. */
+  localIds?: string[]
   /** When this service's catalog was last read (ms since epoch). */
   updatedAt?: number
   refreshing: boolean
@@ -239,22 +253,27 @@ export interface CatalogView {
 
 export function catalogView(service: ServiceId, key?: string): CatalogView {
   const gemini = key ? accounts.get(`gemini:${key}`) : undefined
+  const local = key ? accounts.get(`local:${key}`) : undefined
+  // The key of each service's own list, for the two lines below.
+  const own = service === 'gemini' ? gemini : service === 'local' ? local : undefined
+  const ownName = `${service}:${key}`
   return {
     openrouter: catalog.openrouter,
     fal: catalog.fal,
     accountIds: key ? accounts.get(key)?.ids : undefined,
     geminiIds: gemini?.ids,
+    localIds: local?.ids,
     updatedAt:
       service === 'fal'
         ? catalog.fal?.at
-        : service === 'gemini'
-          ? gemini?.at
+        : service === 'gemini' || service === 'local'
+          ? own?.at
           : catalog.openrouter?.at,
     refreshing:
       service === 'fal'
         ? inflight.has('fal')
-        : service === 'gemini'
-          ? !!key && inflight.has(`gemini:${key}`)
+        : service === 'gemini' || service === 'local'
+          ? !!key && inflight.has(ownName)
           : inflight.has('openrouter') || (!!key && inflight.has(`account:${key}`)),
   }
 }

@@ -4,6 +4,7 @@ import { type PreparedReference, toDataUrl } from '../prompt/references'
 import { runImage } from '../prompt/run'
 import { customRefById, startCustomRefs } from './customRefs'
 import { renderGuide } from './figure'
+import { buildLocalCharacterPrompt, buildLocalRefinePrompt } from './localPrompt'
 import { freshPick, type RefKind, type RefPick, refUrl } from './refs'
 import {
   askedProportions,
@@ -69,6 +70,10 @@ export function characterRunner(input: CharacterPlan): SlotRunner {
   const prompt = plan.result
     ? buildRefinePrompt(plan.spec, numbers)
     : buildCharacterPrompt(plan.spec, numbers)
+  // The local model reads far less text: a run there gets the same request said briefly.
+  const localPrompt = plan.result
+    ? buildLocalRefinePrompt(plan.spec, numbers)
+    : buildLocalCharacterPrompt(plan.spec, numbers)
   // Drawn once for all the images of the run.
   let guide: Promise<string> | undefined
   const guideUrl = () => {
@@ -111,7 +116,7 @@ export function characterRunner(input: CharacterPlan): SlotRunner {
     const result = await runImage(
       plan.model,
       {
-        prompt,
+        prompt: context.service === 'local' ? localPrompt : prompt,
         imageUrls,
         width: plan.width,
         height: plan.height,

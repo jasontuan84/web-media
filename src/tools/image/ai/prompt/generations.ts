@@ -56,6 +56,8 @@ export interface ImageSlot {
   flagged?: boolean
   /** The step a multi-step run is on, e.g. "Step 2 of 3: cutting out". */
   step?: string
+  /** What the service says it is doing right now, e.g. "Step 2 of 4" on a local model. */
+  progress?: string
   /** A tool's short note on the finished image, e.g. what it read from the photo. */
   note?: string
   error?: string
@@ -111,7 +113,7 @@ function update(id: string, change: (generation: Generation) => Generation) {
 
 /** What is saved of a run: no object URLs, no runner, no data URLs. */
 export type SavedGeneration = Omit<Generation, 'runner' | 'slots' | 'references'> & {
-  slots: Omit<ImageSlot, 'url' | 'step' | 'position'>[]
+  slots: Omit<ImageSlot, 'url' | 'step' | 'position' | 'progress'>[]
   references: (PreparedReference & { role?: string })[]
 }
 
@@ -127,7 +129,9 @@ function toSaved(g: Generation): SavedGeneration {
     size: g.size,
     startedAt: g.startedAt,
     finishedAt: g.finishedAt,
-    slots: g.slots.map(({ url: _url, step: _step, position: _position, ...slot }) => slot),
+    slots: g.slots.map(
+      ({ url: _url, step: _step, position: _position, progress: _progress, ...slot }) => slot,
+    ),
     references: stripDataUrls(g.references.map(({ url: _url, ...r }) => r)),
   }
 }
@@ -343,6 +347,7 @@ async function runSlot(generation: Generation, index: number, key: string, signa
     updateSlot(id, index, {
       status: state.status === 'IN_QUEUE' ? 'queued' : 'running',
       position: state.status === 'IN_QUEUE' ? state.position : undefined,
+      progress: state.status === 'IN_PROGRESS' ? state.note : undefined,
     })
   const type = options.format === 'jpeg' ? 'image/jpeg' : 'image/png'
   try {
@@ -360,6 +365,7 @@ async function runSlot(generation: Generation, index: number, key: string, signa
         status: 'done',
         position: undefined,
         step: undefined,
+        progress: undefined,
         blob,
         url: URL.createObjectURL(blob),
         seed: result.seed,
@@ -388,6 +394,7 @@ async function runSlot(generation: Generation, index: number, key: string, signa
     updateSlot(id, index, {
       status: 'done',
       position: undefined,
+      progress: undefined,
       blob,
       url: URL.createObjectURL(blob),
       seed: result.seed,
@@ -399,6 +406,7 @@ async function runSlot(generation: Generation, index: number, key: string, signa
     updateSlot(id, index, {
       status: cancelled ? 'cancelled' : 'error',
       position: undefined,
+      progress: undefined,
       error: cancelled ? undefined : error instanceof Error ? error.message : String(error),
     })
   }

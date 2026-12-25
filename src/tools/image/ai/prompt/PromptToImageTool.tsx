@@ -46,7 +46,7 @@ import {
   sanitizeOptions,
   sizes,
 } from './options'
-import { formatPrice, sourceLabel, usePrices } from './prices'
+import { approxPrice, formatPrice, LOCAL_PRICE_NOTE, sourceLabel, usePrices } from './prices'
 import { ReferencePicker, useReferences } from './ReferencePicker'
 import { RunsOn } from './RunsOn'
 import { AspectFrame, SizePicker } from './SizePicker'
@@ -404,10 +404,14 @@ export default function PromptToImageTool() {
             </div>
             <div
               className="shrink-0 text-right"
-              title={`${sourceLabel[service][priceSource]}${refCount && !tokens && service === 'fal' ? ', plus the attached images at fal’s list rate per megapixel' : ''}. An estimate: ${provider.name} bills the actual cost to your account.`}
+              title={
+                provider.local
+                  ? LOCAL_PRICE_NOTE
+                  : `${sourceLabel[service][priceSource]}${refCount && !tokens && service === 'fal' ? ', plus the attached images at fal’s list rate per megapixel' : ''}. An estimate: ${provider.name} bills the actual cost to your account.`
+              }
             >
               <p className="text-lg leading-tight font-bold tabular-nums">
-                ≈ {formatPrice(each)}
+                {approxPrice(each)}
                 <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
                   {' '}
                   / image

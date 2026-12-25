@@ -1,15 +1,18 @@
 import { useSyncExternalStore } from 'react'
 
 /** The AI services WebMedia can connect to. */
-export type ServiceId = 'fal' | 'openrouter' | 'gemini'
+export type ServiceId = 'fal' | 'openrouter' | 'gemini' | 'local'
 
-export const serviceIds: ServiceId[] = ['fal', 'openrouter', 'gemini']
+export const serviceIds: ServiceId[] = ['fal', 'openrouter', 'gemini', 'local']
 
 /**
  * An API key and when it passed the connection test. Kept in this browser's
  * localStorage only: WebMedia has no server. A key leaves the browser only in
  * requests to its own service (see fal/client.ts, openrouter/client.ts and
  * gemini/client.ts).
+ *
+ * The local service (a model on this computer, see local/client.ts) has no
+ * key: its `key` is the address it listens on, e.g. "http://127.0.0.1:8765".
  */
 export interface Connection {
   key: string
@@ -21,6 +24,7 @@ export interface Connections {
   fal: Connection | null
   openrouter: Connection | null
   gemini: Connection | null
+  local: Connection | null
   /** The service picked as the default in Settings; it counts only while connected. */
   preferred: ServiceId | null
   /** A tool's own pick, by tool: it holds until the default is changed in Settings. */
@@ -31,13 +35,14 @@ const STORAGE_KEYS: Record<ServiceId, string> = {
   fal: 'webmedia:fal',
   openrouter: 'webmedia:openrouter',
   gemini: 'webmedia:gemini',
+  local: 'webmedia:local',
 }
 const DEFAULT_KEY = 'webmedia:ai-default'
 const PICKS_KEY = 'webmedia:ai-picks'
 const listeners = new Set<() => void>()
 
 export function isServiceId(value: unknown): value is ServiceId {
-  return value === 'fal' || value === 'openrouter' || value === 'gemini'
+  return serviceIds.includes(value as ServiceId)
 }
 
 export function parseConnection(raw: string | null): Connection | null {
@@ -70,11 +75,12 @@ function read(): Connections {
       fal: parseConnection(localStorage.getItem(STORAGE_KEYS.fal)),
       openrouter: parseConnection(localStorage.getItem(STORAGE_KEYS.openrouter)),
       gemini: parseConnection(localStorage.getItem(STORAGE_KEYS.gemini)),
+      local: parseConnection(localStorage.getItem(STORAGE_KEYS.local)),
       preferred: isServiceId(preferred) ? preferred : null,
       picks: parsePicks(localStorage.getItem(PICKS_KEY)),
     }
   } catch {
-    return { fal: null, openrouter: null, gemini: null, preferred: null, picks: {} }
+    return { fal: null, openrouter: null, gemini: null, local: null, preferred: null, picks: {} }
   }
 }
 

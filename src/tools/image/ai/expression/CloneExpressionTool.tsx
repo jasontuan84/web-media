@@ -45,7 +45,7 @@ import {
   RECOMMENDED_MODEL,
   savedModel,
 } from '../prompt/options'
-import { formatPrice } from '../prompt/prices'
+import { approxPrice, formatPrice, LOCAL_PRICE_NOTE } from '../prompt/prices'
 import { RunsOn } from '../prompt/RunsOn'
 import { prepareReference } from '../prompt/references'
 import { AspectFrame } from '../prompt/SizePicker'
@@ -540,13 +540,15 @@ export default function CloneExpressionTool() {
             <div
               className="shrink-0 text-right"
               title={
-                models[options.model].tokens
-                  ? `An estimate from ${provider.name}’s token prices: the model bills its thinking, the image and the two images sent to it by tokens, so the actual cost varies a little; the note on each result shows what was billed for it. Finding and reading the face and mouth first cost a fraction of a cent more. The actual cost is billed to your account.`
-                  : `${provider.name}’s list price for the chosen model (on fal.ai, FLUX.2 also bills the two images sent to it, per megapixel). Finding and reading the face and mouth first cost a fraction of a cent more, billed by tokens. An estimate: the actual cost is billed to your account.`
+                provider.local
+                  ? LOCAL_PRICE_NOTE
+                  : models[options.model].tokens
+                    ? `An estimate from ${provider.name}’s token prices: the model bills its thinking, the image and the two images sent to it by tokens, so the actual cost varies a little; the note on each result shows what was billed for it. Finding and reading the face and mouth first cost a fraction of a cent more. The actual cost is billed to your account.`
+                    : `${provider.name}’s list price for the chosen model (on fal.ai, FLUX.2 also bills the two images sent to it, per megapixel). Finding and reading the face and mouth first cost a fraction of a cent more, billed by tokens. An estimate: the actual cost is billed to your account.`
               }
             >
               <p className="text-lg leading-tight font-bold tabular-nums">
-                ≈ {formatPrice(each)}
+                {approxPrice(each)}
                 <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
                   {' '}
                   / image

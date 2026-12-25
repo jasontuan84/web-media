@@ -9,6 +9,7 @@ import {
 import { AiError } from './errors'
 import { type Balance, getBalance as falBalance } from './fal/client'
 import { getBalance as geminiBalance } from './gemini/client'
+import { getBalance as localBalance } from './local/client'
 import { getBalance as openrouterBalance } from './openrouter/client'
 
 export type BalanceState =
@@ -26,15 +27,18 @@ const readers: Record<ServiceId, (key: string, signal?: AbortSignal) => Promise<
   openrouter: openrouterBalance,
   // Google reports none: the reader refuses, and the service shows without an amount.
   gemini: geminiBalance,
+  // Nothing to bill on this computer: the reader refuses the same way.
+  local: localBalance,
 }
 
 let state: Balances = {
   fal: { status: 'none' },
   openrouter: { status: 'none' },
   gemini: { status: 'none' },
+  local: { status: 'none' },
 }
 const inflight: Partial<Record<ServiceId, AbortController>> = {}
-const lastFetch: Record<ServiceId, number> = { fal: 0, openrouter: 0, gemini: 0 }
+const lastFetch: Record<ServiceId, number> = { fal: 0, openrouter: 0, gemini: 0, local: 0 }
 /** The key each balance was read with: a changed key starts over. */
 const keys: Partial<Record<ServiceId, string>> = {}
 const listeners = new Set<() => void>()

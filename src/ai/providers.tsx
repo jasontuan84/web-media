@@ -54,6 +54,25 @@ function GeminiLogo({ className }: { className?: string }) {
   )
 }
 
+/** A chip for a model on this computer, on a dark tile: drawn here. */
+function LocalLogo({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      role="img"
+      aria-label="Local service"
+      className={cn('shrink-0', className)}
+    >
+      <rect width="64" height="64" rx="15" fill="#18181b" />
+      <g fill="none" stroke="#34d399" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="21" y="21" width="22" height="22" rx="4" />
+        <path d="M27 21v-8M37 21v-8M27 51v-8M37 51v-8M21 27h-8M21 37h-8M51 27h-8M51 37h-8" />
+      </g>
+      <rect x="28" y="28" width="8" height="8" rx="1.5" fill="#34d399" />
+    </svg>
+  )
+}
+
 export interface AiProvider {
   id: ServiceId
   name: string
@@ -72,6 +91,11 @@ export interface AiProvider {
   keyPlaceholder: string
   /** The service reports no balance: where to look instead is `billingUrl`. */
   noBalance?: true
+  /**
+   * A model on this computer, not an account in the cloud: there is an
+   * address in place of a key, and nothing is billed.
+   */
+  local?: true
 }
 
 /**
@@ -117,5 +141,21 @@ export const providers: Record<ServiceId, AiProvider> = {
     billingLabel: 'aistudio.google.com/billing',
     keyPlaceholder: 'Paste your Gemini API key',
     noBalance: true,
+  },
+  local: {
+    id: 'local',
+    name: 'Local',
+    Logo: LocalLogo,
+    description:
+      'FLUX.2 Klein on this computer, through the local service of this project. Free, and nothing leaves the computer.',
+    tagline: 'On this computer, free',
+    // No key to create: Settings says how to start the service instead.
+    keysUrl: '',
+    keysLabel: '',
+    billingUrl: '',
+    billingLabel: '',
+    keyPlaceholder: 'http://127.0.0.1:8765',
+    noBalance: true,
+    local: true,
   },
 }

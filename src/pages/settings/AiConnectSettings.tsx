@@ -10,6 +10,7 @@ import {
   LockKeyhole,
   LogIn,
   RefreshCw,
+  Server,
   ShieldCheck,
   Trash2,
   Wallet,
@@ -30,6 +31,7 @@ import {
 import { AiError } from '@/ai/errors'
 import { verifyKey as verifyFal } from '@/ai/fal/client'
 import { verifyKey as verifyGemini } from '@/ai/gemini/client'
+import { DEFAULT_URL, normalizeUrl, verifyKey as verifyLocal } from '@/ai/local/client'
 import {
   canSignIn,
   finishSignIn,
@@ -49,6 +51,7 @@ const verify: Record<ServiceId, (key: string, signal?: AbortSignal) => Promise<u
   fal: verifyFal,
   openrouter: verifyOpenRouter,
   gemini: verifyGemini,
+  local: verifyLocal,
 }
 
 function timeAgo(ms: number): string {
@@ -77,6 +80,7 @@ function DefaultPicker() {
     fal: useBalance('fal'),
     openrouter: useBalance('openrouter'),
     gemini: useBalance('gemini'),
+    local: useBalance('local'),
   }
   const connected = serviceIds.filter((id) => connections[id])
   const current = defaultServiceOf(connections)
@@ -90,7 +94,7 @@ function DefaultPicker() {
           {connected.length} of {serviceIds.length} connected
         </span>
       </div>
-      <div className="clear-both grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="clear-both grid gap-3 sm:grid-cols-2">
         {serviceIds.map((id) => {
           const { name, Logo, tagline } = providers[id]
           const balance = balances[id]
@@ -185,7 +189,8 @@ function ServiceCard({ service }: { service: ServiceId }) {
   const isDefault = defaultServiceOf(connections) === service
   const balance = useBalance(service)
   const [editing, setEditing] = useState(!connection)
-  const [draft, setDraft] = useState('')
+  // The local service has an address, not a key: the usual one is filled in.
+  const [draft, setDraft] = useState(provider.local ? DEFAULT_URL : '')
   const [visible, setVisible] = useState(false)
   const [check, setCheck] = useState<Check>({ state: 'idle' })
   const abort = useRef<AbortController | null>(null)
@@ -200,18 +205,20 @@ function ServiceCard({ service }: { service: ServiceId }) {
     if (!connection) setEditing(true)
   }, [connection])
 
-  async function test(key: string) {
+  async function test(typed: string) {
     abort.current?.abort()
     const controller = new AbortController()
     abort.current = controller
     setCheck({ state: 'testing' })
+    let key = typed
     try {
+      if (provider.local) key = normalizeUrl(typed)
       await verify[service](key, controller.signal)
       saveConnection(service, key)
       void refreshBalance(service)
       setCheck({ state: 'ok' })
       setEditing(false)
-      setDraft('')
+      setDraft(provider.local ? key : '')
       setVisible(false)
     } catch (error) {
       if (controller.signal.aborted) return
@@ -298,9 +305,20 @@ function ServiceCard({ service }: { service: ServiceId }) {
       {connection && !editing ? (
         <div className="mt-4 space-y-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-zinc-900/[0.03] px-4 py-3 dark:bg-white/[0.04]">
-            <span className="inline-flex items-center gap-2">
-              <KeyRound className="size-4 text-zinc-400" aria-hidden="true" />
-              <code className="font-mono text-sm tracking-wider">{maskKey(connection.key)}</code>
+            <span className="inline-flex min-w-0 items-center gap-2">
+              {provider.local ? (
+                <>
+                  <Server className="size-4 shrink-0 text-zinc-400" aria-hidden="true" />
+                  <code className="truncate font-mono text-sm">{connection.key}</code>
+                </>
+              ) : (
+                <>
+                  <KeyRound className="size-4 text-zinc-400" aria-hidden="true" />
+                  <code className="font-mono text-sm tracking-wider">
+                    {maskKey(connection.key)}
+                  </code>
+                </>
+              )}
             </span>
             <span className="text-xs text-zinc-500 dark:text-zinc-400">
               Tested {timeAgo(connection.verifiedAt)}
@@ -325,6 +343,8 @@ function ServiceCard({ service }: { service: ServiceId }) {
                     <ExternalLink className="size-3" aria-hidden="true" />
                   </a>
                 </>
+              ) : provider.local ? (
+                <span className="text-sm">Free: runs on this computer</span>
               ) : provider.noBalance ? (
                 <a
                   href={provider.billingUrl}
@@ -371,6 +391,31 @@ function ServiceCard({ service }: { service: ServiceId }) {
               <li>Every image Google makes carries an invisible SynthID watermark.</li>
             </ul>
           )}
+          {provider.local && (
+            <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-zinc-600 marker:text-zinc-400 dark:text-zinc-300">
+              <li>
+                <strong className="font-semibold">The service has to be running</strong> while you
+                make images:{' '}
+                <code className="rounded bg-zinc-500/10 px-1">local_service/run.sh</code> in the
+                project folder. The first image loads the model into memory, which takes a minute or
+                two; after 15 minutes without a request the memory is freed again.
+              </li>
+              <li>
+                One image at a time, a minute or more each on an Apple Silicon Mac, longer at 2K.
+                The model needs about 17 GB of memory: close other heavy apps first.
+              </li>
+              <li>
+                <strong className="font-semibold">Images never leave this computer.</strong> The
+                local model cannot read photos into words, so the steps that do (pose, expression
+                and outfit) use Gemini, OpenRouter or fal.ai when one is connected, and are skipped
+                otherwise.
+              </li>
+              <li>
+                FLUX.2 Klein 9B is under Black Forest Labs’ non-commercial licence: check it before
+                using the images in paid work.
+              </li>
+            </ul>
+          )}
           {balance.status === 'forbidden' && !provider.noBalance && (
             <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
               {service === 'fal' ? (
@@ -408,13 +453,18 @@ function ServiceCard({ service }: { service: ServiceId }) {
             <Button
               onClick={() => {
                 setEditing(true)
+                if (provider.local) setDraft(connection.key)
                 setCheck({ state: 'idle' })
                 requestAnimationFrame(() => input.current?.focus())
               }}
               disabled={testing}
             >
-              <KeyRound className="size-4" aria-hidden="true" />
-              Replace key
+              {provider.local ? (
+                <Server className="size-4" aria-hidden="true" />
+              ) : (
+                <KeyRound className="size-4" aria-hidden="true" />
+              )}
+              {provider.local ? 'Change address' : 'Replace key'}
             </Button>
             <Button
               variant="ghost"
@@ -426,7 +476,7 @@ function ServiceCard({ service }: { service: ServiceId }) {
               className="text-red-600 hover:bg-red-500/10 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
             >
               <Trash2 className="size-4" aria-hidden="true" />
-              Remove key
+              {provider.local ? 'Disconnect' : 'Remove key'}
             </Button>
           </div>
         </div>
@@ -458,18 +508,25 @@ function ServiceCard({ service }: { service: ServiceId }) {
           )}
           <form onSubmit={submit} className="space-y-3">
             <label htmlFor={inputId} className="block text-sm font-medium">
-              API key
+              {provider.local ? 'Service address' : 'API key'}
             </label>
             <div className="flex flex-col gap-2 sm:flex-row">
               <div className="relative flex-1">
-                <LockKeyhole
-                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400"
-                  aria-hidden="true"
-                />
+                {provider.local ? (
+                  <Server
+                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <LockKeyhole
+                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400"
+                    aria-hidden="true"
+                  />
+                )}
                 <input
                   id={inputId}
                   ref={input}
-                  type={visible ? 'text' : 'password'}
+                  type={visible || provider.local ? 'text' : 'password'}
                   value={draft}
                   onChange={(event) => {
                     setDraft(event.target.value)
@@ -490,18 +547,20 @@ function ServiceCard({ service }: { service: ServiceId }) {
                       : 'border-zinc-200 focus:border-purple-400 focus:ring-purple-500/15 dark:border-white/10 dark:focus:border-purple-400/60',
                   )}
                 />
-                <button
-                  type="button"
-                  onClick={() => setVisible((v) => !v)}
-                  className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-zinc-400 transition hover:bg-purple-500/10 hover:text-purple-600"
-                >
-                  {visible ? (
-                    <EyeOff className="size-4" aria-hidden="true" />
-                  ) : (
-                    <Eye className="size-4" aria-hidden="true" />
-                  )}
-                  <span className="sr-only">{visible ? 'Hide key' : 'Show key'}</span>
-                </button>
+                {!provider.local && (
+                  <button
+                    type="button"
+                    onClick={() => setVisible((v) => !v)}
+                    className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-zinc-400 transition hover:bg-purple-500/10 hover:text-purple-600"
+                  >
+                    {visible ? (
+                      <EyeOff className="size-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="size-4" aria-hidden="true" />
+                    )}
+                    <span className="sr-only">{visible ? 'Hide key' : 'Show key'}</span>
+                  </button>
+                )}
               </div>
               <Button
                 type="submit"
@@ -522,7 +581,7 @@ function ServiceCard({ service }: { service: ServiceId }) {
                   variant="ghost"
                   onClick={() => {
                     setEditing(false)
-                    setDraft('')
+                    setDraft(provider.local ? connection.key : '')
                     setCheck({ state: 'idle' })
                   }}
                 >
@@ -530,19 +589,33 @@ function ServiceCard({ service }: { service: ServiceId }) {
                 </Button>
               )}
             </div>
-            <p id={`${inputId}-help`} className="text-xs text-zinc-500 dark:text-zinc-400">
-              Create one at{' '}
-              <a
-                href={provider.keysUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-0.5 font-medium text-purple-600 hover:underline dark:text-purple-300"
+            {provider.local ? (
+              <p
+                id={`${inputId}-help`}
+                className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400"
               >
-                {provider.keysLabel}
-                <ExternalLink className="size-3" aria-hidden="true" />
-              </a>
-              . The key is saved only once {name} accepts it. Testing is free.
-            </p>
+                Start the service on this computer first: run{' '}
+                <code className="rounded bg-zinc-500/10 px-1">local_service/run.sh</code> in the
+                project folder (it needs an Apple Silicon Mac with the model installed; its README
+                has the details). The address is saved once the service answers. Testing is free and
+                loads nothing. If the browser asks whether this site may reach devices on your local
+                network, allow it.
+              </p>
+            ) : (
+              <p id={`${inputId}-help`} className="text-xs text-zinc-500 dark:text-zinc-400">
+                Create one at{' '}
+                <a
+                  href={provider.keysUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-0.5 font-medium text-purple-600 hover:underline dark:text-purple-300"
+                >
+                  {provider.keysLabel}
+                  <ExternalLink className="size-3" aria-hidden="true" />
+                </a>
+                . The key is saved only once {name} accepts it. Testing is free.
+              </p>
+            )}
           </form>
         </div>
       )}
@@ -551,7 +624,8 @@ function ServiceCard({ service }: { service: ServiceId }) {
         {check.state === 'ok' && (
           <p className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-200">
             <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
-            Connected to {name}. The AI tools are in the Images section.
+            Connected to {provider.local ? 'the local service' : name}. The AI tools are in the
+            Images section.
           </p>
         )}
         {check.state === 'error' && (

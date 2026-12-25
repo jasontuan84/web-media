@@ -108,7 +108,7 @@ export function ModelSelect({ value, onChange, priceOf, run, disabled, note }: P
               {run.choices.map((choice) => {
                 const { name, short, Logo } = providers[choice]
                 const checked = choice === service
-                // With three services only the picked one is named: the others are their logo.
+                // From three services on only the picked one is named: the others are their logo.
                 const named = checked || run.choices.length < 3
                 return (
                   <label
@@ -155,7 +155,18 @@ export function ModelSelect({ value, onChange, priceOf, run, disabled, note }: P
             </>
           }
         >
-          <div className="space-y-1">
+          {service === 'local' && (
+            <div className="space-y-1">
+              <p className={heading}>On this computer</p>
+              <p>
+                Free: the model runs on your own machine through the local service, and the images
+                never leave it. One image is made at a time, a minute or more each; the first one
+                after a pause also loads the model into memory.
+              </p>
+            </div>
+          )}
+
+          <div className={cn('space-y-1', service === 'local' && 'hidden')}>
             <p className={heading}>Free runs and offers</p>
             {offers ? (
               <ul className="space-y-1">

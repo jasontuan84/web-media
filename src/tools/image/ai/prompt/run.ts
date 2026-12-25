@@ -2,11 +2,13 @@ import { getConnection, type ServiceId } from '@/ai/connections'
 import { AiError } from '@/ai/errors'
 import { fetchMedia, type QueueState, runQueued } from '@/ai/fal/client'
 import { describe as geminiDescribe, generateImage as geminiImage } from '@/ai/gemini/client'
+import { generateImage as localImage } from '@/ai/local/client'
 import { describe, generateImage } from '@/ai/openrouter/client'
 import { isRegionError, markRegionBlocked } from './availability'
 import {
   geminiInput,
   type ImageRequest,
+  localInput,
   type ModelId,
   modelInput,
   modelOn,
@@ -42,7 +44,9 @@ interface FalImages {
 /**
  * Makes one image on the run's service, whatever the model: fal.ai through
  * its queue (the edit endpoint as soon as images are attached), OpenRouter
- * and Google's Gemini API in one request. A model the service does not run gives way to the recommended one.
+ * and Google's Gemini API in one request, the local service through its own
+ * queue (its "key" is its address). A model the service does not run gives
+ * way to the recommended one.
  */
 export async function runImage(
   model: ModelId,
@@ -75,6 +79,11 @@ export async function runImage(
     const result = await geminiImage(key, geminiInput(picked, request), remote.rates, signal)
     return { blob: result.blob, seed: undefined, flagged: false, cost: result.cost }
   }
+  if (service === 'local') {
+    // One image at a time on this computer: the service queues, and says which step it is on.
+    const result = await localImage(key, localInput(picked, request), signal, onState)
+    return { blob: result.blob, seed: result.seed, flagged: false, cost: 0 }
+  }
   const info = models[picked]
   const result = await runQueued<FalImages>(
     request.imageUrls?.length ? info.editEndpoint : info.endpoint,
@@ -90,6 +99,9 @@ export async function runImage(
     cost: result.usage?.cost,
   }
 }
+
+/** Where a run on the local service reads its photos, in this order. */
+export const visionServices: ServiceId[] = ['gemini', 'openrouter', 'fal']
 
 /** fal.ai's door to the same vision models OpenRouter runs, under the same names. */
 const DESCRIBE_ENDPOINT = 'openrouter/router/vision'
@@ -108,11 +120,25 @@ export interface DescribeRequest {
  * Reads images into words with a vision model, on the run's service: the
  * models are OpenRouter's either way, reached through fal.ai or directly.
  * Billed by tokens, a fraction of a cent.
+ *
+ * The local service has no vision model: a run on it reads its photos on a
+ * cloud service that is connected (Gemini first: reading is free there). With
+ * none connected the reading is refused, and the tools go on without it.
  */
 export async function describeImages(
   request: DescribeRequest,
   { service, key, signal }: { service: ServiceId; key: string; signal?: AbortSignal },
 ): Promise<string> {
+  if (service === 'local') {
+    const other = visionServices.find((id) => getConnection(id))
+    const connection = other && getConnection(other)
+    if (!other || !connection)
+      throw new AiError(
+        'input',
+        'The local service cannot read photos. Connect Gemini (reading is free there), OpenRouter or fal.ai in Settings for that step.',
+      )
+    return describeImages(request, { service: other, key: connection.key, signal })
+  }
   if (service === 'openrouter') return describe(key, request, signal)
   if (service === 'gemini')
     // The same models under Google's own names: "google/gemini-3.8-flash" is "gemini-3.8-flash".

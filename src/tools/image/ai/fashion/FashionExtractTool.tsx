@@ -41,7 +41,7 @@ import {
   RECOMMENDED_MODEL,
   savedModel,
 } from '../prompt/options'
-import { formatPrice } from '../prompt/prices'
+import { approxPrice, formatPrice, LOCAL_PRICE_NOTE } from '../prompt/prices'
 import { RunsOn } from '../prompt/RunsOn'
 import { AspectFrame } from '../prompt/SizePicker'
 import { ImageSlot, useSlot } from '../remix/ImageSlot'
@@ -532,10 +532,14 @@ export default function FashionExtractTool() {
             </div>
             <div
               className="shrink-0 text-right"
-              title={`${provider.name}’s list price for the chosen model (on fal.ai, FLUX.2 also bills the photo sent to it, per megapixel). An estimate: the actual cost is billed to your account.`}
+              title={
+                provider.local
+                  ? LOCAL_PRICE_NOTE
+                  : `${provider.name}’s list price for the chosen model (on fal.ai, FLUX.2 also bills the photo sent to it, per megapixel). An estimate: the actual cost is billed to your account.`
+              }
             >
               <p className="text-lg leading-tight font-bold tabular-nums">
-                ≈ {formatPrice(each)}
+                {approxPrice(each)}
                 <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
                   {' '}
                   / image

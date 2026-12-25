@@ -110,6 +110,7 @@ const NEVER_SYNCED = [
   'webmedia:fal',
   'webmedia:openrouter',
   'webmedia:gemini',
+  'webmedia:local',
   'webmedia:sync-account',
   'webmedia:sync-auto',
   'webmedia:sync-device',

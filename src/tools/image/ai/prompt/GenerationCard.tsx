@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { providers } from '@/ai/providers'
 import { Button } from '@/components/ui/Button'
 import { type LightboxItem, openLightbox } from '@/components/ui/Lightbox'
 import { addResultToGallery } from '@/gallery/AddToGallery'
@@ -80,6 +81,9 @@ function SlotTile({
 }) {
   const navigate = useNavigate()
   const { size } = generation
+  // Whose queue the image waits in: a run made before there were several is fal.ai's.
+  const service = generation.options.service ?? 'fal'
+  const on = service === 'local' ? 'the local service' : providers[service].name
   // Tall images would fill the whole card width: cap them at 70% of the
   // screen height, keeping the shape, and centre them.
   const aspect = {
@@ -234,16 +238,25 @@ function SlotTile({
       <p className="relative flex items-center gap-2 text-sm font-medium text-purple-700 dark:text-purple-200">
         <span className="size-2 animate-pulse rounded-full bg-purple-500" aria-hidden="true" />
         {slot.status === 'sending'
-          ? 'Sending to fal.ai…'
+          ? `Sending to ${on}…`
           : slot.status === 'queued'
             ? slot.position
-              ? `In fal.ai’s queue, #${slot.position + 1}`
-              : 'Waiting for fal.ai…'
-            : 'Generating…'}
+              ? service === 'local'
+                ? `Waiting for ${slot.position === 1 ? '1 image' : `${slot.position} images`} ahead`
+                : `In ${on}’s queue, #${slot.position + 1}`
+              : `Waiting for ${on}…`
+            : service === 'local'
+              ? 'Generating on this computer…'
+              : 'Generating…'}
       </p>
       {slot.step && (
         <p className="relative mt-1 text-xs text-purple-700/80 dark:text-purple-200/80">
           {slot.step}
+        </p>
+      )}
+      {slot.progress && slot.status === 'running' && (
+        <p className="relative mt-1 text-xs text-purple-700/80 tabular-nums dark:text-purple-200/80">
+          {slot.progress}
         </p>
       )}
     </div>

@@ -20,6 +20,7 @@ function describe(service: ServiceId, state: BalanceState, isDefault: boolean): 
   const { name, billingLabel } = providers[service]
   const balance = shown(state)
   const tail = isDefault ? ' (default)' : ''
+  if (providers[service].local) return `${name}${tail}: connected. Runs on this computer, free`
   if (providers[service].noBalance)
     return `${name}${tail}: connected. Google shows the balance only at ${billingLabel}`
   if (state.status === 'forbidden') return `${name}${tail}: this key cannot read the balance`
@@ -88,6 +89,7 @@ export function AiBalance() {
     fal: useBalance('fal'),
     openrouter: useBalance('openrouter'),
     gemini: useBalance('gemini'),
+    local: useBalance('local'),
   }
   const connected = serviceIds.filter((id) => connections[id])
   if (!connected.length) return null

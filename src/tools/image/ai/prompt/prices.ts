@@ -174,6 +174,16 @@ export function usePrices(service: ServiceId | null, key: string | undefined): P
       ),
     }
   }
+  if (service === 'local') {
+    // Nothing is billed for a model on this computer.
+    return {
+      price: () => 0,
+      priceAt: () => 0,
+      sourceOf: () => 'list',
+      dealOf: () => undefined,
+      freeElsewhere: [],
+    }
+  }
   if (service === 'gemini') {
     // Google has no estimator and no promotions to read: its list prices, by tokens.
     const priceAt: Prices['priceAt'] = (model, size) => listPriceOn('gemini', model, size)
@@ -207,6 +217,15 @@ export function formatPrice(usd: number): string {
   return `$${usd.toFixed(usd >= 0.01 ? 3 : 4)}`
 }
 
+/** A run's estimated price as the run block shows it: nothing to estimate when it is free. */
+export function approxPrice(usd: number): string {
+  return usd === 0 ? 'Free' : `≈ ${formatPrice(usd)}`
+}
+
+/** The price tooltip of a run on the local service, the same in every tool. */
+export const LOCAL_PRICE_NOTE =
+  'Free: the model runs on this computer. A step that reads a photo into words goes to a connected cloud service and is billed there, a fraction of a cent.'
+
 export const sourceLabel: Record<ServiceId, Record<PriceSource, string>> = {
   fal: {
     account: 'Your fal price, from fal.ai’s estimator',
@@ -226,4 +245,5 @@ export const sourceLabel: Record<ServiceId, Record<PriceSource, string>> = {
   gemini: same(
     'Estimate from Google’s token prices (image, thinking and prompt): the actual cost is worked out from the tokens Google counts and shown after the run. Billed to your Gemini API project',
   ),
+  local: same('Free: the model runs on this computer'),
 }

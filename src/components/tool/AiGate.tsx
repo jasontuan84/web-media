@@ -16,8 +16,9 @@ export function AiGate({ tool }: { tool: ToolDefinition }) {
         Connect an AI service to use {tool.name}
       </h2>
       <p className="mt-2 text-zinc-600 dark:text-zinc-300">
-        This tool runs in the cloud on fal.ai, OpenRouter or Google Gemini with your own API key, billed to your
-        account there. Add a key once in Settings; it takes a minute.
+        This tool runs in the cloud on fal.ai, OpenRouter or Google Gemini with your own API key,
+        billed to your account there, or on a model on this computer through the local service. Set
+        one up once in Settings; it takes a minute.
       </p>
       <Link
         to="/settings#ai"
