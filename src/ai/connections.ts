@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { isLoopback } from './local/client'
 
 /** The AI services WebMedia can connect to. */
 export type ServiceId = 'fal' | 'openrouter' | 'gemini' | 'local'
@@ -57,6 +58,12 @@ export function parseConnection(raw: string | null): Connection | null {
   }
 }
 
+/** The local service's saved address, when it is this computer's: any other is not a connection. */
+export function parseLocal(raw: string | null): Connection | null {
+  const connection = parseConnection(raw)
+  return connection && isLoopback(connection.key) ? connection : null
+}
+
 function parsePicks(raw: string | null): Connections['picks'] {
   try {
     const value = JSON.parse(raw ?? '{}') as Record<string, unknown>
@@ -75,7 +82,7 @@ function read(): Connections {
       fal: parseConnection(localStorage.getItem(STORAGE_KEYS.fal)),
       openrouter: parseConnection(localStorage.getItem(STORAGE_KEYS.openrouter)),
       gemini: parseConnection(localStorage.getItem(STORAGE_KEYS.gemini)),
-      local: parseConnection(localStorage.getItem(STORAGE_KEYS.local)),
+      local: parseLocal(localStorage.getItem(STORAGE_KEYS.local)),
       preferred: isServiceId(preferred) ? preferred : null,
       picks: parsePicks(localStorage.getItem(PICKS_KEY)),
     }

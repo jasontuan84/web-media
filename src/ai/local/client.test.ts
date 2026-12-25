@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { parseLocal } from '@/ai/connections'
 import { AiError } from '@/ai/errors'
 import { hiddenOn } from '@/tools/image/ai/prompt/availability'
 import {
@@ -45,6 +46,21 @@ describe('the local service address', () => {
     expect(isLoopback('http://127.0.0.1:8765')).toBe(true)
     expect(isLoopback('http://localhost:8765')).toBe(true)
     expect(isLoopback('http://192.168.1.20:8765')).toBe(false)
+  })
+})
+
+describe('an address that is not this computer', () => {
+  it('is never fetched, though it was saved', async () => {
+    const fetched = vi.fn()
+    vi.stubGlobal('fetch', fetched)
+    const far = 'http://192.168.1.20:8765'
+    await expect(getHealth(far)).rejects.toThrow(/this computer/)
+    await expect(generateImage(far, { prompt: 'x' } as never)).rejects.toThrow(/this computer/)
+    await expect(getHealth('http://127.0.0.1@evil.example')).rejects.toThrow(/this computer/)
+    expect(fetched).not.toHaveBeenCalled()
+    const saved = (key: string) => JSON.stringify({ key, verifiedAt: 1 })
+    expect(parseLocal(saved(far))).toBeNull()
+    expect(parseLocal(saved(DEFAULT_URL))?.key).toBe(DEFAULT_URL)
   })
 })
 

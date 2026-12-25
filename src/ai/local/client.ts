@@ -77,9 +77,24 @@ export function unreachable(url: string): AiError {
   )
 }
 
+/**
+ * The address a request may go to: this computer's, whatever was saved. An
+ * address saved before the form refused other machines, or put into the
+ * browser's storage by hand, is not followed.
+ */
+function onThisComputer(url: string): string {
+  if (!isLoopback(url))
+    throw new AiError(
+      'input',
+      'The local service runs on this computer: set its address to http://127.0.0.1:8765 in Settings, AI Connect, Local.',
+    )
+  return new URL(url).origin
+}
+
 async function send(url: string, path: string, init: RequestInit = {}): Promise<Response> {
+  const base = onThisComputer(url)
   try {
-    return await fetch(`${url}${path}`, init)
+    return await fetch(`${base}${path}`, init)
   } catch {
     if (init.signal?.aborted) throw new AiError('cancelled', 'Cancelled.')
     throw unreachable(url)
@@ -218,9 +233,10 @@ export async function generateImage(
   const { id } = job
   const cancel = () => {
     // Fire and forget: the page may be closing.
-    void fetch(`${url}/v1/images/${id}`, { method: 'DELETE', keepalive: true }).catch(
-      () => undefined,
-    )
+    void fetch(`${onThisComputer(url)}/v1/images/${id}`, {
+      method: 'DELETE',
+      keepalive: true,
+    }).catch(() => undefined)
   }
   signal?.addEventListener('abort', cancel, { once: true })
   try {
