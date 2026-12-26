@@ -13,6 +13,7 @@ import { cn } from '@/lib/cn'
 import { CharacterPicker } from '@/tools/personal/characters/CharacterPicker'
 import { type Character, characterFile } from '@/tools/personal/characters/characters'
 import { AssetPicker } from '../assets/AssetPicker'
+import type { AssetKind } from '../assets/assets'
 import {
   type PreparedReference,
   prepareReference,
@@ -143,6 +144,8 @@ interface Props {
    * then calls `onPick` for what else the tool takes from them.
    */
   characters?: { fills: string; onPick?: (character: Character) => void }
+  /** The group "Saved images" opens on, for a slot that takes one kind of image. */
+  savedKind?: AssetKind
 }
 
 /** A drop target for one image: click, drop, or paste while focused. */
@@ -157,6 +160,7 @@ export function ImageSlot({
   disabled,
   onView,
   characters,
+  savedKind,
 }: Props) {
   const { state, set, clear } = slot
   const input = useRef<HTMLInputElement>(null)
@@ -425,6 +429,7 @@ export function ImageSlot({
         onClose={() => setSaved(false)}
         onPick={(file) => set(file)}
         title={`Saved images: ${label.toLowerCase()}`}
+        kind={savedKind}
       />
     </div>
   )

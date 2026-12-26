@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - Pose and expression picker, Custom tab: the newest image first, after the "Add your own" tile, which now leads the list
+- Character Create: "Saved images" opens on Outfit for the outfit photo and on Location for the setting photo
+- Character Create: picking a saved character replaces the description with their notes, where it added them to what was there
 
 ## 1.13.0 - 2026-12-24
 

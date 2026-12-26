@@ -41,15 +41,18 @@ export function AssetPicker({
   onClose,
   onPick,
   title = 'Saved images',
+  kind: opensOn,
 }: {
   open: boolean
   onClose: () => void
   onPick: (file: File, asset: Asset) => void
   title?: string
+  /** The group shown each time the picker opens, e.g. Outfit for an outfit photo; the last one looked at when left out. */
+  kind?: AssetKind
 }) {
   const [assets, setAssets] = useState<Asset[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const [kind, setKind] = useState<AssetKind>('photos')
+  const [kind, setKind] = useState<AssetKind>(opensOn ?? 'photos')
   const [category, setCategory] = useState('all')
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(PAGE)
@@ -61,6 +64,11 @@ export function AssetPicker({
     setAssets(null)
     setProblem(null)
     setLimit(PAGE)
+    if (opensOn) {
+      setKind(opensOn)
+      setCategory('all')
+      setQuery('')
+    }
     loadAssets()
       .then((list) => {
         if (alive) setAssets(list)
@@ -73,7 +81,7 @@ export function AssetPicker({
     return () => {
       alive = false
     }
-  }, [open])
+  }, [open, opensOn])
 
   const q = query.trim().toLowerCase()
   const ofKind = useMemo(() => (assets ?? []).filter((a) => a.kind === kind), [assets, kind])

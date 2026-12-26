@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/Button'
 import { openLightbox } from '@/components/ui/Lightbox'
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
-import { type Character, withNotes } from '@/tools/personal/characters/characters'
+import type { Character } from '@/tools/personal/characters/characters'
 import { CameraConflicts, CameraPanel } from '../camera/CameraPanel'
 import { type CameraSettings, DEFAULT_CAMERA, sanitizeCamera } from '../camera/camera'
 import { describeShot } from '../camera/shot'
@@ -586,7 +586,7 @@ export default function CharacterCreateTool() {
     },
   }
 
-  /** A saved character: their photo is set by the slot; their body and notes fill the form. */
+  /** A saved character: their photo is set by the slot; their body and notes replace the form's. */
   function pickCharacter(c: Character) {
     // The sheets differ for women and men: a pick does not carry over.
     if (c.gender !== gender) {
@@ -596,7 +596,8 @@ export default function CharacterCreateTool() {
     setGender(c.gender)
     setAgeText(String(c.age))
     setHeightText(String(c.cm))
-    setDescription((d) => withNotes(d, c.notes, MAX_DESCRIPTION))
+    // The description becomes this character's: what was written for another one does not carry over.
+    setDescription(c.notes.trim().slice(0, MAX_DESCRIPTION))
   }
 
   /** A result becomes the character photo: other views and expressions keep the same face. */
@@ -676,7 +677,7 @@ export default function CharacterCreateTool() {
                 onView={() => view2('character')}
                 characters={{
                   fills:
-                    'Sets the character photo, gender, age and height, and adds the notes to the description.',
+                    'Sets the character photo, gender, age and height, and replaces the description with their notes.',
                   onPick: pickCharacter,
                 }}
               />
@@ -695,6 +696,7 @@ export default function CharacterCreateTool() {
                 number={imageNumbers.outfit}
                 disabled={locked}
                 onView={() => view2('outfit')}
+                savedKind="outfit"
               />
             </div>
             <div className="min-w-0">
@@ -711,6 +713,7 @@ export default function CharacterCreateTool() {
                 number={imageNumbers.setting}
                 disabled={locked}
                 onView={() => view2('setting')}
+                savedKind="location"
               />
             </div>
           </div>
