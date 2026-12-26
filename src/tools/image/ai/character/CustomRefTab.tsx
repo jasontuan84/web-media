@@ -47,6 +47,8 @@ export function CustomRefTab({
   onRemoved: () => void
 }) {
   const { items, error } = useCustomRefs(kind, gender)
+  // Newest first, after the tile that adds one: an image just added shows where it was added.
+  const newestFirst = [...items].sort((a, b) => b.createdAt - a.createdAt)
   const [pending, setPending] = useState(0)
   const [failed, setFailed] = useState<string[]>([])
   const input = useRef<HTMLInputElement>(null)
@@ -119,7 +121,28 @@ export function CustomRefTab({
         }}
       />
       <ul className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-5">
-        {items.map((item) => {
+        <li>
+          <button
+            type="button"
+            onClick={() => input.current?.click()}
+            className="grid aspect-[480/538] w-full place-items-center rounded-2xl border-2 border-dashed border-zinc-300 text-zinc-500 transition hover:border-purple-400 hover:text-purple-600 focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-none dark:border-white/15 dark:text-zinc-400"
+          >
+            <span className="flex flex-col items-center gap-1.5 px-2 text-center text-xs font-medium">
+              <ImagePlus className="size-6" aria-hidden="true" />
+              Add your own
+            </span>
+          </button>
+        </li>
+        {Array.from({ length: pending }, (_, i) => (
+          <li
+            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders while images are prepared
+            key={`pending-${i}`}
+            className="grid aspect-[480/538] place-items-center rounded-2xl bg-zinc-900/5 dark:bg-white/5"
+          >
+            <LoaderCircle className="size-6 animate-spin text-purple-500" aria-label="Adding" />
+          </li>
+        ))}
+        {newestFirst.map((item) => {
           const checked = value?.custom?.id === item.id
           return (
             <li key={item.id} className="min-w-0">
@@ -210,27 +233,6 @@ export function CustomRefTab({
             </li>
           )
         })}
-        {Array.from({ length: pending }, (_, i) => (
-          <li
-            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders while images are prepared
-            key={`pending-${i}`}
-            className="grid aspect-[480/538] place-items-center rounded-2xl bg-zinc-900/5 dark:bg-white/5"
-          >
-            <LoaderCircle className="size-6 animate-spin text-purple-500" aria-label="Adding" />
-          </li>
-        ))}
-        <li>
-          <button
-            type="button"
-            onClick={() => input.current?.click()}
-            className="grid aspect-[480/538] w-full place-items-center rounded-2xl border-2 border-dashed border-zinc-300 text-zinc-500 transition hover:border-purple-400 hover:text-purple-600 focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-none dark:border-white/15 dark:text-zinc-400"
-          >
-            <span className="flex flex-col items-center gap-1.5 px-2 text-center text-xs font-medium">
-              <ImagePlus className="size-6" aria-hidden="true" />
-              Add your own
-            </span>
-          </button>
-        </li>
       </ul>
       {(failed.length > 0 || error) && (
         <p
