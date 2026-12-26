@@ -7,7 +7,7 @@
 **Audio, video and image tools for creators, running 100% in the browser with WebAssembly.**
 Your files never leave your device.
 
-[![Version](https://img.shields.io/badge/version-1.13.0-8b5cf6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.14.0-8b5cf6)](CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%E2%89%A524-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-required-F69220?logo=pnpm&logoColor=white)](https://pnpm.io)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
@@ -48,7 +48,7 @@ Your files never leave your device.
 
 |              |                                                                                             |
 | ------------ | ------------------------------------------------------------------------------------------- |
-| Version      | **1.13.0** ([CHANGELOG](CHANGELOG.md))                                                       |
+| Version      | **1.14.0** ([CHANGELOG](CHANGELOG.md))                                                       |
 | Demo         | [web-media.tuanquynh.com](https://web-media.tuanquynh.com/)                                 |
 | Author       | Jason Tuan · [tuanquynh.com](https://tuanquynh.com) · jasontuan.dev@gmail.com               |
 | Requirements | Node 24+, pnpm, a browser with WebAssembly support (recent Chrome, Edge, Firefox or Safari) |
@@ -56,7 +56,7 @@ Your files never leave your device.
 ## Features
 
 - **Private by design**: media tools process everything locally in the browser. Nothing is uploaded to a server.
-- **Optional cloud AI**: connect your own fal.ai, OpenRouter or Google Gemini key (or several, with one picked as the default) in Settings to unlock AI image tools (Prompt to Image, Photo Remix, Character Create, Fashion Item Extraction, Clone Pose, Clone Expression) and Image Workflow, which chains them as nodes on a canvas, plus Characters (in the Gallery menu), where you keep your own characters to reuse in those tools. They are the only tools that send anything out: the prompt and the images you attach, straight to the service the run is on, billed to your account there.
+- **Optional cloud AI**: connect your own fal.ai, OpenRouter or Google Gemini key (or several, with one picked as the default) in Settings to unlock AI image tools (Prompt to Image, Photo Remix, Character Create, Fashion Item Extraction, Clone Pose, Clone Expression, Clone Hair) and Image Workflow, which chains them as nodes on a canvas, plus Characters (in the Gallery menu), where you keep your own characters to reuse in those tools. They are the only tools that send anything out: the prompt and the images you attach, straight to the service the run is on, billed to your account there.
 - **Nothing to install**: open the page and start. The home page is one screen of four slides (Images, Audio, Video, AI); every tool is in the Images, Audio and Video menus of the header.
 - **Installable and offline**: install it as an app (PWA) from Chrome, Edge or Safari. It opens in its own window, works without a connection, and on desktop Chrome and Edge offers "Open with WebMedia" for media files.
 - **WebAssembly power**: ffmpeg.wasm for encoding and decoding, libheif and libavif for images, onnxruntime-web (WebGPU or WASM) for AI.
