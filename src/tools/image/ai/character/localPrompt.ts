@@ -168,7 +168,7 @@ export function buildLocalCharacterPrompt(
     : `A photorealistic ${SHOT[spec.framing]} of ${who}${angle}, ${where}.`
 
   const outfit = images.outfit
-    ? `They wear exactly the outfit of image ${images.outfit}: every garment${whole ? ', shoe' : ''} and accessory, the same cut, colours, fabric, prints and logos, and its hairstyle if its head has hair; take only the outfit from it.`
+    ? `They wear exactly the outfit of image ${images.outfit}: every garment${whole ? ', shoe' : ''} and accessory, the same cut, colours, fabric, prints and logos${images.hair ? '' : ', and its hairstyle if its head has hair'}; take only the outfit from it.`
     : spec.turnaround || spec.framing === 'full'
       ? `They wear ${defaultOutfit(spec.age).prompt}.`
       : // A closer shot shows no shorts or shoes: naming them asked for a shot that does.
@@ -181,7 +181,11 @@ export function buildLocalCharacterPrompt(
     [
       { text: lead, drop: 0 },
       !!images.character && {
-        text: `The person is the one in image ${images.character}: the same face, ${describesSkin(description) ? 'marks and hair' : 'skin, marks and hair'}, not beautified; take nothing else from it.`,
+        text: `The person is the one in image ${images.character}: the same face, ${describesSkin(description) ? (images.hair ? 'and marks' : 'marks and hair') : images.hair ? 'skin and marks' : 'skin, marks and hair'}, not beautified; take nothing else from it.`,
+        drop: 0,
+      },
+      !!images.hair && {
+        text: `Their hair is exactly the hairstyle of image ${images.hair}, before anything else said about hair: the same length, cut, colour, parting and fringe, tied as there, with every hair accessory in the same place. Image ${images.hair} may show one head from several sides: draw one person. Take only the hair from it, not the white mannequin or its backdrop.`,
         drop: 0,
       },
       { text: outfit, drop: 0 },
@@ -250,7 +254,11 @@ export function buildLocalRefinePrompt(
         drop: 0,
       },
       !!images.character && {
-        text: `If the face or hair drifted, bring them back to the person in image ${images.character}; take nothing else from it.`,
+        text: `If the ${images.hair ? 'face drifted, bring it' : 'face or hair drifted, bring them'} back to the person in image ${images.character}; take nothing else from it.`,
+        drop: 0,
+      },
+      !!images.hair && {
+        text: `Image ${images.hair} is the hairstyle worn, with its accessories: it stays exactly that; take only the hair from it, not the mannequin.`,
         drop: 0,
       },
       !!images.outfit && {

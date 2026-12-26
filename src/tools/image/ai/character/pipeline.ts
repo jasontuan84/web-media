@@ -21,6 +21,8 @@ export interface CharacterPlan {
   /** Set to refine a result instead of making a new picture. */
   result?: PreparedReference
   character?: PreparedReference
+  /** The hairstyle to wear, with its accessories: a photo, or a Clone Hair sheet. */
+  hair?: PreparedReference
   outfit?: PreparedReference
   /** The place instead of the grey studio. */
   setting?: PreparedReference

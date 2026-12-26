@@ -30,6 +30,7 @@ describe('galleryForTool', () => {
   it('sends each tool to its gallery, Photos by default', () => {
     expect(galleryForTool('clone-pose')).toBe('pose')
     expect(galleryForTool('clone-expression')).toBe('expression')
+    expect(galleryForTool('clone-hair')).toBe('hair')
     expect(galleryForTool('fashion-extract')).toBe('outfit')
     expect(galleryForTool('prompt-to-image')).toBe('photos')
     expect(galleryForTool('image-workflow')).toBe('photos')

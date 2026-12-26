@@ -474,6 +474,8 @@ export interface PromptImages {
   /** A result to refine: the picture the edit starts from. */
   result?: number
   character?: number
+  /** The hairstyle to wear, with what is worn in it: it wins over every other image and the words. */
+  hair?: number
   outfit?: number
   /** The place the person is put in, instead of the grey studio. */
   setting?: number
@@ -760,8 +762,14 @@ export function skinWords(description: string): string | undefined {
 /** Where the skin is said: the SKIN line when the words were understood. */
 const skinSource = (description: string) => (skinWords(description) ? 'SKIN line' : 'APPEARANCE')
 
-const identityLine = (n: number, skinFromWords = false, source = 'APPEARANCE', outfit?: number) =>
-  `IDENTITY: the person is the one in image ${n}, recognisable at a glance as the same person. Copy exactly: the face shape and jawline, the chin, the eyes (size, shape, eyelids, colour), the eyebrows (shape and thickness), the nose, the lips, ${skinFromWords ? 'the skin texture' : 'the skin tone and texture'}, and every mole, freckle or mark in the same place.${skinFromWords ? ` The skin tone and finish are not taken from that photo or its light: they are as the ${source} says, on the face and the whole body.` : ''} Copy the hair exactly: length, colour, texture and waves or curls, the parting and its side, the volume at the crown, the fringe, and how it falls over the shoulders.${outfit ? ` This is the hair unless the head in image ${outfit} has hair of its own: then the HAIR part of OUTFIT replaces it, colour, length, style and ornaments.` : ''} Do not beautify, slim or restyle the face or hair. The face is small in a body shot: keep it sharp and detailed at that size so the likeness holds, and do not draw the head bigger to show it. Take nothing else from that photo (not its clothes, pose, light or background).`
+const identityLine = (
+  n: number,
+  skinFromWords = false,
+  source = 'APPEARANCE',
+  outfit?: number,
+  hair?: number,
+) =>
+  `IDENTITY: the person is the one in image ${n}, recognisable at a glance as the same person. Copy exactly: the face shape and jawline, the chin, the eyes (size, shape, eyelids, colour), the eyebrows (shape and thickness), the nose, the lips, ${skinFromWords ? 'the skin texture' : 'the skin tone and texture'}, and every mole, freckle or mark in the same place.${skinFromWords ? ` The skin tone and finish are not taken from that photo or its light: they are as the ${source} says, on the face and the whole body.` : ''} ${hair ? `The hair is not taken from image ${n}: the person wears the hairstyle of image ${hair}, as the HAIR section says; only the hairline and the eyebrows' colour stay their own.` : `Copy the hair exactly: length, colour, texture and waves or curls, the parting and its side, the volume at the crown, the fringe, and how it falls over the shoulders.${outfit ? ` This is the hair unless the head in image ${outfit} has hair of its own: then the HAIR part of OUTFIT replaces it, colour, length, style and ornaments.` : ''}`} Do not beautify, slim or restyle the face${hair ? '' : ' or hair'}. The face is small in a body shot: keep it sharp and detailed at that size so the likeness holds, and do not draw the head bigger to show it. Take nothing else from that photo (not its clothes, pose, light or background).`
 
 const guideLine = (n: number, framing: Framing = 'full') =>
   framing === 'half'
@@ -781,6 +789,7 @@ export function outfitLine(
   n: number,
   spec: Pick<CharacterSpec, 'framing' | 'turnaround'>,
   character?: number,
+  hair?: number,
 ): string {
   const whole = spec.turnaround || spec.framing === 'full'
   const face = !spec.turnaround && spec.framing === 'face'
@@ -796,7 +805,9 @@ export function outfitLine(
       ? ''
       : `So is everything else worn or carried: the belt, bag, gloves, scarf, hat, glasses, watch and jewellery, each in the same place.`,
     'A logo, lettering or print that is on a garment, shoe or bag belongs to it: keep it in the same place, size and colour.',
-    `HAIR: look at the head in image ${n}. If it has hair (a wig on the mannequin, or the hair of a person wearing the outfit), that hair is part of the outfit and replaces the person's own: copy it exactly, its colour, its length, how it is put up, tied, braided or left down, the buns, loops and tails, the parting, the fringe and the loose strands; and everything worn in it or on the head (hairpins, combs, clips, ribbons, flowers, beads and chains, a headband, crown, tiara, veil or hat), each piece in the same place, size, colour and number.${character ? ` Only the face stays that of the person in image ${character}.` : ''} If the head in image ${n} is bald, or the image shows no head (a bald or headless mannequin, a flat lay, a hanger), the outfit has no hair: the person keeps their own hair${character ? `, exactly as in image ${character}` : ''}, and no hairstyle or hair ornament is invented.`,
+    hair
+      ? `HAIR: the outfit brings no hair. Whatever hair, wig or hair ornament the head in image ${n} has is left out: the hair and everything worn in it come from image ${hair} alone, as the HAIR section says.`
+      : `HAIR: look at the head in image ${n}. If it has hair (a wig on the mannequin, or the hair of a person wearing the outfit), that hair is part of the outfit and replaces the person's own: copy it exactly, its colour, its length, how it is put up, tied, braided or left down, the buns, loops and tails, the parting, the fringe and the loose strands; and everything worn in it or on the head (hairpins, combs, clips, ribbons, flowers, beads and chains, a headband, crown, tiara, veil or hat), each piece in the same place, size, colour and number.${character ? ` Only the face stays that of the person in image ${character}.` : ''} If the head in image ${n} is bald, or the image shows no head (a bald or headless mannequin, a flat lay, a hanger), the outfit has no hair: the person keeps their own hair${character ? `, exactly as in image ${character}` : ''}, and no hairstyle or hair ornament is invented.`,
     whole
       ? ''
       : 'Only the part of the outfit inside this framing is shown: do not widen the shot to show more of it.',
@@ -817,10 +828,48 @@ export function outfitLine(
 export function outfitReminder(
   n: number,
   spec: Pick<CharacterSpec, 'framing' | 'turnaround'>,
+  hair?: number,
 ): string {
   const whole = spec.turnaround || spec.framing === 'full'
   const face = !spec.turnaround && spec.framing === 'face'
-  return `OUTFIT, again: exactly the ${face ? 'neckline, layers and accessories' : whole ? 'garments, shoes and accessories' : 'garments and accessories'} of image ${n}, and its hair and hair ornaments if its head has hair; nothing swapped, simplified, recoloured or added.`
+  return `OUTFIT, again: exactly the ${face ? 'neckline, layers and accessories' : whole ? 'garments, shoes and accessories' : 'garments and accessories'} of image ${n}${hair ? '' : ', and its hair and hair ornaments if its head has hair'}; nothing swapped, simplified, recoloured or added.`
+}
+
+/**
+ * The hair photo: the hairstyle and what is worn in it, copied onto the
+ * person. It comes before the description, the character photo's own hair
+ * and an outfit's wig, and says so: the user picked it to win. A Clone Hair
+ * sheet shows one head three times on a white mannequin, so the prompt says
+ * they are views of one hairstyle and that the mannequin is not the person.
+ */
+export function hairLine(
+  n: number,
+  spec: Pick<CharacterSpec, 'framing' | 'turnaround'>,
+  others: { character?: number; outfit?: number; description?: boolean } = {},
+): string {
+  const { character, outfit, description } = others
+  const over = [
+    character ? `the hair of the person in image ${character}` : '',
+    outfit ? `any hair or wig in image ${outfit}` : '',
+    description ? 'anything the description says about the hair' : '',
+  ].filter(Boolean)
+  return [
+    `HAIR (highest priority): the person wears exactly the hairstyle of image ${n}, and every accessory worn in that hair.`,
+    over.length
+      ? `It replaces ${over.join(', ')}: where they differ, image ${n} wins.`
+      : 'Nothing else in this prompt changes it.',
+    'Copy the hair exactly: its length, measured against the face, the shoulders and the body, the cut and its outline at the ends, the colour with its highlights, roots and gradients, the texture (straight, wavy, curly, coily) and thickness, the volume and where it sits, the parting and its side, the fringe and the strands framing the face, and how it is tied, braided, twisted, pinned or left down, with every bun, tail, braid and loose strand where it is.',
+    `Copy what is worn in the hair as exactly: every clip, pin, comb, ribbon, bow, band, headband, scrunchie, flower, bead, chain and other hair ornament, each in the same place, size, shape, colour and number. If image ${n} shows none, the hair has none: no hair accessory is invented.`,
+    `Image ${n} may show the same head several times (from the front, the side and the back): these are views of one hairstyle, not several people. Use them to draw the hair correctly from this picture's own angle${spec.turnaround ? ', each view of the sheet from the matching one' : ''}; the picture shows one person, not a row of heads.`,
+    `The head in image ${n} may be a faceless white mannequin: take only the hair and the hair accessories from it, never its white material, its blank face, its neck, shoulders or body, its grey backdrop or its framing.`,
+    `Fit the hair to the person's own head and hairline${character ? `; the face stays that of image ${character}` : ''}. It falls naturally with the pose and gravity, over the shoulders and the clothes, at the length it has in image ${n}.`,
+    'Do not shorten, lengthen, recolour, restyle, thin, tidy or simplify it, and do not move or drop an accessory.',
+  ].join(' ')
+}
+
+/** Said again near the end, as the outfit is. */
+export function hairReminder(n: number): string {
+  return `HAIR, again: exactly the hairstyle and hair accessories of image ${n}, the same length, colour, cut, parting and ornaments, on one head; not the hair of any other image, and nothing of the mannequin.`
 }
 
 /**
@@ -992,7 +1041,16 @@ export function buildCharacterPrompt(spec: CharacterSpec, images: PromptImages =
       : undefined
   if (poseText) lines.push(poseText)
   if (images.character)
-    lines.push(identityLine(images.character, skinFromWords, skinFrom, images.outfit))
+    lines.push(identityLine(images.character, skinFromWords, skinFrom, images.outfit, images.hair))
+  // Before the description: said after it, the words about the hair won.
+  if (images.hair)
+    lines.push(
+      hairLine(images.hair, spec, {
+        character: images.character,
+        outfit: images.outfit,
+        description: !!description,
+      }),
+    )
   // Right after the face it goes on: said near the end, it was softened.
   const faceText =
     face && images.face
@@ -1021,7 +1079,7 @@ export function buildCharacterPrompt(spec: CharacterSpec, images: PromptImages =
   }
 
   const outfitText = images.outfit
-    ? outfitLine(images.outfit, spec, images.character)
+    ? outfitLine(images.outfit, spec, images.character, images.hair)
     : `OUTFIT: ${outfit.prompt}.`
   // A narrow skirt drew the legs together: the clothes give way, not the pose.
   lines.push(
@@ -1091,7 +1149,8 @@ export function buildCharacterPrompt(spec: CharacterSpec, images: PromptImages =
     : picked && images.pose && POSED_REMINDER[spec.framing]
       ? POSED_REMINDER[spec.framing]
       : framingReminder[spec.framing]
-  if (images.outfit) lines.push(outfitReminder(images.outfit, spec))
+  if (images.outfit) lines.push(outfitReminder(images.outfit, spec, images.hair))
+  if (images.hair) lines.push(hairReminder(images.hair))
   // The framing last: it is what slips most.
   if (reminder) lines.push(reminder)
   return lines.join('\n\n')
@@ -1109,14 +1168,20 @@ export function buildRefinePrompt(spec: CharacterSpec, images: PromptImages): st
   ]
   if (images.character)
     lines.push(
-      identityLine(images.character, false, 'APPEARANCE', images.outfit).replace(
+      identityLine(images.character, false, 'APPEARANCE', images.outfit, images.hair).replace(
         'IDENTITY: the person is the one in image',
-        'IDENTITY: if the face or hair drifted, bring them back to the person in image',
+        images.hair
+          ? 'IDENTITY: if the face drifted, bring it back to the person in image'
+          : 'IDENTITY: if the face or hair drifted, bring them back to the person in image',
       ),
+    )
+  if (images.hair)
+    lines.push(
+      `HAIR: image ${images.hair} is the hairstyle the person wears in image ${r}, with the accessories in it. It stays exactly that while the body is corrected: the same length, cut, colour, parting, fringe, ties and ornaments. Where the hair of image ${r} drifted from image ${images.hair}, bring it back; take only the hair and the hair accessories from image ${images.hair}, nothing of a mannequin or its backdrop, and keep one head in the picture.`,
     )
   if (images.outfit)
     lines.push(
-      `OUTFIT: image ${images.outfit} is the outfit the person wears in image ${r}${spec.turnaround || spec.framing !== 'face' ? '' : ', as far as the picture shows it'}. It stays exactly that outfit while the body is corrected: the same garments, shoes and accessories, their cut, colours, fabric, patterns, logos and ornaments, and its hair and hair ornaments if its head has hair. Where the clothes of image ${r} drifted from image ${images.outfit}, bring them back; do not simplify, recolour, swap or add anything. Take only the outfit from image ${images.outfit}.`,
+      `OUTFIT: image ${images.outfit} is the outfit the person wears in image ${r}${spec.turnaround || spec.framing !== 'face' ? '' : ', as far as the picture shows it'}. It stays exactly that outfit while the body is corrected: the same garments, shoes and accessories, their cut, colours, fabric, patterns, logos and ornaments${images.hair ? '' : ', and its hair and hair ornaments if its head has hair'}. Where the clothes of image ${r} drifted from image ${images.outfit}, bring them back; do not simplify, recolour, swap or add anything. Take only the outfit from image ${images.outfit}.`,
     )
   if (images.setting)
     lines.push(
@@ -1227,7 +1292,7 @@ export function usesGuide(
 
 /** The images a plan sends, in order, and their numbers for the prompt. */
 export type PlanImage =
-  | { role: 'result' | 'character' | 'outfit' | 'setting' | 'pose' | 'face' | 'guide' }
+  | { role: 'result' | 'character' | 'hair' | 'outfit' | 'setting' | 'pose' | 'face' | 'guide' }
   | { role: 'object'; index: number }
 
 export function planImages(plan: {
@@ -1239,6 +1304,7 @@ export function planImages(plan: {
   }
   result?: unknown
   character?: unknown
+  hair?: unknown
   outfit?: unknown
   setting?: unknown
   objects?: { name: string }[]
@@ -1246,6 +1312,7 @@ export function planImages(plan: {
   const order: PlanImage[] = []
   if (plan.result) order.push({ role: 'result' })
   if (plan.character) order.push({ role: 'character' })
+  if (plan.hair) order.push({ role: 'hair' })
   if (plan.outfit) order.push({ role: 'outfit' })
   if (plan.setting) order.push({ role: 'setting' })
   // A refine keeps the picture: its objects and setting are in it already.

@@ -120,6 +120,28 @@ describe('the character prompt of the local service', () => {
     expect(back).not.toContain('smile')
   })
 
+  it('wears the hair photo, not the hair of the character photo or the outfit', () => {
+    const { numbers } = planImages({ spec: adult, character: {}, hair: {}, outfit: {} })
+    const prompt = buildLocalCharacterPrompt(adult, numbers)
+    expect(prompt).toContain('Their hair is exactly the hairstyle of image 2')
+    expect(prompt).toContain('every hair accessory in the same place')
+    expect(prompt).toContain('the same face, skin and marks, not beautified')
+    expect(prompt).not.toContain('its hairstyle if its head has hair')
+    const refined = buildLocalRefinePrompt(
+      adult,
+      planImages({ spec: adult, result: {}, character: {}, hair: {} }).numbers,
+    )
+    expect(refined).toContain('If the face drifted, bring it back to the person in image 2')
+    expect(refined).toContain('Image 3 is the hairstyle worn')
+    // Without a hair photo, as before.
+    const plain = buildLocalCharacterPrompt(
+      adult,
+      planImages({ spec: adult, character: {}, outfit: {} }).numbers,
+    )
+    expect(plain).toContain('skin, marks and hair')
+    expect(plain).toContain('its hairstyle if its head has hair')
+  })
+
   it('refines in few words too', () => {
     const { numbers } = planImages({ spec: adult, result: {}, character: {}, outfit: {} })
     const local = buildLocalRefinePrompt(adult, numbers)

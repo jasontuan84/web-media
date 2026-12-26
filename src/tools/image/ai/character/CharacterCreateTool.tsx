@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  Brush,
   ChevronDown,
   CircleAlert,
   Dices,
@@ -160,7 +161,7 @@ interface CharacterMeta {
   spec: CharacterSpec
   resolution: Resolution
   /** What each reference was, in order; a refine run starts with the result. */
-  roles: ('result' | 'character' | 'outfit' | 'setting' | 'object' | 'pose' | 'face')[]
+  roles: ('result' | 'character' | 'hair' | 'outfit' | 'setting' | 'object' | 'pose' | 'face')[]
   /** The @tag of each object reference, in order. */
   objectTags?: string[]
   /** The camera set by hand, to put back in the form. */
@@ -257,10 +258,11 @@ export default function CharacterCreateTool() {
   const [description, setDescription] = useState('')
 
   const character = useSlot()
+  const hair = useSlot()
   const outfit = useSlot()
   const setting = useSlot()
   const objects = useObjects()
-  const slots = [character, outfit, setting]
+  const slots = [character, hair, outfit, setting]
 
   const setOptions = (change: Partial<CharacterOptions>) => {
     setOptionsState((current) => {
@@ -323,6 +325,7 @@ export default function CharacterCreateTool() {
       }
   const posed = poseOf(spec)
   const characterImage = character.state.status === 'ready' ? character.state.prepared : undefined
+  const hairImage = hair.state.status === 'ready' ? hair.state.prepared : undefined
   const outfitImage = outfit.state.status === 'ready' ? outfit.state.prepared : undefined
   const settingImage = setting.state.status === 'ready' ? setting.state.prepared : undefined
   const objectImages = objects.ready
@@ -331,6 +334,7 @@ export default function CharacterCreateTool() {
   const formPlan = planImages({
     spec,
     character: characterImage,
+    hair: hairImage,
     outfit: outfitImage,
     setting: settingImage,
     objects: objectImages.map((o) => ({ name: o.tag })),
@@ -347,6 +351,7 @@ export default function CharacterCreateTool() {
   const guideScale = Math.min(1, 1024 / Math.max(size.width, size.height))
   const inputs = [
     ...(characterImage ? [characterImage] : []),
+    ...(hairImage ? [hairImage] : []),
     ...(outfitImage ? [outfitImage] : []),
     ...(settingImage ? [settingImage] : []),
     ...objectImages,
@@ -380,6 +385,7 @@ export default function CharacterCreateTool() {
     if (!run.key || !canGenerate) return
     const roles: CharacterMeta['roles'] = [
       ...(characterImage ? (['character'] as const) : []),
+      ...(hairImage ? (['hair'] as const) : []),
       ...(outfitImage ? (['outfit'] as const) : []),
       ...(settingImage ? (['setting'] as const) : []),
       ...objectImages.map(() => 'object' as const),
@@ -388,6 +394,7 @@ export default function CharacterCreateTool() {
     ]
     const references = [
       ...(characterImage ? [{ ...characterImage, role: 'Character' }] : []),
+      ...(hairImage ? [{ ...hairImage, role: 'Hair' }] : []),
       ...(outfitImage ? [{ ...outfitImage, role: 'Outfit' }] : []),
       ...(settingImage ? [{ ...settingImage, role: 'Setting' }] : []),
       ...objectImages.map(({ tag, ...o }) => ({ ...o, role: `@${tag}` })),
@@ -406,6 +413,7 @@ export default function CharacterCreateTool() {
     const runner = characterRunner({
       spec,
       character: characterImage,
+      hair: hairImage,
       outfit: outfitImage,
       setting: settingImage,
       objects: objectImages,
@@ -433,6 +441,7 @@ export default function CharacterCreateTool() {
     if (!meta) return
     const byRole = new Map(meta.roles.map((role, i) => [role, generation.references[i]]))
     character.restore(byRole.get('character'))
+    hair.restore(byRole.get('hair'))
     outfit.restore(byRole.get('outfit'))
     setting.restore(byRole.get('setting'))
     const restored: ReadyObject[] = []
@@ -482,11 +491,16 @@ export default function CharacterCreateTool() {
   }
 
   /** Opens the form's images in the viewer: a slot by role, or an object by its id. */
-  function view2(key: 'character' | 'outfit' | 'setting' | string) {
-    const named = { character: 'Character', outfit: 'Outfit', setting: 'Setting' } as const
+  function view2(key: 'character' | 'hair' | 'outfit' | 'setting' | string) {
+    const named = {
+      character: 'Character',
+      hair: 'Hair',
+      outfit: 'Outfit',
+      setting: 'Setting',
+    } as const
     const filled = [
-      ...(['character', 'outfit', 'setting'] as const).flatMap((r) => {
-        const s = { character, outfit, setting }[r].state
+      ...(['character', 'hair', 'outfit', 'setting'] as const).flatMap((r) => {
+        const s = { character, hair, outfit, setting }[r].state
         return s.status === 'ready' && s.thumbUrl && s.prepared
           ? [
               {
@@ -545,6 +559,9 @@ export default function CharacterCreateTool() {
     const result = await prepareReference(new File([blob], name, { type: blob.type }))
     const at = meta.roles.indexOf('character')
     const character = at >= 0 ? generation.references[at] : undefined
+    // The hair photo too: without it, a refine would pull the hair back to the character photo's.
+    const hairAt = meta.roles.indexOf('hair')
+    const hairPhoto = hairAt >= 0 ? generation.references[hairAt] : undefined
     const spec = meta.spec
     const { size } = generation
     const title = `Refined · ${generation.title ?? characterTitle(spec)}`
@@ -567,6 +584,7 @@ export default function CharacterCreateTool() {
           spec,
           result,
           character,
+          hair: hairPhoto,
           model: runOptions.model,
           format: runOptions.format,
           seed: '',
@@ -615,10 +633,11 @@ export default function CharacterCreateTool() {
 
   const recipe: { what: string; from: string; custom: boolean }[] = [
     {
-      what: 'Face & hair',
+      what: hairImage ? 'Face' : 'Face & hair',
       from: characterImage ? 'Character photo' : spec.description ? 'Description' : 'AI',
       custom: !!characterImage || !!spec.description,
     },
+    ...(hairImage ? [{ what: 'Hair', from: 'Hair photo', custom: true }] : []),
     {
       what: 'Body',
       from: bodyMissing ? '–' : `${p.heads} heads, legs ${Math.round(p.legShare * 100)}%`,
@@ -659,8 +678,8 @@ export default function CharacterCreateTool() {
         className="glass min-w-0 rounded-3xl p-4 sm:p-5 lg:col-start-1 lg:row-start-1"
       >
         <fieldset disabled={locked} className="min-w-0 space-y-7">
-          {/* 1–3. Photos the picture takes from: all optional. */}
-          <div className="grid gap-5 sm:grid-cols-3">
+          {/* 1–4. Photos the picture takes from, all optional: character and hair, then outfit and setting. */}
+          <div className="grid gap-5 sm:grid-cols-2">
             <div className="min-w-0">
               <StepTitle n={1} aside="Optional">
                 Character
@@ -669,7 +688,7 @@ export default function CharacterCreateTool() {
                 slot={character}
                 variant="swap"
                 label="Character photo"
-                takes="Face, hair and skin"
+                takes={hairImage ? 'Face and skin' : 'Face, hair and skin'}
                 empty="A clear photo of the face to keep"
                 icon={<UserRound className="size-6" aria-hidden="true" />}
                 number={imageNumbers.character}
@@ -684,6 +703,23 @@ export default function CharacterCreateTool() {
             </div>
             <div className="min-w-0">
               <StepTitle n={2} aside="Optional">
+                Hair
+              </StepTitle>
+              <ImageSlot
+                slot={hair}
+                variant="swap"
+                label="Hair photo"
+                takes="The hairstyle and its accessories, before anything else"
+                empty="A hairstyle, or a Clone Hair sheet"
+                icon={<Brush className="size-6" aria-hidden="true" />}
+                number={imageNumbers.hair}
+                disabled={locked}
+                onView={() => view2('hair')}
+                savedKind="hair"
+              />
+            </div>
+            <div className="min-w-0">
+              <StepTitle n={3} aside="Optional">
                 Outfit
               </StepTitle>
               <ImageSlot
@@ -700,7 +736,7 @@ export default function CharacterCreateTool() {
               />
             </div>
             <div className="min-w-0">
-              <StepTitle n={3} aside="Optional">
+              <StepTitle n={4} aside="Optional">
                 Setting
               </StepTitle>
               <ImageSlot
@@ -739,7 +775,7 @@ export default function CharacterCreateTool() {
 
           {/* 4. Things to put in the picture, tagged by name in the description. */}
           <div>
-            <StepTitle n={4} aside={`Optional, up to ${MAX_OBJECTS}`}>
+            <StepTitle n={5} aside={`Optional, up to ${MAX_OBJECTS}`}>
               Objects
             </StepTitle>
             <ObjectPicker
@@ -757,7 +793,7 @@ export default function CharacterCreateTool() {
 
           {/* 5. The body: height, age and gender set the proportions. */}
           <div>
-            <StepTitle n={5}>Body</StepTitle>
+            <StepTitle n={6}>Body</StepTitle>
             <div className="flex flex-col gap-5 sm:flex-row">
               <div className="min-w-0 flex-1 space-y-4">
                 <div className="grid grid-cols-2 gap-3">
@@ -882,7 +918,7 @@ export default function CharacterCreateTool() {
           <div className="grid gap-5 sm:grid-cols-2">
             <div className="min-w-0">
               <StepTitle
-                n={6}
+                n={7}
                 aside={turnaround ? 'The turnaround sheet stands straight' : 'Optional'}
               >
                 Pose
@@ -908,7 +944,7 @@ export default function CharacterCreateTool() {
             </div>
             <div className="min-w-0">
               <StepTitle
-                n={7}
+                n={8}
                 aside={faceHidden(spec) ? 'The face is not seen from behind' : 'Optional'}
               >
                 Expression
@@ -963,7 +999,7 @@ export default function CharacterCreateTool() {
           {/* 8. Anything else, with the objects tagged. */}
           <div>
             <label htmlFor="character-description" className="block">
-              <StepTitle n={8} aside="Optional">
+              <StepTitle n={9} aside="Optional">
                 Description
               </StepTitle>
             </label>
@@ -992,7 +1028,10 @@ export default function CharacterCreateTool() {
           {/* 9. How much of the person is in the picture. */}
           <fieldset className={cn('min-w-0', turnaround && 'opacity-50')} disabled={turnaround}>
             <legend>
-              <StepTitle n={9} aside={turnaround ? 'The turnaround sheet is full body' : undefined}>
+              <StepTitle
+                n={10}
+                aside={turnaround ? 'The turnaround sheet is full body' : undefined}
+              >
                 Framing
               </StepTitle>
             </legend>
@@ -1043,7 +1082,7 @@ export default function CharacterCreateTool() {
 
           {/* 10. The camera: the same panel as the Image Workflow's Camera node. */}
           <div>
-            <StepTitle n={10} aside={turnaround ? 'A turnaround sheet is shot level' : undefined}>
+            <StepTitle n={11} aside={turnaround ? 'A turnaround sheet is shot level' : undefined}>
               Camera
             </StepTitle>
             <CameraPanel
@@ -1170,7 +1209,7 @@ export default function CharacterCreateTool() {
                     {settingImage ? 'Setting photo' : 'Grey studio'}
                   </span>{' '}
                   <span className="text-zinc-500 dark:text-zinc-400">
-                    · {settingImage ? 'from step 3' : 'without a setting photo'}
+                    · {settingImage ? 'from step 4' : 'without a setting photo'}
                   </span>
                   <br />
                   <span className="text-zinc-500 dark:text-zinc-400">

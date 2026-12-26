@@ -10,6 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Local service: runs on Windows and Linux with an NVIDIA graphics card, next to Apple Silicon. A 4-bit build of FLUX.2 Klein 9B is loaded with diffusers and sent to the card layer by layer, so a 6 GB card is enough: about 25 seconds for a 1024 px image on an RTX 3060 Laptop GPU. Start it on Windows with `local_service\run-windows.cmd`; the install guide in `docs/local-model-flux2-klein-9b.md` has the Windows steps and what was measured
 
+- Clone Hair: any photo of a person in, their hairstyle on a white mannequin out, as one sheet of three views (front, side, back). Up to two more photos of the same hair make the views the first one hides true to it. The framing follows the hair's length, read from the photo (Head, Bust or Half body, or pick one), so long hair is shown whole and short hair close up. A checkbox keeps the hair accessories; off, a ponytail or bun keeps its shape with a plain tie. Each result can be downloaded as its three views
+- Gallery: a sixth gallery, Hair, where Clone Hair's results go
+- Character Create: a Hair photo (step 2). The person wears exactly that hairstyle and the accessories in it; it comes before the hair of the character photo, a wig shown with the outfit and the description. A Clone Hair sheet works as the photo, and a Refine keeps the hair
+
 ### Changed
 
 - Pose and expression picker, Custom tab: the newest image first, after the "Add your own" tile, which now leads the list

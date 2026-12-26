@@ -1,6 +1,6 @@
 /**
- * The Gallery: images the user keeps, sorted into five galleries (Location,
- * Pose, Expression, Outfit, Photos). Each gallery has its own categories, two
+ * The Gallery: images the user keeps, sorted into six galleries (Location,
+ * Pose, Expression, Hair, Outfit, Photos). Each gallery has its own categories, two
  * levels deep: a top category may hold sub-categories, a sub-category may
  * not. An item sits in one category, or in none (the gallery's root).
  *
@@ -8,7 +8,7 @@
  * the records.
  */
 
-export type GalleryKind = 'location' | 'pose' | 'expression' | 'outfit' | 'photos'
+export type GalleryKind = 'location' | 'pose' | 'expression' | 'hair' | 'outfit' | 'photos'
 
 export interface GalleryInfo {
   kind: GalleryKind
@@ -17,7 +17,14 @@ export interface GalleryInfo {
   hint: string
 }
 
-export const galleryOrder: GalleryKind[] = ['location', 'pose', 'expression', 'outfit', 'photos']
+export const galleryOrder: GalleryKind[] = [
+  'location',
+  'pose',
+  'expression',
+  'hair',
+  'outfit',
+  'photos',
+]
 
 export const galleries: Record<GalleryKind, GalleryInfo> = {
   location: {
@@ -30,6 +37,11 @@ export const galleries: Record<GalleryKind, GalleryInfo> = {
     kind: 'expression',
     name: 'Expression',
     hint: 'Faces and expressions, from Clone Expression or your own.',
+  },
+  hair: {
+    kind: 'hair',
+    name: 'Hair',
+    hint: 'Hairstyles on a mannequin from the front, side and back, from Clone Hair or your own.',
   },
   outfit: {
     kind: 'outfit',
@@ -54,6 +66,8 @@ export function galleryForTool(tool: string): GalleryKind {
       return 'pose'
     case 'clone-expression':
       return 'expression'
+    case 'clone-hair':
+      return 'hair'
     case 'fashion-extract':
       return 'outfit'
     default:

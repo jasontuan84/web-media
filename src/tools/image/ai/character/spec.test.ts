@@ -28,6 +28,8 @@ import {
   expandTags,
   faceHidden,
   HEAD_OVERSHOOT,
+  hairLine,
+  hairReminder,
   isSideView,
   missingInput,
   normalizeAngle,
@@ -281,6 +283,65 @@ describe('prompt', () => {
     expect(posedHalf.at(-2)).toBe(outfitReminder(2, half))
     expect(posedHalf.at(-1)).toMatch(/^FRAMING, again/)
     expect(buildCharacterPrompt(adult)).not.toContain('OUTFIT, again')
+  })
+
+  it('puts a hair photo before the character photo, the outfit and the words', () => {
+    const spec = { ...adult, description: 'short black hair, freckles' }
+    const { order, numbers } = planImages({ spec, character: {}, hair: {}, outfit: {} })
+    expect(order.map((i) => i.role).slice(0, 3)).toEqual(['character', 'hair', 'outfit'])
+    expect(numbers).toMatchObject({ character: 1, hair: 2, outfit: 3 })
+    const parts = buildCharacterPrompt(spec, numbers).split('\n\n')
+    const at = (start: string) => parts.findIndex((p) => p.startsWith(start))
+    // Said before the description, so its words about hair do not win.
+    expect(at('HAIR (highest priority)')).toBeGreaterThan(at('IDENTITY'))
+    expect(at('HAIR (highest priority)')).toBeLessThan(at('APPEARANCE'))
+    const hair = parts[at('HAIR (highest priority)')]
+    expect(hair).toContain(
+      'exactly the hairstyle of image 2, and every accessory worn in that hair',
+    )
+    expect(hair).toContain(
+      'It replaces the hair of the person in image 1, any hair or wig in image 3, anything the description says about the hair: where they differ, image 2 wins.',
+    )
+    expect(hair).toContain('each in the same place, size, shape, colour and number')
+    // A Clone Hair sheet: three views of one head on a mannequin.
+    expect(hair).toContain('these are views of one hairstyle, not several people')
+    expect(hair).toContain('never its white material, its blank face')
+    expect(hair).toContain('the face stays that of image 1')
+    // The character photo gives the face only; the outfit brings no hair.
+    const identity = parts[at('IDENTITY')]
+    expect(identity).toContain('The hair is not taken from image 1')
+    expect(identity).not.toContain('Copy the hair exactly')
+    expect(identity).not.toContain('or restyle the face or hair')
+    const outfit = parts[at('OUTFIT:')]
+    expect(outfit).toContain('HAIR: the outfit brings no hair.')
+    expect(outfit).not.toContain('that hair is part of the outfit')
+    // Said again at the end, after the outfit.
+    expect(parts.at(-2)).toBe(outfitReminder(3, spec, 2))
+    expect(parts.at(-2)).not.toContain('its hair and hair ornaments')
+    expect(parts.at(-1)).toBe(hairReminder(2))
+  })
+
+  it('takes a hair photo alone, and keeps it through a refine', () => {
+    const { numbers } = planImages({ spec: adult, hair: {} })
+    expect(numbers.hair).toBe(1)
+    const prompt = buildCharacterPrompt(adult, numbers)
+    expect(prompt).toContain(hairLine(1, adult))
+    expect(hairLine(1, adult)).toContain('Nothing else in this prompt changes it.')
+    expect(hairLine(1, { framing: 'full', turnaround: true })).toContain(
+      'each view of the sheet from the matching one',
+    )
+    // Without one, nothing about it is said.
+    expect(buildCharacterPrompt(adult)).not.toContain('HAIR (highest priority)')
+    expect(buildCharacterPrompt(adult)).not.toContain('HAIR, again')
+    // A refine brings the hair back to the hair photo, not to the character photo.
+    const refine = planImages({ spec: adult, result: {}, character: {}, hair: {} })
+    expect(refine.numbers).toMatchObject({ result: 1, character: 2, hair: 3 })
+    const refined = buildRefinePrompt(adult, refine.numbers)
+    expect(refined).toContain(
+      'IDENTITY: if the face drifted, bring it back to the person in image 2',
+    )
+    expect(refined).toContain('HAIR: image 3 is the hairstyle the person wears in image 1')
+    expect(refined).not.toContain('if the face or hair drifted')
   })
 
   it('takes a hairstyle and hair ornaments shown with the outfit', () => {
