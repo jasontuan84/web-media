@@ -7,7 +7,7 @@
 **Audio, video and image tools for creators, running 100% in the browser with WebAssembly.**
 Your files never leave your device.
 
-[![Version](https://img.shields.io/badge/version-1.14.0-8b5cf6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.15.0-8b5cf6)](CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%E2%89%A524-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-required-F69220?logo=pnpm&logoColor=white)](https://pnpm.io)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
@@ -48,7 +48,7 @@ Your files never leave your device.
 
 |              |                                                                                             |
 | ------------ | ------------------------------------------------------------------------------------------- |
-| Version      | **1.14.0** ([CHANGELOG](CHANGELOG.md))                                                       |
+| Version      | **1.15.0** ([CHANGELOG](CHANGELOG.md))                                                       |
 | Demo         | [web-media.tuanquynh.com](https://web-media.tuanquynh.com/)                                 |
 | Author       | Jason Tuan · [tuanquynh.com](https://tuanquynh.com) · jasontuan.dev@gmail.com               |
 | Requirements | Node 24+, pnpm, a browser with WebAssembly support (recent Chrome, Edge, Firefox or Safari) |
@@ -471,16 +471,16 @@ When logic is needed that ffmpeg does not offer (for example silence detection),
 
 ## Settings and AI Connect
 
-The gear in the header opens `/settings`:
+The gear in the header opens `/settings`. It shows one section at a time, picked in a side list (a row of tabs on a phone) where each section says where it stands, such as "2 of 4 connected". The sections are `#ai`, `#sync`, `#storage` and `#appearance`; with no hash, AI Connect opens:
 
 - **Appearance**: Light, Dark or System theme, with previews. The choice is shared app-wide (`useTheme` is one store) and System follows the device live.
-- **AI Connect** (`/settings#ai`): three services, fal.ai, OpenRouter and Google Gemini, each with its own card. Paste a key, then **Save and test**; OpenRouter can also be connected by signing in at openrouter.ai (OAuth PKCE), with nothing to copy. A key is saved only once the service accepts it; the test is free (`GET https://api.fal.ai/v1/models?limit=1`, `GET https://openrouter.ai/api/v1/key`, `GET https://generativelanguage.googleapis.com/v1beta/models?pageSize=1`). Once connected, a card shows the masked key and the balance, with Test connection, Replace key and Remove key. With more than one connected, **Default service** picks the one image generation runs on; each tool can still be switched on its own.
+- **AI Connect** (`/settings#ai`): three services, fal.ai, OpenRouter and Google Gemini, each a row that opens on its form or its details, one at a time. Paste a key, then **Save and test**; OpenRouter can also be connected by signing in at openrouter.ai (OAuth PKCE), with nothing to copy. A key is saved only once the service accepts it; the test is free (`GET https://api.fal.ai/v1/models?limit=1`, `GET https://openrouter.ai/api/v1/key`, `GET https://generativelanguage.googleapis.com/v1beta/models?pageSize=1`). Once connected, a row shows the balance, and opened, the masked key with Test connection, Replace key and Remove key. With more than one connected, the row of the service image generation runs on is marked **Default** and **Make default** on another row picks it; each tool can still be switched on its own. The notes on cost, limits and privacy fold away until asked for.
 
 **Where the keys go.** They are kept in `localStorage` (`webmedia:fal`, `webmedia:openrouter`, `webmedia:gemini`) in this browser only and are never synced. WebMedia has no server: a key is sent only to its own service, from the browser, over HTTPS, when testing, pricing, reading the balance or generating. Anyone with access to the browser profile can read `localStorage`, so the page also advises removing the keys on shared computers.
 
 **Balance.** The header shows one pill with the logo and credit of every connected service, the default one ringed (only the default on a phone), refreshed after each run and when the tab regains focus (fal.ai: `GET /v1/account/billing?expand=credits`, which needs a key with the `billing:usage:read` permission; OpenRouter: `GET /api/v1/credits`, else the key's remaining limit; Google Gemini reports none). Providers, with their logos and links, live in `src/ai/providers.tsx`. Prices work with any key.
 
-**Unlocking.** Tools with `requires: 'fal'` in the registry are hidden from the header's menus until one of the services passes the test. The home page's AI slide leads to Settings until then. Settings lists what connecting unlocks. All three send CORS headers, so these calls work under the page's COEP policy.
+**Unlocking.** Tools with `requires: 'fal'` in the registry are hidden from the header's menus until one of the services passes the test. The home page's AI slide leads to Settings until then. Settings lists what connecting unlocks, as a row of chips. All three send CORS headers, so these calls work under the page's COEP policy.
 
 ## Gallery
 

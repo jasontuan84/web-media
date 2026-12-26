@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+## 1.15.0 - 2026-12-26
+
+### Changed
+
+- Settings: one section at a time (AI Connect, Sync, Storage, Appearance), picked in a side list, or a row of tabs on a phone. Each says where it stands, such as "2 of 4 connected". The page opens on AI Connect; links to a section still open it
+- AI Connect: each service is one row with its balance and whether it is connected, and opens on its key form or its details, one at a time. The default service is marked on its row and picked with "Make default", in place of a second list of the same services
+- AI Connect: the notes on cost, limits and privacy of Google Gemini and the local service, and "Your API keys stay on this device", fold away until asked for. The tools a connection unlocks are a row of chips
+
 ## 1.14.0 - 2026-12-26
 
 ### Added
