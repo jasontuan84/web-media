@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Added
+
+- Local service: runs on Windows and Linux with an NVIDIA graphics card, next to Apple Silicon. A 4-bit build of FLUX.2 Klein 9B is loaded with diffusers and sent to the card layer by layer, so a 6 GB card is enough: about 25 seconds for a 1024 px image on an RTX 3060 Laptop GPU. Start it on Windows with `local_service\run-windows.cmd`; the install guide in `docs/local-model-flux2-klein-9b.md` has the Windows steps and what was measured
+
+### Changed
+
+- Pose and expression picker, Custom tab: the newest image first, after the "Add your own" tile, which now leads the list
+
 ## 1.13.0 - 2026-12-24
 
 ### Added

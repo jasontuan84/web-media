@@ -258,15 +258,15 @@ class Engine:
             mx.clear_cache()
 
     @staticmethod
-    def _references(images: list[bytes], folder: Path) -> list[str]:
-        """Checks each reference is a real image and writes it where the model reads it."""
+    def _open_references(images: list[bytes]) -> list:
+        """Checks each reference is a real image and returns it ready for the model, as PIL images."""
         if not images:
             return []
         import PIL.Image
         import PIL.ImageOps
 
         PIL.Image.MAX_IMAGE_PIXELS = REFERENCE_MAX_PIXELS
-        paths: list[str] = []
+        opened = []
         for index, data in enumerate(images):
             try:
                 image = PIL.Image.open(io.BytesIO(data))
@@ -280,6 +280,14 @@ class Engine:
                 image.thumbnail((REFERENCE_MAX_SIDE, REFERENCE_MAX_SIDE), PIL.Image.LANCZOS)
             if image.mode not in ("RGB", "RGBA"):
                 image = image.convert("RGBA" if "A" in image.getbands() or "transparency" in image.info else "RGB")
+            opened.append(image)
+        return opened
+
+    @classmethod
+    def _references(cls, images: list[bytes], folder: Path) -> list[str]:
+        """Writes the checked references where mflux reads them."""
+        paths: list[str] = []
+        for index, image in enumerate(cls._open_references(images)):
             path = folder / f"reference-{index + 1}.png"
             # No metadata is written: only the pixels go on.
             image.save(path, format="PNG", compress_level=1)

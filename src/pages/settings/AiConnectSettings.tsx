@@ -401,8 +401,9 @@ function ServiceCard({ service }: { service: ServiceId }) {
                 two; after 15 minutes without a request the memory is freed again.
               </li>
               <li>
-                One image at a time, a minute or more each on an Apple Silicon Mac, longer at 2K.
-                The model needs about 17 GB of memory: close other heavy apps first.
+                One image at a time, a minute or more each on an Apple Silicon Mac, about half a
+                minute on a 6 GB NVIDIA card, longer at 2K. The weights take 13 to 17 GB of memory:
+                close other heavy apps first.
               </li>
               <li>
                 <strong className="font-semibold">Photos stay on this computer.</strong> The local
@@ -597,10 +598,12 @@ function ServiceCard({ service }: { service: ServiceId }) {
               >
                 Start the service on this computer first: run{' '}
                 <code className="rounded bg-zinc-500/10 px-1">local_service/run.sh</code> in the
-                project folder (it needs an Apple Silicon Mac with the model installed; its README
-                has the details). The address is saved once the service answers. Testing is free and
-                loads nothing. If the browser asks whether this site may reach devices on your local
-                network, allow it.
+                project folder, or{' '}
+                <code className="rounded bg-zinc-500/10 px-1">run-windows.cmd</code> on Windows (it
+                needs an Apple Silicon Mac or an NVIDIA graphics card, with the model installed; its
+                README has the details). The address is saved once the service answers. Testing is
+                free and loads nothing. If the browser asks whether this site may reach devices on
+                your local network, allow it.
               </p>
             ) : (
               <p id={`${inputId}-help`} className="text-xs text-zinc-500 dark:text-zinc-400">

@@ -1,13 +1,22 @@
 [project]
 name = "webmedia-local"
-version = "0.1.0"
-description = "Serves an image model installed on this Mac to the WebMedia app, over loopback HTTP."
+version = "0.2.0"
+description = "Serves an image model installed on this computer to the WebMedia app, over loopback HTTP."
 readme = "README.md"
-# MLX ships wheels for these; the service itself needs nothing newer than 3.11.
+# MLX and PyTorch both ship wheels for these; the service itself needs nothing newer than 3.11.
 requires-python = ">=3.11,<3.14"
 dependencies = [
+  # macOS (Apple Silicon): the model runs on MLX through mflux.
   # Pinned: the engine builds on mflux's FLUX.2 classes, which move between releases.
-  "mflux==0.25.0",
+  "mflux==0.25.0; sys_platform == 'darwin'",
+  # Windows and Linux (NVIDIA GPU): the model runs on CUDA through diffusers.
+  "torch>=2.9; sys_platform != 'darwin'",
+  "diffusers>=0.43; sys_platform != 'darwin'",
+  "transformers>=4.57; sys_platform != 'darwin'",
+  "accelerate>=1.10; sys_platform != 'darwin'",
+  # Reads the 4-bit weights (SDNQ) that fit a small graphics card.
+  "sdnq>=0.1.4; sys_platform != 'darwin'",
+  "pillow>=10; sys_platform != 'darwin'",
 ]
 
 [project.scripts]
@@ -19,3 +28,12 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["webmedia_local"]
+
+# PyTorch with CUDA comes from PyTorch's own index: the one on PyPI for Windows has no GPU support.
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]

@@ -291,7 +291,8 @@ export interface GeminiModel {
 
 /**
  * A model served by the local service (the `local_service` folder): an open
- * model running on this computer through mflux. Nothing is billed.
+ * model running on this computer, through mflux on a Mac or diffusers on an
+ * NVIDIA card. Nothing is billed.
  */
 export interface LocalModel {
   /** The service's id for it, e.g. "flux2-klein-9b". */

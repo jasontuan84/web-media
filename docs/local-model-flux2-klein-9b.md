@@ -6,17 +6,17 @@ Read this first: the three systems are not at the same point.
 
 | System | Runs the model | Works with WebMedia's **Local** service |
 | --- | --- | --- |
-| macOS, Apple Silicon | Yes, with mflux (MLX) | **Yes.** This is what `local_service/` is built on and tested with. |
-| Windows, NVIDIA GPU | Yes, with ComfyUI or diffusers | **Not yet.** `local_service/` runs on mflux, which is for Apple Silicon. |
-| Linux, NVIDIA GPU | Yes, with ComfyUI or diffusers | **Not yet**, for the same reason. |
+| macOS, Apple Silicon | Yes, with mflux (MLX) | **Yes.** Built and tested on a Mac. |
+| Windows, NVIDIA GPU | Yes, with diffusers (CUDA) | **Yes.** Built and tested on Windows 11 with an RTX 3060 Laptop GPU (6 GB). |
+| Linux, NVIDIA GPU | Yes, with diffusers (CUDA) | **Should, not run.** The same engine as on Windows; nobody has started it on Linux for this guide. |
 
-On Windows and Linux this guide gets the model installed and making images on its own. Picking it inside WebMedia needs a second engine in `local_service/` (see [What is missing on Windows and Linux](#what-is-missing-on-windows-and-linux)). Only the macOS steps were run for this guide; the Windows and Linux steps are taken from the model's and the tools' own documentation, listed under [Sources](#sources).
+The macOS and the Windows steps were run for this guide. The Linux steps, and the ComfyUI steps on both Windows and Linux, are taken from the model's and the tools' own documentation, listed under [Sources](#sources).
 
 ## Before you start, on any system
 
 **The licence.** FLUX.2 [klein] 9B is published under Black Forest Labs' **FLUX Non-Commercial License**. Read it before using the images in paid work. The 4B model is Apache 2.0 and is the one to pick when the licence matters more than quality.
 
-**The model is gated.** The official weights are on Hugging Face at [`black-forest-labs/FLUX.2-klein-9B`](https://huggingface.co/black-forest-labs/FLUX.2-klein-9B). You need a free Hugging Face account, and you must open that page and press **Agree** on the licence before a download from that repository works. On macOS, mflux with `-q 8` fetches a ready 8-bit build from the `mflux-community` organisation instead (`mflux-community/flux2-klein-9b-mflux-q8`); the same licence applies to it.
+**The model is gated.** The official weights are on Hugging Face at [`black-forest-labs/FLUX.2-klein-9B`](https://huggingface.co/black-forest-labs/FLUX.2-klein-9B). You need a free Hugging Face account, and you must open that page and press **Agree** on the licence before a download from that repository works. On macOS, mflux with `-q 8` fetches a ready 8-bit build from the `mflux-community` organisation instead (`mflux-community/flux2-klein-9b-mflux-q8`). On Windows and Linux, the Local service loads a ready 4-bit build, [`Disty0/FLUX.2-klein-9B-SDNQ-4bit-dynamic-svd-r32`](https://huggingface.co/Disty0/FLUX.2-klein-9B-SDNQ-4bit-dynamic-svd-r32). Neither build asks for an account, and the same licence applies to both.
 
 **What the model is.** Three parts are downloaded together: the diffusion model, its text encoder (Qwen3 8B) and the VAE. The 9B model is step-distilled: it makes an image in **4 steps** at guidance 1.0.
 
@@ -24,11 +24,11 @@ On Windows and Linux this guide gets the model installed and making images on it
 
 | | Full precision | Quantized |
 | --- | --- | --- |
-| Download | about 32 GB | about 17 GB (8-bit, mflux) |
+| Download | about 32 GB | about 17 GB (8-bit, mflux); 12.6 GB (4-bit, SDNQ, for an NVIDIA card) |
 | macOS memory, one image | 20.1 GB measured by mflux | 11.6 GB measured by mflux at 8-bit; `local_service/README.md` plans for about 17 GB |
-| NVIDIA VRAM | about 29 GB, per the model card | lower with the fp8 files ComfyUI uses; no official figure for 9B |
+| NVIDIA VRAM | about 29 GB, per the model card | 4-bit: runs on a 6 GB card, with the layers moved to the card as they work (measured below); lower with the fp8 files ComfyUI uses, no official figure |
 
-The model card says the full model "fits in ~29GB VRAM and is accessible on NVIDIA RTX 4090 and above". A 4090 has 24 GB, so in practice that means running with CPU offload or the fp8 files, both described below.
+The model card says the full model "fits in ~29GB VRAM and is accessible on NVIDIA RTX 4090 and above". A 4090 has 24 GB, so in practice that means running with CPU offload or with smaller weights, both described below.
 
 ## macOS (Apple Silicon)
 
@@ -109,15 +109,115 @@ One image is made at a time. With other heavy programs open the Mac starts swapp
 
 ## Windows (NVIDIA GPU)
 
-Two ways to run the model. ComfyUI is the easier one and needs less VRAM; diffusers is a few lines of Python. Neither is reachable from WebMedia yet.
+Three ways to run the model. The first is the one WebMedia's Local service uses, and the one that was run for this guide. The other two run the model on its own, outside WebMedia.
 
-### What you need
+### With WebMedia's Local service
+
+The service loads a 4-bit build of the model with [diffusers](https://github.com/huggingface/diffusers) and [SDNQ](https://github.com/Disty0/sdnq), and keeps the weights in the computer's memory, sending them to the card layer by layer as they work. That is what lets a 6 GB card run a model that takes about 29 GB at full precision.
+
+#### What you need
 
 - Windows 10 or later, x64.
-- An NVIDIA GPU with a current driver. 24 GB of VRAM is comfortable with the fp8 files; there is no official lower bound for 9B, and less VRAM means more of the model is moved to system memory, which is slower.
-- 32 GB of system memory or more, and about 40 GB of free disk.
+- An NVIDIA GPU with a current driver. 6 GB of VRAM is enough; a larger card is faster, because more of the model stays on it.
+- 24 GB of system memory, which is what this guide ran on: the weights (12.6 GB) sit in memory while the model is loaded. Less was not tried.
+- About 14 GB that Windows can still promise to programs (RAM and page file together, "Committed" in Task Manager's Performance tab) when the model is loaded. The service process went from 4 GB to 16 GB. With less, the service refuses to load and says so.
+- About 20 GB of free disk: 12.6 GB for the weights, 3.2 GB for PyTorch and the other libraries, and room for uv's download cache.
+- [uv](https://docs.astral.sh/uv/), which installs Python and the libraries. No Python needs to be installed first.
+- The project folder (`git clone`, or a copy of it).
 
-### Option A: ComfyUI Desktop
+#### 1. Install uv
+
+In PowerShell:
+
+```powershell
+winget install --id=astral-sh.uv -e
+```
+
+Open a new terminal afterwards and check `uv --version` answers. For this guide uv was installed another way, from the `uv-x86_64-pc-windows-msvc.zip` of its [releases page](https://github.com/astral-sh/uv/releases), checked against the `.sha256` file beside it and unpacked into `%USERPROFILE%\.local\bin`, a folder that was on `PATH` already. Either way gives the same `uv.exe`.
+
+#### 2. Install the libraries
+
+```powershell
+cd local_service
+uv sync
+```
+
+This downloads Python 3.13, PyTorch with CUDA 13.0 (`torch 2.14.1+cu130`), diffusers and SDNQ into `local_service\.venv`: about 3 GB, a few minutes on a fast line. Check the card is found:
+
+```powershell
+uv run python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+```
+
+It must print `True` and the card's name. If it prints `False`, update the card's driver from NVIDIA first: this PyTorch is built for CUDA 13.0.
+
+#### 3. Download the model
+
+```powershell
+uv run hf download Disty0/FLUX.2-klein-9B-SDNQ-4bit-dynamic-svd-r32
+```
+
+12.6 GB, into `%USERPROFILE%\.cache\huggingface\hub`. This build is not gated: no account and no token are needed. The licence is the same non-commercial one.
+
+#### 4. Start the service
+
+```powershell
+.\run-windows.cmd
+```
+
+(from the project folder: `.\local_service\run-windows.cmd`). It answers:
+
+```
+WebMedia local service 0.2.0 on http://127.0.0.1:8765
+Serving flux2-klein-9b. In WebMedia: Settings, AI Connect, Local.
+```
+
+Leave the window open while you make images, and stop it with Ctrl+C. The script is not called `run.cmd` on purpose: nvm for Windows puts a `run.cmd` of its own on `PATH`.
+
+#### 5. Connect it to WebMedia
+
+In the app: **Settings → AI Connect → Local**, keep `http://127.0.0.1:8765`, press **Save and test**. "Local" can now be picked as the service of any AI image tool.
+
+This works from the hosted app (`https://web-media.tuanquynh.com`) and from `pnpm dev`: the service lets both call it, and nothing else on the network can reach it. Chrome and Edge may ask once whether the site may reach devices on the local network: allow it.
+
+#### What to expect on Windows
+
+Measured on Windows 11 with an RTX 3060 Laptop GPU (6 GB, about 5 GB of it free), an i7-12700H and 24 GB of memory, 4-bit, 4 steps, through the service:
+
+| Picture | Time |
+| --- | --- |
+| Loading the model, before the first image | about 18 s |
+| 768×768, text only | about 22 s |
+| 1024×1024, text only | about 25 s |
+| 1536×1536, text only | about 55 s |
+| 2048×2048, text only | about 3.5 min |
+| 768×768, one reference image | about 37 s |
+| 1024×1024, two reference images | about 56 s |
+
+The first image after a start is slower than the ones after it (512×512 took 37 s as the first image). One image is made at a time. The model is freed from memory after 15 minutes without a request and loaded again by the next image.
+
+#### Options that matter on Windows
+
+All of `local_service/README.md`'s options apply. Two are for an NVIDIA card:
+
+| Option | What it does |
+| --- | --- |
+| `--offload auto` | The default. Picks from the card's free memory: `group` under 9 GB, `model` from 9 GB, `none` from 16 GB. |
+| `--offload group` | One layer at a time on the card. The slowest way to move the weights and the only one that fits 6 GB. |
+| `--offload model` | One part at a time on the card (text encoder, diffusion model, VAE). Not run on a card large enough for it. |
+| `--offload none` | Everything on the card. Not run on a card large enough for it. |
+| `-q none` | The full-precision weights from `black-forest-labs/FLUX.2-klein-9B` instead of the 4-bit ones: gated, 32 GB, and about three times the memory. Not run for this guide. |
+
+`.\run-windows.cmd --allow-download` lets the service fetch missing weights itself, in place of step 3.
+
+#### Keeping it running
+
+The service is a program in a terminal window: it runs while the window is open. To start it when you sign in, put a shortcut to `local_service\run-windows.cmd` in the Startup folder (press Win+R, type `shell:startup`). This was not run for this guide. While idle the service holds no model in memory and uses no GPU.
+
+To update: `git pull` in the project folder and start the service again. `uv run` installs what changed. To remove everything: delete `local_service\.venv` and `%USERPROFILE%\.cache\huggingface\hub\models--Disty0--FLUX.2-klein-9B-SDNQ-4bit-dynamic-svd-r32`.
+
+### Without WebMedia, option A: ComfyUI Desktop
+
+Not run for this guide.
 
 1. Download and install ComfyUI Desktop from <https://www.comfy.org/download> (it supports Windows 10 or later on x64, and needs at least 4.85 GB for itself). Let it finish its first-run setup, then update it: the Klein workflows need a recent version.
 2. Agree to the licence on [`black-forest-labs/FLUX.2-klein-9b-fp8`](https://huggingface.co/black-forest-labs/FLUX.2-klein-9b-fp8), then download these three files:
@@ -132,7 +232,9 @@ Two ways to run the model. ComfyUI is the easier one and needs less VRAM; diffus
 3. In ComfyUI open **Templates**, search for "Klein", and load the FLUX.2 Klein 9B template (text to image, or image edit). Keep its default steps and CFG: for the distilled model that is 4 steps at CFG 1.
 4. Press **Run**.
 
-### Option B: Python and diffusers
+### Without WebMedia, option B: Python and diffusers at full precision
+
+Not run for this guide. The full-precision weights are 32 GB (see the memory figures at the top): the 4-bit way above is the one for a smaller computer.
 
 In PowerShell, with [Python 3.11 or later](https://www.python.org/downloads/windows/) installed:
 
@@ -171,7 +273,25 @@ The first run downloads about 32 GB into `%USERPROFILE%\.cache\huggingface\hub`.
 
 ## Linux (NVIDIA GPU)
 
-The same two ways as on Windows, with the same hardware needs: an NVIDIA GPU with a current driver, 32 GB of system memory or more, about 40 GB of free disk.
+Nothing in this section was run for this guide.
+
+### With WebMedia's Local service
+
+The service's NVIDIA engine is the one Windows uses, and `uv` installs the same libraries on Linux (PyTorch from the CUDA 13.0 index), so the Windows steps should carry over with these differences:
+
+```sh
+curl -LsSf https://astral.sh/uv/install.sh -o install-uv.sh
+less install-uv.sh        # read it first
+sh install-uv.sh
+cd local_service
+uv sync
+uv run hf download Disty0/FLUX.2-klein-9B-SDNQ-4bit-dynamic-svd-r32
+./run.sh
+```
+
+The weights go to `~/.cache/huggingface/hub`. The limit the service puts on the card's memory is for Windows only (see [How the two engines differ](#how-the-two-engines-differ)).
+
+Outside WebMedia, the same two ways as on Windows: an NVIDIA GPU with a current driver, 32 GB of system memory or more, about 40 GB of free disk.
 
 ### Option A: ComfyUI
 
@@ -219,11 +339,24 @@ python klein.py        # the script from the Windows section, unchanged
 
 The weights go to `~/.cache/huggingface/hub`.
 
-## What is missing on Windows and Linux
+## How the two engines differ
 
-WebMedia talks to its Local service over a small HTTP API (`GET /v1/health`, `POST /v1/images` and the job routes, in [`local_service/README.md`](../local_service/README.md)). The service itself is plain Python and would run anywhere; only one file is tied to the Mac: `local_service/webmedia_local/engine.py`, which loads the model with mflux (MLX).
+WebMedia talks to its Local service over a small HTTP API (`GET /v1/health`, `POST /v1/images` and the job routes, in [`local_service/README.md`](../local_service/README.md)). The queue, the HTTP routes, the origin checks and the app's side are the same on every system. Only the part that runs the model differs, and the service picks it by the computer it is started on (`--engine` overrides it):
 
-To use the model from WebMedia on Windows or Linux, that file needs a second engine that does the same three things with diffusers on CUDA: load `Flux2KleinPipeline` once, make one image at a time from the queue while reporting each step, and free the memory when idle. The queue, the HTTP routes, the origin checks and the app's side would stay as they are. This has not been built.
+| | `engine.py` (mflux) | `engine_cuda.py` (diffusers) |
+| --- | --- | --- |
+| Runs on | macOS, Apple Silicon (MLX) | Windows and Linux, NVIDIA (CUDA) |
+| Weights by default | 8-bit, `mflux-community/flux2-klein-9b-mflux-q8`, 17 GB | 4-bit, `Disty0/FLUX.2-klein-9B-SDNQ-4bit-dynamic-svd-r32`, 12.6 GB |
+| Other sizes | `-q 3`, `4`, `5`, `6`, `none` | `-q none` |
+| Models | `flux2-klein-9b`, `flux2-klein-9b-kv`, `flux2-klein-4b` | `flux2-klein-9b` |
+| Where the weights sit | Unified memory | The computer's memory, sent to the card as `--offload` says |
+
+Three things the NVIDIA engine does that were found by running it on a 6 GB card:
+
+- **Layer by layer.** Moving a whole part of the model to the card (`--offload model`) overflowed 6 GB: a 512×512 image took 430 s. Moving one layer at a time (`--offload group`) took 20 to 30 s.
+- **A limit on the card's memory.** When the card is full, Windows lends it the computer's memory, which is many times slower: a 1536×1536 image was not done after 6 minutes. The engine keeps PyTorch 0.4 GB under what was free on the card when the model was loaded, so it gives memory back instead of borrowing: the same image took 55 s.
+- **A check before loading.** When Windows has promised nearly all of its memory (RAM and page file), the card's driver fails with errors that name something else: "CUDA error: shared object initialization failed" was what a run reported with 0.4 GB left to promise out of 48.9 GB. The engine measures what is left before it loads, refuses with a message that names the memory, and drops a model whose run ended in a card error instead of keeping 16 GB.
+- **A fallback.** The next layer is sent to the card while the current one works, from pinned memory. Windows sometimes refuses to pin more ("CUDA error: out of memory" from `cuMemHostAlloc`). On that, or any other error from the card, the engine loads the model again without that, which was 15 to 60% slower per step in the measurements here (the smaller the picture, the larger the difference), and makes the image.
 
 ComfyUI has an HTTP API of its own, but it takes a whole workflow graph, not a prompt, and the app does not speak it.
 
@@ -234,8 +367,13 @@ ComfyUI has an HTTP API of its own, but it takes a whole workflow graph, not a p
 | The download answers 401 or 403 | The licence was not agreed to on the model's Hugging Face page, or the terminal is not signed in (`hf auth login`). |
 | The app says it could not reach the local service | The service is not running, or the browser was not allowed to reach the local network. In Safari, open the app from `pnpm dev` (`http://localhost:5173`). |
 | The service says the weights are not on this Mac | Step 3 of the macOS section was run with another `-q` than the service uses. Run it with `-q 8`, or start the service with the same `-q`. |
+| The service says the weights are not on this computer (Windows, Linux) | Step 3 of the Windows section was not run, or stopped early. Run it again: it picks up where it stopped. |
+| `run.cmd` starts something else on Windows | nvm for Windows has a `run.cmd` on `PATH`. The service's script is `run-windows.cmd`: start it as `.\run-windows.cmd`. |
+| "Windows is nearly out of memory for programs", or "CUDA error: shared object initialization failed" | Windows has promised nearly all of its RAM and page file. Task Manager, Performance, Memory shows it as "Committed". Close programs that use a lot of memory (a browser with many tabs, an editor, a game), or restart the computer, then stop the service and start it again: after such an error the running service does not recover on its own. |
+| An image takes many minutes on Windows | Another program took the card's memory after the model was loaded, so Windows is lending the card the computer's memory. Close it (a game, a browser with many tabs, ComfyUI), stop the service and start it again. `nvidia-smi` shows what uses the card. |
+| The log says "loading the model again without the stream" | Windows refused to pin more memory. The image is still made, slower, and the service stays that way until it is started again. |
 | An image takes many minutes on a Mac | The Mac is out of memory and swapping. Close other heavy apps, or use `-q 4`. |
-| "CUDA out of memory" with diffusers | Keep `enable_model_cpu_offload()`, close other programs using the GPU, lower the picture size, or use ComfyUI with the fp8 files. |
+| "CUDA out of memory" with the diffusers script (option B) | Keep `enable_model_cpu_offload()`, close other programs using the GPU, lower the picture size, or use ComfyUI with the fp8 files. |
 | ComfyUI reports mismatched matrix shapes | The text encoder is the 4B model's. The 9B model needs `qwen_3_8b_fp8mixed.safetensors`. |
 
 ## Sources
@@ -244,4 +382,7 @@ ComfyUI has an HTTP API of its own, but it takes a whole workflow graph, not a p
 - ComfyUI's Klein tutorial (file names and folders): <https://docs.comfy.org/tutorials/flux/flux-2-klein>
 - ComfyUI install guides: <https://docs.comfy.org/installation/desktop/windows> and <https://docs.comfy.org/installation/manual_install>
 - mflux (install, commands, measured memory): <https://github.com/filipstrand/mflux>
-- The Mac timings and the Local service: measured in this project, see [`local_service/README.md`](../local_service/README.md)
+- The 4-bit build and how it is loaded: <https://huggingface.co/Disty0/FLUX.2-klein-9B-SDNQ-4bit-dynamic-svd-r32> and <https://github.com/Disty0/sdnq>
+- The pipeline the NVIDIA engine calls, and moving a model to the card in groups: <https://huggingface.co/docs/diffusers/en/api/pipelines/flux2> and <https://huggingface.co/docs/diffusers/en/optimization/memory>
+- Installing uv: <https://docs.astral.sh/uv/getting-started/installation/>
+- The Mac and Windows timings and the Local service: measured in this project, see [`local_service/README.md`](../local_service/README.md)
