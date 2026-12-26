@@ -254,13 +254,14 @@ export function AssetPicker({
                       title={a.category ? `${a.label}\n${a.category}` : a.label}
                       className="group flex flex-col overflow-hidden rounded-xl border border-zinc-200 text-left hover:border-purple-400 focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-none dark:border-white/10"
                     >
-                      <span className="dark:bg-night-950 block aspect-square bg-zinc-100">
+                      {/* A tall frame, the same for every card: the image fills it, cropped around its middle. */}
+                      <span className="dark:bg-night-950 relative block aspect-[2/3] overflow-hidden bg-zinc-100">
                         {urls.get(a.id) && (
                           <img
                             src={urls.get(a.id)}
                             alt=""
                             loading="lazy"
-                            className="size-full object-cover transition group-hover:scale-[1.03]"
+                            className="absolute inset-0 size-full object-cover transition group-hover:scale-[1.03]"
                           />
                         )}
                       </span>
